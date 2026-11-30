@@ -181,6 +181,23 @@ export class HumanoidRetargeter {
     this.applyPose(sample.pose, sample.translation);
   }
 
+  /** Blend two pelvis-relative body performances and their independent root trajectories. */
+  applyBlendedRootMotion(
+    first: RootMotionSample,
+    second: RootMotionSample,
+    weight: number,
+  ): void {
+    if (!Number.isFinite(weight)) throw new Error("Blend weight must be finite.");
+    const amount = Math.max(0, Math.min(1, weight));
+    const pose = blendCanonicalSkeletons(first.pose, second.pose, amount);
+    const translation = {
+      x: first.translation.x + (second.translation.x - first.translation.x) * amount,
+      y: first.translation.y + (second.translation.y - first.translation.y) * amount,
+      z: first.translation.z + (second.translation.z - first.translation.z) * amount,
+    };
+    this.applyRootMotionSample({ translation, pose });
+  }
+
   reset(): void {
     this.root.position.copy(this.originalPosition);
     this.root.quaternion.copy(this.originalQuaternion);
