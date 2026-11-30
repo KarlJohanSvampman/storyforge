@@ -36,8 +36,9 @@ test("clamps blend weights and falls back to joints present in only one source",
 
 test("separates pelvis travel from articulated pose", () => {
   const pose = poseAt(1.25);
-  const separated = separateRootMotion(pose);
-  assert.equal(separated.translation.x, 1.25);
+  const separated = separateRootMotion(pose, { x: 0.25, y: 0.1, z: -0.2 });
+  assert.equal(separated.translation.x, 1);
+  assert.deepEqual(separated.origin, { x: 0.25, y: 0.1, z: -0.2 });
   assert.equal(separated.pose.joints.pelvis?.x, 0);
   assert.equal(separated.pose.joints.head?.x, 0);
   assert.equal(separated.pose.joints.left_foot?.x, 0);
