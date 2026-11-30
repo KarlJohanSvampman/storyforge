@@ -190,12 +190,27 @@ export class HumanoidRetargeter {
     if (!Number.isFinite(weight)) throw new Error("Blend weight must be finite.");
     const amount = Math.max(0, Math.min(1, weight));
     const pose = blendCanonicalSkeletons(first.pose, second.pose, amount);
-    const translation = {
-      x: first.translation.x + (second.translation.x - first.translation.x) * amount,
-      y: first.translation.y + (second.translation.y - first.translation.y) * amount,
-      z: first.translation.z + (second.translation.z - first.translation.z) * amount,
+    const firstRoot = {
+      x: first.origin.x + first.translation.x,
+      y: first.origin.y + first.translation.y,
+      z: first.origin.z + first.translation.z,
     };
-    this.applyRootMotionSample({ translation, pose });
+    const secondRoot = {
+      x: second.origin.x + second.translation.x,
+      y: second.origin.y + second.translation.y,
+      z: second.origin.z + second.translation.z,
+    };
+    const blendedRoot = {
+      x: firstRoot.x + (secondRoot.x - firstRoot.x) * amount,
+      y: firstRoot.y + (secondRoot.y - firstRoot.y) * amount,
+      z: firstRoot.z + (secondRoot.z - firstRoot.z) * amount,
+    };
+    const translation = {
+      x: blendedRoot.x - first.origin.x,
+      y: blendedRoot.y - first.origin.y,
+      z: blendedRoot.z - first.origin.z,
+    };
+    this.applyRootMotionSample({ translation, origin: first.origin, pose });
   }
 
   reset(): void {
