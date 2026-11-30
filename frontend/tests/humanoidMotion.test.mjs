@@ -5,6 +5,7 @@ import {
   applyFootLocks,
   blendCanonicalSkeletons,
   detectFootContacts,
+  recomposeRootMotion,
   separateRootMotion,
 } from "../src/humanoidMotion.ts";
 
@@ -40,6 +41,8 @@ test("separates pelvis travel from articulated pose", () => {
   assert.equal(separated.pose.joints.pelvis?.x, 0);
   assert.equal(separated.pose.joints.head?.x, 0);
   assert.equal(separated.pose.joints.left_foot?.x, 0);
+  assert.equal(separated.pose.coordinate_space, "pelvis-local-meters");
+  assert.deepEqual(recomposeRootMotion(separated).joints, pose.joints);
 });
 
 test("detects stable planted feet and preserves the initial contact anchor", () => {
@@ -78,4 +81,8 @@ test("rejects non-monotonic timestamps", () => {
     { timestampMs: 10, pose: poseAt(0) },
     { timestampMs: 10, pose: poseAt(0) },
   ]), /strictly increasing/);
+});
+
+test("rejects non-finite performance blend weights", () => {
+  assert.throws(() => blendCanonicalSkeletons(poseAt(0), poseAt(1), Number.NaN), /finite/);
 });
