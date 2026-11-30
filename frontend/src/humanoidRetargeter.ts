@@ -3,7 +3,6 @@ import type { CanonicalJointName, CanonicalSkeleton, Vec3 } from "./canonicalSke
 import {
   applyFootLocks,
   blendCanonicalSkeletons,
-  recomposeRootMotion,
   type FootContactFrame,
   type RootMotionSample,
 } from "./humanoidMotion";
@@ -58,7 +57,7 @@ export const MIXAMO_HUMANOID_PROFILE: HumanoidRigProfile = {
   ],
 };
 
-function jointVector(pose: CanonicalSkeleton, name: CanonicalJointName): THREE.Vector3 | null {
+function jointVector(pose: { joints: CanonicalSkeleton["joints"] }, name: CanonicalJointName): THREE.Vector3 | null {
   const point = pose.joints[name];
   return point ? new THREE.Vector3(point.x, point.y, point.z) : null;
 }
@@ -136,16 +135,22 @@ export class HumanoidRetargeter {
       throw new Error("Unsupported canonical skeleton format or coordinate space.");
     }
     const effectivePose = options.footContacts ? applyFootLocks(pose, options.footContacts) : pose;
-    if (options.rootMotion) {
-      const delta = new THREE.Vector3(
-        options.rootMotion.x, options.rootMotion.y, options.rootMotion.z,
-      ).applyQuaternion(this.originalQuaternion);
+    this.applyPose(effectivePose, options.rootMotion);
+  }
+
+  private applyPose(
+    pose: { joints: CanonicalSkeleton["joints"] },
+    rootMotion?: Vec3,
+  ): void {
+    if (rootMotion) {
+      const delta = new THREE.Vector3(rootMotion.x, rootMotion.y, rootMotion.z)
+        .applyQuaternion(this.originalQuaternion);
       this.root.position.copy(this.originalPosition).add(delta);
     }
     this.root.updateMatrixWorld(true);
     for (const binding of this.boundBones) {
-      const start = jointVector(effectivePose, binding.start);
-      const end = jointVector(effectivePose, binding.end);
+      const start = jointVector(pose, binding.start);
+      const end = jointVector(pose, binding.end);
       if (!start || !end) continue;
       const startLocal = worldPointInParent(this.root, binding.parent, start);
       const endLocal = worldPointInParent(this.root, binding.parent, end);
@@ -167,12 +172,13 @@ export class HumanoidRetargeter {
     this.apply(blendCanonicalSkeletons(first, second, weight), options);
   }
 
-  /** Apply pelvis-relative articulation and its extracted actor trajectory together. */
-  applyRootMotionSample(
-    sample: RootMotionSample,
-    options: { footContacts?: FootContactFrame } = {},
-  ): void {
-    this.apply(recomposeRootMotion(sample), { ...options, rootMotion: sample.translation });
+  /** Apply pelvis-relative articulation at the extracted actor trajectory. */
+  applyRootMotionSample(sample: RootMotionSample): void {
+    if (sample.pose.format !== "storyforge.humanoid" || sample.pose.version !== 1 ||
+        sample.pose.coordinate_space !== "pelvis-local-meters") {
+      throw new Error("Unsupported root-motion sample format or coordinate space.");
+    }
+    this.applyPose(sample.pose, sample.translation);
   }
 
   reset(): void {
