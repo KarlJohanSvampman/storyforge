@@ -28,6 +28,8 @@ export type RootRelativeSkeleton = Omit<CanonicalSkeleton, "coordinate_space"> &
 export type RootMotionSample = {
   /** Actor-local displacement of the pelvis from the take's origin, in metres. */
   translation: Vec3;
+  /** Actor-local reference origin used when the root trajectory was extracted. */
+  origin: Vec3;
   /** Pose with all joints expressed relative to the pelvis (pelvis is at the origin). */
   pose: RootRelativeSkeleton;
 };
@@ -125,6 +127,7 @@ export function separateRootMotion(pose: CanonicalSkeleton, origin?: Vec3): Root
   }
   return {
     translation: subtract(pelvis, base),
+    origin: { ...base },
     pose: {
       format: pose.format,
       version: pose.version,
@@ -207,12 +210,14 @@ export function applyFootLocks(pose: CanonicalSkeleton, contacts: FootContactFra
 
 /** Rebuilds an actor-local canonical pose from its pelvis-relative articulation and root translation. */
 export function recomposeRootMotion(sample: RootMotionSample): CanonicalSkeleton {
-  if (sample.pose.coordinate_space !== "pelvis-local-meters" || !finiteVec(sample.translation)) {
+  if (sample.pose.coordinate_space !== "pelvis-local-meters" ||
+      !finiteVec(sample.translation) || !finiteVec(sample.origin)) {
     throw new Error("Cannot recompose an invalid root-motion sample.");
   }
   const joints: CanonicalSkeleton["joints"] = {};
   for (const [name, point] of Object.entries(sample.pose.joints)) {
-    if (finiteVec(point)) joints[name as CanonicalJointName] = add(point, sample.translation);
+    if (finiteVec(point)) joints[name as CanonicalJointName] =
+      add(point, add(sample.translation, sample.origin));
   }
   return {
     format: sample.pose.format,
