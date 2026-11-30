@@ -55,14 +55,17 @@ function clonePose(pose: CanonicalSkeleton): CanonicalSkeleton {
  * the available source; provenance follows the source contributing the larger
  * weight. The input poses are never mutated.
  */
-export function blendCanonicalSkeletons(
-  first: CanonicalSkeleton,
-  second: CanonicalSkeleton,
+export type BlendableHumanoidPose = CanonicalSkeleton | RootRelativeSkeleton;
+
+export function blendCanonicalSkeletons<T extends BlendableHumanoidPose>(
+  first: T,
+  second: T,
   weight: number,
-): CanonicalSkeleton {
+): T {
   if (first.format !== "storyforge.humanoid" || second.format !== "storyforge.humanoid" ||
       first.version !== 1 || second.version !== 1 ||
-      first.coordinate_space !== "actor-local-meters" || second.coordinate_space !== "actor-local-meters") {
+      first.coordinate_space !== second.coordinate_space ||
+      (first.coordinate_space !== "actor-local-meters" && first.coordinate_space !== "pelvis-local-meters")) {
     throw new Error("Cannot blend incompatible canonical skeleton formats.");
   }
   if (!Number.isFinite(weight)) throw new Error("Blend weight must be finite.");
@@ -99,11 +102,11 @@ export function blendCanonicalSkeletons(
   return {
     format: "storyforge.humanoid",
     version: 1,
-    coordinate_space: "actor-local-meters",
+    coordinate_space: first.coordinate_space,
     joints,
     tracked,
     inferred,
-  };
+  } as T;
 }
 
 /**
