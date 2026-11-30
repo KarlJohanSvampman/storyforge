@@ -8,7 +8,7 @@ import {
   separateRootMotion,
 } from "../src/humanoidMotion.ts";
 
-const poseAt = (x: number, footY = 0.04) => {
+const poseAt = (x, footY = 0.04) => {
   const pose = reconstructCanonicalSkeleton({ x, y: 1.68, z: 0 }, null, null);
   pose.joints.left_foot = { x, y: footY, z: 0.12 };
   pose.joints.left_ankle = { x: x + 0.06, y: footY + 0.06, z: 0 };
