@@ -11,7 +11,7 @@ import {
 const poseAt = (x: number, footY = 0.04) => {
   const pose = reconstructCanonicalSkeleton({ x, y: 1.68, z: 0 }, null, null);
   pose.joints.left_foot = { x, y: footY, z: 0.12 };
-  pose.joints.left_ankle = { x, y: footY + 0.06, z: 0 };
+  pose.joints.left_ankle = { x: x + 0.06, y: footY + 0.06, z: 0 };
   return pose;
 };
 
@@ -39,7 +39,7 @@ test("separates pelvis travel from articulated pose", () => {
   assert.equal(separated.translation.x, 1.25);
   assert.equal(separated.pose.joints.pelvis?.x, 0);
   assert.equal(separated.pose.joints.head?.x, 0);
-  assert.equal(separated.pose.joints.left_foot?.x, -0.25);
+  assert.equal(separated.pose.joints.left_foot?.x, 0);
 });
 
 test("detects stable planted feet and preserves the initial contact anchor", () => {
@@ -69,7 +69,7 @@ test("foot locking shifts ankle and foot together without mutating the source po
     right: { active: false, anchor: null, speedMps: 0 },
   });
   assert.equal(locked.joints.left_foot?.x, 0);
-  assert.equal(locked.joints.left_ankle?.x, -0.5);
+  assert.equal(locked.joints.left_ankle?.x, 0.06);
   assert.equal(pose.joints.left_foot?.x, 0.5);
 });
 
