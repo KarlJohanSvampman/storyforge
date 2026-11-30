@@ -90,3 +90,13 @@ test("rejects non-monotonic timestamps", () => {
 test("rejects non-finite performance blend weights", () => {
   assert.throws(() => blendCanonicalSkeletons(poseAt(0), poseAt(1), Number.NaN), /finite/);
 });
+
+test("blends pelvis-relative body articulation without mixing coordinate spaces", () => {
+  const first = separateRootMotion(poseAt(0));
+  const second = separateRootMotion(poseAt(2));
+  const blended = blendCanonicalSkeletons(first.pose, second.pose, 0.5);
+  assert.equal(blended.coordinate_space, "pelvis-local-meters");
+  assert.equal(blended.joints.pelvis?.x, 0);
+  assert.equal(blended.joints.head?.x, 0);
+  assert.throws(() => blendCanonicalSkeletons(first.pose, poseAt(2), 0.5), /incompatible/);
+});
