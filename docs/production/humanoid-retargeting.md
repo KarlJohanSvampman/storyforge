@@ -74,12 +74,12 @@ The capture workspace loads the shared profile for the currently bound character
 
 `frontend/src/humanoidMotion.ts` adds model-independent utilities for preparing canonical body performances:
 
-- `blendCanonicalSkeletons(first, second, weight)` blends joint positions without mutating either source and retains tracked/inferred provenance.
+- `blendCanonicalSkeletons(first, second, weight)` blends joint positions without mutating either source and retains tracked/inferred provenance. It supports both actor-local poses and pelvis-local poses, but rejects mixing coordinate spaces.
 - `separateRootMotion(pose, origin)` extracts pelvis travel in actor-local metres and returns a pose explicitly marked `pelvis-local-meters`. `recomposeRootMotion(sample)` restores an actor-local canonical pose when needed.
 - `detectFootContacts(frames, options)` detects planted feet using floor height and foot velocity, with separate enter/exit thresholds to avoid contact flicker. Each contact captures a stable anchor.
 - `applyFootLocks(pose, contacts)` keeps a planted foot at its anchor and translates the ankle by the same correction.
 
-`HumanoidRetargeter.apply(pose, options)` accepts optional foot-contact data. `applyBlended(first, second, weight, options)` blends two body performances before retargeting them to the selected character rig. For root-motion-separated takes, `applyRootMotionSample(sample)` applies the pelvis-relative articulation at the extracted actor trajectory without double-applying translation. Foot-contact anchors are applied on actor-local poses; root-motion and contact processing remain explicit stages so callers can choose the correct coordinate space.
+`HumanoidRetargeter.apply(pose, options)` accepts optional foot-contact data. `applyBlended(first, second, weight, options)` blends actor-local body performances before retargeting them to the selected character rig. `applyBlendedRootMotion(first, second, weight)` blends pelvis-relative articulation and the independent root trajectories together. For root-motion-separated takes, `applyRootMotionSample(sample)` applies the pelvis-relative articulation at the extracted actor trajectory without double-applying translation. Foot-contact anchors are applied on actor-local poses; root-motion and contact processing remain explicit stages so callers can choose the correct coordinate space.
 
 The frontend CI now runs deterministic Node-based regression tests for blending, root-motion separation, contact hysteresis, foot locking, input immutability and timestamp validation before the TypeScript production build.
 
