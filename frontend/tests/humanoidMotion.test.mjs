@@ -76,7 +76,7 @@ test("foot locking shifts ankle and foot together without mutating the source po
     right: { active: false, anchor: null, speedMps: 0 },
   });
   assert.equal(locked.joints.left_foot?.x, 0);
-  assert.equal(locked.joints.left_ankle?.x, 0.06);
+  assert.ok(Math.abs(locked.joints.left_ankle.x - 0.06) < 1e-9);
   assert.equal(pose.joints.left_foot?.x, 0.5);
 });
 
