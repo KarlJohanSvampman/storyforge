@@ -1,5 +1,10 @@
 import * as THREE from "three";
-import type { CanonicalJointName, CanonicalSkeleton } from "./canonicalSkeleton";
+import type { CanonicalJointName, CanonicalSkeleton, Vec3 } from "./canonicalSkeleton";
+import {
+  applyFootLocks,
+  blendCanonicalSkeletons,
+  type FootContactFrame,
+} from "./humanoidMotion";
 
 /**
  * Configurable bridge from StoryForge's model-independent pose to a rig's bone names.
@@ -121,14 +126,17 @@ export class HumanoidRetargeter {
     return this.boundBones.length;
   }
 
-  apply(pose: CanonicalSkeleton): void {
+  apply(
+    pose: CanonicalSkeleton,
+    options: { footContacts?: FootContactFrame; rootMotion?: Vec3 } = {},
+  ): void {
     if (pose.format !== "storyforge.humanoid" || pose.version !== 1 || pose.coordinate_space !== "actor-local-meters") {
       throw new Error("Unsupported canonical skeleton format or coordinate space.");
     }
     this.root.updateMatrixWorld(true);
     for (const binding of this.boundBones) {
       const start = jointVector(pose, binding.start);
-      const end = jointVector(pose, binding.end);
+      const end = jointVector(effectivePose, binding.end);
       if (!start || !end) continue;
       const startLocal = worldPointInParent(this.root, binding.parent, start);
       const endLocal = worldPointInParent(this.root, binding.parent, end);
@@ -139,6 +147,16 @@ export class HumanoidRetargeter {
       binding.bone.updateMatrix();
       this.root.updateMatrixWorld(true);
     }
+  }
+
+  /** Blend two independent body performances before applying them to this character rig. */
+  applyBlended(
+    first: CanonicalSkeleton,
+    second: CanonicalSkeleton,
+    weight: number,
+    options: { footContacts?: FootContactFrame; rootMotion?: Vec3 } = {},
+  ): void {
+    this.apply(blendCanonicalSkeletons(first, second, weight), options);
   }
 
   reset(): void {
