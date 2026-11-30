@@ -129,13 +129,13 @@ export class HumanoidRetargeter {
 
   apply(
     pose: CanonicalSkeleton,
-    options: { footContacts?: FootContactFrame; rootMotion?: Vec3 } = {},
+    options: { footContacts?: FootContactFrame } = {},
   ): void {
     if (pose.format !== "storyforge.humanoid" || pose.version !== 1 || pose.coordinate_space !== "actor-local-meters") {
       throw new Error("Unsupported canonical skeleton format or coordinate space.");
     }
     const effectivePose = options.footContacts ? applyFootLocks(pose, options.footContacts) : pose;
-    this.applyPose(effectivePose, options.rootMotion);
+    this.applyPose(effectivePose);
   }
 
   private applyPose(
@@ -167,7 +167,7 @@ export class HumanoidRetargeter {
     first: CanonicalSkeleton,
     second: CanonicalSkeleton,
     weight: number,
-    options: { footContacts?: FootContactFrame; rootMotion?: Vec3 } = {},
+    options: { footContacts?: FootContactFrame } = {},
   ): void {
     this.apply(blendCanonicalSkeletons(first, second, weight), options);
   }
