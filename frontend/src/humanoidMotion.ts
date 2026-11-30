@@ -65,6 +65,7 @@ export function blendCanonicalSkeletons(
       first.coordinate_space !== "actor-local-meters" || second.coordinate_space !== "actor-local-meters") {
     throw new Error("Cannot blend incompatible canonical skeleton formats.");
   }
+  if (!Number.isFinite(weight)) throw new Error("Blend weight must be finite.");
   const amount = clamp01(weight);
   const joints: CanonicalSkeleton["joints"] = {};
   const tracked: CanonicalJointName[] = [];
