@@ -84,7 +84,8 @@ export function blendCanonicalSkeletons(
     if (!joints[name]) continue;
     const source = amount >= 0.5 ? second : first;
     const other = source === first ? second : first;
-    if (source.tracked.includes(name) || (!other.tracked.includes(name) && other.inferred.includes(name))) {
+    if (source.tracked.includes(name) ||
+        (!source.tracked.includes(name) && !source.inferred.includes(name) && other.tracked.includes(name))) {
       tracked.push(name);
     } else {
       inferred.push(name);
