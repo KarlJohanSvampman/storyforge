@@ -3,7 +3,9 @@ import type { CanonicalJointName, CanonicalSkeleton, Vec3 } from "./canonicalSke
 import {
   applyFootLocks,
   blendCanonicalSkeletons,
+  recomposeRootMotion,
   type FootContactFrame,
+  type RootMotionSample,
 } from "./humanoidMotion";
 
 /**
@@ -163,6 +165,14 @@ export class HumanoidRetargeter {
     options: { footContacts?: FootContactFrame; rootMotion?: Vec3 } = {},
   ): void {
     this.apply(blendCanonicalSkeletons(first, second, weight), options);
+  }
+
+  /** Apply pelvis-relative articulation and its extracted actor trajectory together. */
+  applyRootMotionSample(
+    sample: RootMotionSample,
+    options: { footContacts?: FootContactFrame } = {},
+  ): void {
+    this.apply(recomposeRootMotion(sample), { ...options, rootMotion: sample.translation });
   }
 
   reset(): void {
