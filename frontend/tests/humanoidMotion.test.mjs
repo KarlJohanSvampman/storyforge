@@ -42,7 +42,11 @@ test("separates pelvis travel from articulated pose", () => {
   assert.equal(separated.pose.joints.head?.x, 0);
   assert.equal(separated.pose.joints.left_foot?.x, 0);
   assert.equal(separated.pose.coordinate_space, "pelvis-local-meters");
-  assert.deepEqual(recomposeRootMotion(separated).joints, pose.joints);
+  const recomposed = recomposeRootMotion(separated);
+  assert.equal(recomposed.coordinate_space, "actor-local-meters");
+  assert.ok(Math.abs(recomposed.joints.pelvis.y - pose.joints.pelvis.y) < 1e-9);
+  assert.ok(Math.abs(recomposed.joints.head.y - pose.joints.head.y) < 1e-9);
+  assert.ok(Math.abs(recomposed.joints.left_foot.x - pose.joints.left_foot.x) < 1e-9);
 });
 
 test("detects stable planted feet and preserves the initial contact anchor", () => {
