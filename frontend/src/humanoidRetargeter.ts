@@ -133,9 +133,16 @@ export class HumanoidRetargeter {
     if (pose.format !== "storyforge.humanoid" || pose.version !== 1 || pose.coordinate_space !== "actor-local-meters") {
       throw new Error("Unsupported canonical skeleton format or coordinate space.");
     }
+    const effectivePose = options.footContacts ? applyFootLocks(pose, options.footContacts) : pose;
+    if (options.rootMotion) {
+      const delta = new THREE.Vector3(
+        options.rootMotion.x, options.rootMotion.y, options.rootMotion.z,
+      ).applyQuaternion(this.originalQuaternion);
+      this.root.position.copy(this.originalPosition).add(delta);
+    }
     this.root.updateMatrixWorld(true);
     for (const binding of this.boundBones) {
-      const start = jointVector(pose, binding.start);
+      const start = jointVector(effectivePose, binding.start);
       const end = jointVector(effectivePose, binding.end);
       if (!start || !end) continue;
       const startLocal = worldPointInParent(this.root, binding.parent, start);
@@ -148,7 +155,6 @@ export class HumanoidRetargeter {
       this.root.updateMatrixWorld(true);
     }
   }
-
   /** Blend two independent body performances before applying them to this character rig. */
   applyBlended(
     first: CanonicalSkeleton,
