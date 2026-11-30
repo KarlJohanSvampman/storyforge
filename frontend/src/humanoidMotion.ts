@@ -1,4 +1,4 @@
-import type { CanonicalJointName, CanonicalSkeleton, Vec3 } from "./canonicalSkeleton";
+import type { CanonicalJointName, CanonicalSkeleton, Vec3 } from "./canonicalSkeleton.ts";
 
 /** A canonical pose sampled at an absolute take time. */
 export type HumanoidMotionFrame = {
@@ -32,7 +32,7 @@ const SIDES: FootSide[] = ["left", "right"];
 const subtract = (a: Vec3, b: Vec3): Vec3 => ({ x: a.x - b.x, y: a.y - b.y, z: a.z - b.z });
 const add = (a: Vec3, b: Vec3): Vec3 => ({ x: a.x + b.x, y: a.y + b.y, z: a.z + b.z });
 const distance = (a: Vec3, b: Vec3): number => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
-const finiteVec = (value: Vec3 | undefined): value is Vec3 =>
+const finiteVec = (value: Vec3 | null | undefined): value is Vec3 =>
   Boolean(value && Number.isFinite(value.x) && Number.isFinite(value.y) && Number.isFinite(value.z));
 const clamp01 = (value: number): number => Math.max(0, Math.min(1, value));
 
