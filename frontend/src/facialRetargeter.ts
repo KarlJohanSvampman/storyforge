@@ -1,4 +1,4 @@
-import { FACIAL_CHANNELS, type FacialChannel } from "./facialPerformance";
+import { FACIAL_CHANNELS, type FacialChannel } from "./facialPerformance.ts";
 
 export type FacialRigProfile = {
   schema: "storyforge.facial-rig-profile";
