@@ -93,6 +93,10 @@ jobs:
         working-directory: frontend
         run: node --experimental-strip-types --test tests/facialRetargeter.test.mjs
 
+      - name: Run synchronized performance playback tests
+        working-directory: frontend
+        run: node --experimental-strip-types --test tests/performancePlayback.test.mjs
+
       - name: Build frontend
         working-directory: frontend
         run: npm run build

@@ -1,5 +1,6 @@
 import uuid
 
+import pytest
 from fastapi.testclient import TestClient
 
 from app.main import app
@@ -9,7 +10,8 @@ from test_facial_performance import _channels
 client = TestClient(app)
 
 
-def _paired_takes():
+def _paired_takes(monkeypatch, tmp_path):
+    monkeypatch.setenv("STORYFORGE_CAPTURE_DIR", str(tmp_path / "captures"))
     _, project_id, scene_id, _, _ = _scene_with_casting("Body face sync")
     run_response = client.post(f"/api/projects/{project_id}/scene-runs", json={"scene_id": scene_id})
     assert run_response.status_code == 201, run_response.text
@@ -52,8 +54,8 @@ def _paired_takes():
     return project_id, run, cast_id, body_id, face_id
 
 
-def test_body_and_face_takes_compose_on_scene_clock_and_are_versioned():
-    project_id, run, cast_id, body_id, face_id = _paired_takes()
+def test_body_and_face_takes_compose_on_scene_clock_and_are_versioned(monkeypatch, tmp_path):
+    project_id, run, cast_id, body_id, face_id = _paired_takes(monkeypatch, tmp_path)
     url = f"/api/projects/{project_id}/performance-compositions"
     created = client.post(url, json={
         "scene_run_id": run["id"], "cast_member_instance_id": cast_id,
@@ -86,8 +88,8 @@ def test_body_and_face_takes_compose_on_scene_clock_and_are_versioned():
     assert [row["revision"] for row in history.json()] == [2, 1]
 
 
-def test_composition_rejects_unrelated_or_unfinalized_takes():
-    project_id, run, cast_id, body_id, face_id = _paired_takes()
+def test_composition_rejects_unrelated_or_unfinalized_takes(monkeypatch, tmp_path):
+    project_id, run, cast_id, body_id, face_id = _paired_takes(monkeypatch, tmp_path)
     url = f"/api/projects/{project_id}/performance-compositions"
     response = client.post(url, json={
         "scene_run_id": run["id"], "cast_member_instance_id": str(uuid.uuid4()),
