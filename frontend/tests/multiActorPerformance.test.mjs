@@ -20,8 +20,8 @@ test("builds a shared scene timeline from every actor's independently offset cha
 
 test("samples all actors at the exact same scene time with independent offsets",()=>{
  const actors=[
-  actor("cast-a",[body(0,0),body(1000,10)],[face(0,0),face(1000,1)],0,0),
-  actor("cast-b",[body(0,20),body(1000,40)],[face(0,.2),face(1000,.8)],200,-100),
+  actor("cast-a",[body(0,0),body(200,2),body(400,4),body(600,6)],[face(0,0),face(200,.2),face(400,.4),face(600,.6),face(800,.8)],0,0),
+  actor("cast-b",[body(0,20),body(200,30),body(400,40)],[face(0,.2),face(200,.32),face(400,.44),face(600,.56),face(800,.68)],200,-100),
  ];
  const frames=sampleMultiActorPerformance(500,actors);
  assert.equal(frames.length,2);
@@ -29,7 +29,7 @@ test("samples all actors at the exact same scene time with independent offsets",
  assert.equal(frames[1].frame.scene_time_ms,500);
  assert.equal(frames[0].frame.body.skeleton.joints.pelvis.x,5);
  assert.equal(frames[1].frame.body_time_ms,300);
- assert.equal(frames[1].frame.body.skeleton.joints.pelvis.x,26);
+ assert.equal(frames[1].frame.body.skeleton.joints.pelvis.x,35);
  assert.equal(frames[1].frame.face_time_ms,600);
  assert.equal(frames[1].frame.face.channels.mouthSmileLeft,.56);
 });
