@@ -37,7 +37,10 @@ export default function PerformanceComposer({projectId,sceneRunId,castMembers,pr
  const bodies=useMemo(()=>bodyTakes.filter(t=>t.cast_member_instance_id===castId),[bodyTakes,castId]);
  const faces=useMemo(()=>faceTakes.filter(t=>t.cast_member_instance_id===castId),[faceTakes,castId]);
  useEffect(()=>{setBodyId(v=>bodies.some(t=>t.id===v)?v:bodies[0]?.id||"");setFaceId(v=>faces.some(t=>t.id===v)?v:faces[0]?.id||"")},[bodies,faces]);
- const selectedBody=bodies.find(t=>t.id===bodyId),selectedFace=faces.find(t=>t.id===faceId);\n const playbackComposition=compositions.find(item=>item.id===playbackId)||compositions[0]||null;\n const playbackCast=castMembers.find(item=>item.id===playbackComposition?.cast_member_instance_id)||null;\n useEffect(()=>{setPlaybackId(v=>compositions.some(item=>item.id===v)?v:compositions[0]?.id||"")},[compositions]);
+ const selectedBody=bodies.find(t=>t.id===bodyId),selectedFace=faces.find(t=>t.id===faceId);
+ const playbackComposition=compositions.find(item=>item.id===playbackId)||compositions[0]||null;
+ const playbackCast=castMembers.find(item=>item.id===playbackComposition?.cast_member_instance_id)||null;
+ useEffect(()=>{setPlaybackId(v=>compositions.some(item=>item.id===v)?v:compositions[0]?.id||"")},[compositions]);
  const bodyOffsetValue=Number(bodyOffset),faceOffsetValue=Number(faceOffset);
  const offsetsValid=Number.isFinite(bodyOffsetValue)&&Number.isFinite(faceOffsetValue);
  const bounds=calculateTimelineBounds(selectedBody?.duration_ms||0,selectedFace?.duration_ms||0,{body:offsetsValid?bodyOffsetValue:0,face:offsetsValid?faceOffsetValue:0}),duration=bounds.durationMs;
@@ -75,6 +78,8 @@ export default function PerformanceComposer({projectId,sceneRunId,castMembers,pr
   <div className="performance-composition-list"><strong>Saved compositions</strong>{compositions.length===0&&<p className="muted-note">No synchronized performances yet. Finalize a body take and a facial take for the same Actor to compose them here.</p>}
    {compositions.map(item=><article key={item.id} className="performance-composition-item"><div><b>{item.label}</b><span>Revision {item.revision} · {ms(item.duration_ms)} · Body {item.body_offset_ms} ms / Face {item.facial_offset_ms} ms</span></div><button type="button" className="secondary-button" disabled={!editable||busy} onClick={()=>edit(item)}><Link2 size={12}/> Adjust alignment</button></article>)}
   </div>
-  <div className="performance-playback-select"><label>Composition to preview<select value={playbackComposition?.id||""} onChange={e=>setPlaybackId(e.target.value)}><option value="">Choose saved composition…</option>{compositions.map(item=><option key={item.id} value={item.id}>{item.label} · revision {item.revision}</option>)}</select></label></div>\n  <PerformancePlaybackPanel projectId={projectId} composition={playbackComposition} castMember={playbackCast} productionAssets={productionAssets}/>\n  <button type="button" className="quiet-button" disabled={busy} onClick={()=>{setBusy(true);refresh().then(()=>setError("")).catch(e=>setError(e.message)).finally(()=>setBusy(false))}}><RefreshCw size={12}/> Refresh takes</button>
+  <div className="performance-playback-select"><label>Composition to preview<select value={playbackComposition?.id||""} onChange={e=>setPlaybackId(e.target.value)}><option value="">Choose saved composition…</option>{compositions.map(item=><option key={item.id} value={item.id}>{item.label} · revision {item.revision}</option>)}</select></label></div>
+  <PerformancePlaybackPanel projectId={projectId} composition={playbackComposition} castMember={playbackCast} productionAssets={productionAssets}/>
+  <button type="button" className="quiet-button" disabled={busy} onClick={()=>{setBusy(true);refresh().then(()=>setError("")).catch(e=>setError(e.message)).finally(()=>setBusy(false))}}><RefreshCw size={12}/> Refresh takes</button>
  </section>
 }
