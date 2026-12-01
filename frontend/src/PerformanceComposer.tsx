@@ -37,8 +37,8 @@ export default function PerformanceComposer({projectId,sceneRunId,castMembers,ed
  const faces=useMemo(()=>faceTakes.filter(t=>t.cast_member_instance_id===castId),[faceTakes,castId]);
  useEffect(()=>{setBodyId(v=>bodies.some(t=>t.id===v)?v:bodies[0]?.id||"");setFaceId(v=>faces.some(t=>t.id===v)?v:faces[0]?.id||"")},[bodies,faces]);
  const selectedBody=bodies.find(t=>t.id===bodyId),selectedFace=faces.find(t=>t.id===faceId);
- const bodyOffsetValue=Number(bodyOffset),faceOffsetValue=Number(faceOffset);\
- const offsetsValid=Number.isFinite(bodyOffsetValue)&&Number.isFinite(faceOffsetValue);\
+ const bodyOffsetValue=Number(bodyOffset),faceOffsetValue=Number(faceOffset);
+ const offsetsValid=Number.isFinite(bodyOffsetValue)&&Number.isFinite(faceOffsetValue);
  const bounds=calculateTimelineBounds(selectedBody?.duration_ms||0,selectedFace?.duration_ms||0,{body:offsetsValid?bodyOffsetValue:0,face:offsetsValid?faceOffsetValue:0}),duration=bounds.durationMs;
  async function save(){
   if(!castId||!bodyId||!faceId)return;
