@@ -31,13 +31,13 @@ export default function PerformanceComposer({projectId,sceneRunId,castMembers,ed
   request<CaptureTake[]>(`${root(projectId)}/capture-takes`),
   request<FacialTake[]>(`${root(projectId)}/facial-takes`),
   request<Composition[]>(`${root(projectId)}/performance-compositions`)
- ]).then(([b,f,c])=>{if(!alive)return;setBodyTakes(b.filter(t=>t.scene_run_id===sceneRunId&&t.status==="finalized"));setFaceTakes(f.filter(t=>t.scene_run_id===sceneRunId&&t.status==="finalized"));setCompositions(c.filter(t=>t.scene_run_id===sceneRunId))}).catch(e=>{if(alive)setError(e instanceof Error?e.message:"Could not load performance takes")});return()=>{alive=false}},[projectId,sceneRunId]);
+ ]).then(([b,f,c])=>{if(!alive)return;setBodyTakes(b.filter(t=>t.scene_run_id===sceneRunId&&["finalized","selected"].includes(t.status)));setFaceTakes(f.filter(t=>t.scene_run_id===sceneRunId&&t.status==="finalized"));setCompositions(c.filter(t=>t.scene_run_id===sceneRunId))}).catch(e=>{if(alive)setError(e instanceof Error?e.message:"Could not load performance takes")});return()=>{alive=false}},[projectId,sceneRunId]);
  useEffect(()=>{setCastId(v=>castMembers.some(c=>c.id===v)?v:castMembers[0]?.id||"")},[castMembers]);
  const bodies=useMemo(()=>bodyTakes.filter(t=>t.cast_member_instance_id===castId),[bodyTakes,castId]);
  const faces=useMemo(()=>faceTakes.filter(t=>t.cast_member_instance_id===castId),[faceTakes,castId]);
  useEffect(()=>{setBodyId(v=>bodies.some(t=>t.id===v)?v:bodies[0]?.id||"");setFaceId(v=>faces.some(t=>t.id===v)?v:faces[0]?.id||"")},[bodies,faces]);
  const selectedBody=bodies.find(t=>t.id===bodyId),selectedFace=faces.find(t=>t.id===faceId);
- const bounds=calculateTimelineBounds(selectedBody?.duration_ms||0,selectedFace?.duration_ms||0,{body:Number(bodyOffset||0),face:Number(faceOffset||0)}),duration=bounds.durationMs;
+ const bodyOffsetValue=Number(bodyOffset),faceOffsetValue=Number(faceOffset);\n const offsetsValid=Number.isFinite(bodyOffsetValue)&&Number.isFinite(faceOffsetValue);\n const bounds=calculateTimelineBounds(selectedBody?.duration_ms||0,selectedFace?.duration_ms||0,{body:offsetsValid?bodyOffsetValue:0,face:offsetsValid?faceOffsetValue:0}),duration=bounds.durationMs;
  async function save(){
   if(!castId||!bodyId||!faceId)return;
   setBusy(true);setError("");setNotice("");
@@ -67,7 +67,7 @@ export default function PerformanceComposer({projectId,sceneRunId,castMembers,ed
    <div className="performance-sync-track"><span>FACE</span><div className="performance-sync-track-rail facial"><i style={{left:`${(Number(faceOffset)-bounds.startMs)/Math.max(1,duration)*100}%`,width:`${Math.max(3,(selectedFace?.duration_ms||0)/Math.max(1,duration)*100)}%`}}/></div><b>{faceOffset} ms</b></div>
    <p className="muted-note">Scene timestamp = take timestamp + channel offset. Timeline preview is schematic; the stored source takes are never modified.</p>
   </div>
-  {editable&&<div className="performance-composer-actions"><button className="primary-button" disabled={busy||!bodyId||!faceId||!castId||!Number.isFinite(Number(bodyOffset))||!Number.isFinite(Number(faceOffset))||Math.abs(Number(bodyOffset))>3600000||Math.abs(Number(faceOffset))>3600000||!label.trim()} onClick={()=>void save()}><Save size={13}/>{busy?"Saving…":editing?`Save revision ${editing.revision+1}`:"Save synchronized performance"}</button>{editing&&<button className="quiet-button" onClick={()=>setEditing(null)}>Cancel edit</button>}</div>}
+  {editable&&<div className="performance-composer-actions"><button className="primary-button" disabled={busy||!bodyId||!faceId||!castId||!offsetsValid||Math.abs(bodyOffsetValue)>3600000||Math.abs(faceOffsetValue)>3600000||!label.trim()} onClick={()=>void save()}><Save size={13}/>{busy?"Saving…":editing?`Save revision ${editing.revision+1}`:"Save synchronized performance"}</button>{editing&&<button className="quiet-button" onClick={()=>setEditing(null)}>Cancel edit</button>}</div>}
   {error&&<p className="error-note">{error}</p>}{notice&&<p className="muted-note">{notice}</p>}
   <div className="performance-composition-list"><strong>Saved compositions</strong>{compositions.length===0&&<p className="muted-note">No synchronized performances yet. Finalize a body take and a facial take for the same Actor to compose them here.</p>}
    {compositions.map(item=><article key={item.id} className="performance-composition-item"><div><b>{item.label}</b><span>Revision {item.revision} · {ms(item.duration_ms)} · Body {item.body_offset_ms} ms / Face {item.facial_offset_ms} ms</span></div><button type="button" className="secondary-button" disabled={!editable||busy} onClick={()=>edit(item)}><Link2 size={12}/> Adjust alignment</button></article>)}
