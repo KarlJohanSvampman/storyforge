@@ -5,7 +5,7 @@ from datetime import datetime
 from fastapi import APIRouter, HTTPException, status
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session\nfrom sqlalchemy.exc import IntegrityError
 
 from .models import (
     CastMemberInstance, FacialPerformanceTake, PerformanceCompositionRevision,
@@ -136,7 +136,11 @@ def create_composition(project_id: uuid.UUID, payload: CompositionCreate, db: Db
         label=payload.label.strip(), created_by_user_id=user.id,
     )
     db.add(row)
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="A newer composition revision was saved concurrently.")
     db.refresh(row)
     return _read(row, db)
 
