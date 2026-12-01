@@ -1289,6 +1289,32 @@ class ProductionAssetFacialRigProfile(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
 
 
+class PerformanceCompositionRevision(Base):
+    """Immutable alignment of independent body and facial takes for one Actor in a scene run."""
+    __tablename__ = "performance_composition_revisions"
+    __table_args__ = (
+        UniqueConstraint("composition_id", "revision", name="uq_performance_composition_revision"),
+        CheckConstraint("revision >= 1", name="ck_performance_composition_revision_number"),
+        CheckConstraint("body_offset_ms BETWEEN -3600000 AND 3600000", name="ck_performance_composition_body_offset"),
+        CheckConstraint("facial_offset_ms BETWEEN -3600000 AND 3600000", name="ck_performance_composition_facial_offset"),
+        Index("ix_performance_composition_run_cast", "scene_run_id", "cast_member_instance_id"),
+        Index("ix_performance_composition_created", "composition_id", "created_at"),
+    )
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    composition_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False, index=True)
+    revision: Mapped[int] = mapped_column(Integer, nullable=False)
+    project_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("projects.id", ondelete="CASCADE"), nullable=False, index=True)
+    scene_run_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("scene_runs.id", ondelete="CASCADE"), nullable=False)
+    cast_member_instance_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("cast_member_instances.id", ondelete="RESTRICT"), nullable=False)
+    body_take_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("performance_takes.id", ondelete="RESTRICT"), nullable=False)
+    facial_take_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("facial_performance_takes.id", ondelete="RESTRICT"), nullable=False)
+    body_offset_ms: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    facial_offset_ms: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    label: Mapped[str] = mapped_column(String(160), default="Synchronized performance", nullable=False)
+    created_by_user_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("users.id", ondelete="RESTRICT"), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+
 class FacialPerformanceTake(Base):
     """Immutable finalized facial performance metadata; samples live in compressed chunks."""
     __tablename__ = "facial_performance_takes"
