@@ -55,6 +55,13 @@ async function loadFace(projectId:string,takeId:string):Promise<FacialPerformanc
  return samples.sort((a,b)=>a.timestamp_ms-b.timestamp_ms);
 }
 function dispose(root:THREE.Object3D){root.traverse(o=>{if(o instanceof THREE.Mesh){o.geometry.dispose();(Array.isArray(o.material)?o.material:[o.material]).forEach(m=>m.dispose())}})}
+function nearestContactIndex(samples:BodyPlaybackSample[],timeMs:number):number{
+ if(!samples.length)return -1;
+ let low=0,high=samples.length;
+ while(low<high){const mid=(low+high)>>1;if(samples[mid].timestamp_ms<timeMs)low=mid+1;else high=mid;}
+ if(low===0)return 0;if(low>=samples.length)return samples.length-1;
+ return timeMs-samples[low-1].timestamp_ms<=samples[low].timestamp_ms-timeMs?low-1:low;
+}
 
 export default function PerformancePlaybackPanel({projectId,composition,castMember,productionAssets}:Props){
  const host=useRef<HTMLDivElement>(null),modelRef=useRef<THREE.Object3D|null>(null),cameraRef=useRef<THREE.PerspectiveCamera|null>(null),bodyRigRef=useRef<HumanoidRetargeter|null>(null),faceMeshesRef=useRef<FacialMesh[]>([]),faceProfileRef=useRef<FacialRigProfile>(createFacialRigProfile());
@@ -138,12 +145,14 @@ export default function PerformancePlaybackPanel({projectId,composition,castMemb
   const composition=compositionRef.current;if(!composition)return;
   const frame=sampleCombinedPerformance(sceneTime,samples.body,samples.face,{body:composition.body_offset_ms,face:composition.facial_offset_ms});
   if(frame.body){
-   const contacts=samples.bodyContacts.length?samples.bodyContacts.reduce((best,item,index)=>Math.abs(samples.body[index].timestamp_ms-frame.body_time_ms)<Math.abs(samples.body[best].timestamp_ms-frame.body_time_ms)?index:best,0): -1;
-   const locked=contacts>=0?applyFootLocks(frame.body.skeleton,samples.bodyContacts[contacts]):frame.body.skeleton;
-   const rootSample=separateRootMotion(locked);
-   bodyRigRef.current?.applyRootMotionSample(rootSample);
-   const camera=cameraRef.current;
-   if(camera){const rootX=rootSample.origin.x+rootSample.translation.x,rootZ=rootSample.origin.z+rootSample.translation.z;camera.position.x=rootX;camera.position.z=rootZ+3.8;camera.lookAt(rootX,1,rootZ);}
+   const contactIndex=nearestContactIndex(samples.body,frame.body_time_ms);
+   const locked=contactIndex>=0&&samples.bodyContacts[contactIndex]?applyFootLocks(frame.body.skeleton,samples.bodyContacts[contactIndex]):frame.body.skeleton;
+   if(locked.joints.pelvis){
+    const rootSample=separateRootMotion(locked);
+    bodyRigRef.current?.applyRootMotionSample(rootSample);
+    const camera=cameraRef.current;
+    if(camera){const rootX=rootSample.origin.x+rootSample.translation.x,rootZ=rootSample.origin.z+rootSample.translation.z;camera.position.x=rootX;camera.position.z=rootZ+3.8;camera.lookAt(rootX,1,rootZ);}
+   }else bodyRigRef.current?.apply(locked);
   }
   if(frame.face)for(const item of faceMeshesRef.current)if(item.mesh.morphTargetInfluences)applyFacialChannelsToMorphTargets(frame.face.channels,faceProfileRef.current,item.dictionary,item.mesh.morphTargetInfluences);
  },[sceneTime,samples]);
