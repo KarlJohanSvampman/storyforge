@@ -3,7 +3,7 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { Pause, Play, RotateCcw } from "lucide-react";
 import type { SceneCastMember, SceneProductionAsset } from "./productionScene";
-import type { CanonicalSkeleton } from "./canonicalSkeleton";
+import type { CanonicalSkeleton, Vec3 } from "./canonicalSkeleton";
 import type { FacialPerformanceSample } from "./facialPerformance";
 import { sampleCombinedPerformance, type BodyPlaybackSample } from "./performancePlayback";
 import { applyFootLocks, detectFootContacts, separateRootMotion, type FootContactFrame } from "./humanoidMotion";
@@ -18,7 +18,7 @@ type Composition = {
 };
 type Props={projectId:string;composition:Composition|null;castMember:SceneCastMember|null;productionAssets:SceneProductionAsset[]};
 type FacialMesh={mesh:THREE.Mesh;dictionary:Record<string,number>};
-type LoadedData={body:BodyPlaybackSample[];bodyContacts:FootContactFrame[];face:FacialPerformanceSample[]};
+type LoadedData={body:BodyPlaybackSample[];bodyContacts:FootContactFrame[];rootOrigin:Vec3;face:FacialPerformanceSample[]};
 const endpoint=(projectId:string)=>`/api/projects/${projectId}`;
 
 async function loadBody(projectId:string,takeId:string):Promise<BodyPlaybackSample[]>{
@@ -65,7 +65,7 @@ function nearestContactIndex(samples:BodyPlaybackSample[],timeMs:number):number{
 
 export default function PerformancePlaybackPanel({projectId,composition,castMember,productionAssets}:Props){
  const host=useRef<HTMLDivElement>(null),modelRef=useRef<THREE.Object3D|null>(null),cameraRef=useRef<THREE.PerspectiveCamera|null>(null),bodyRigRef=useRef<HumanoidRetargeter|null>(null),faceMeshesRef=useRef<FacialMesh[]>([]),faceProfileRef=useRef<FacialRigProfile>(createFacialRigProfile());
- const [samples,setSamples]=useState<LoadedData>({body:[],bodyContacts:[],face:[]}),[time,setTime]=useState(0),[playing,setPlaying]=useState(false),[rate,setRate]=useState(1),[busy,setBusy]=useState(false),[error,setError]=useState(""),[modelStatus,setModelStatus]=useState(""),[loop,setLoop]=useState(false);
+ const [samples,setSamples]=useState<LoadedData>({body:[],bodyContacts:[],rootOrigin:{x:0,y:0,z:0},face:[]}),[time,setTime]=useState(0),[playing,setPlaying]=useState(false),[rate,setRate]=useState(1),[busy,setBusy]=useState(false),[error,setError]=useState(""),[modelStatus,setModelStatus]=useState(""),[loop,setLoop]=useState(false);
  const duration=Math.max(0,(composition?.timeline_end_ms??0)-(composition?.timeline_start_ms??0));
  const sceneTime=(composition?.timeline_start_ms??0)+time;
  const asset=useMemo(()=>productionAssets.find(a=>a.target_type==="character"&&a.target_id===castMember?.character_id),[productionAssets,castMember?.character_id]);
@@ -73,14 +73,16 @@ export default function PerformancePlaybackPanel({projectId,composition,castMemb
  const compositionRef=useRef(composition);compositionRef.current=composition;
 
  useEffect(()=>{
-  let alive=true;setPlaying(false);setTime(0);setSamples({body:[],bodyContacts:[],face:[]});setError("");
+  let alive=true;setPlaying(false);setTime(0);setSamples({body:[],bodyContacts:[],rootOrigin:{x:0,y:0,z:0},face:[]});setError("");
   if(!composition)return;
   setBusy(true);
   Promise.all([loadBody(projectId,composition.body_take_id),loadFace(projectId,composition.facial_take_id)])
    .then(([body,face])=>{
     if(!alive)return;
     const bodyContacts=detectFootContacts(body.map(sample=>({timestampMs:sample.timestamp_ms,pose:sample.skeleton})));
-    setSamples({body,bodyContacts,face});
+    const firstPelvis=body[0]?.skeleton.joints.pelvis;
+    const rootOrigin=firstPelvis?{...firstPelvis}:{x:0,y:0,z:0};
+    setSamples({body,bodyContacts,rootOrigin,face});
    })
    .catch(e=>{if(alive)setError(e instanceof Error?e.message:"Could not load performance samples.")})
    .finally(()=>{if(alive)setBusy(false)});
@@ -148,7 +150,7 @@ export default function PerformancePlaybackPanel({projectId,composition,castMemb
    const contactIndex=nearestContactIndex(samples.body,frame.body_time_ms);
    const locked=contactIndex>=0&&samples.bodyContacts[contactIndex]?applyFootLocks(frame.body.skeleton,samples.bodyContacts[contactIndex]):frame.body.skeleton;
    if(locked.joints.pelvis){
-    const rootSample=separateRootMotion(locked);
+    const rootSample=separateRootMotion(locked,samples.rootOrigin);
     bodyRigRef.current?.applyRootMotionSample(rootSample);
     const camera=cameraRef.current;
     if(camera){const rootX=rootSample.translation.x,rootZ=rootSample.translation.z;camera.position.x=rootX;camera.position.z=rootZ+3.8;camera.lookAt(rootX,1,rootZ);}
