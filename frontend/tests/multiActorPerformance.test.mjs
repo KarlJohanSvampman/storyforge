@@ -35,7 +35,7 @@ test("samples all actors at the exact same scene time with independent offsets",
 });
 
 test("allows a face-only or body-only actor and reports missing channels as stale",()=>{
- const frames=sampleMultiActorPerformance(250,[actor("face-only",[],[face(0,.1),face(500,.9)])]);
+ const frames=sampleMultiActorPerformance(250,[actor("face-only",[],[face(0,.1),face(250,.5),face(500,.9)])]);
  assert.equal(frames[0].frame.body,null);
  assert.equal(frames[0].frame.body_stale,true);
  assert.equal(frames[0].frame.face.channels.mouthSmileLeft,.5);
