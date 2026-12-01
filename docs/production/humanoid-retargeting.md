@@ -68,3 +68,19 @@ The project-scoped API exposes:
 Only character assets accept rig profiles. The same project membership and write permissions as production assets apply; viewers cannot save, and published projects remain read-only. Concurrent stale saves return HTTP 409 instead of silently overwriting a collaborator's changes. Each revision records its author, timestamp, asset version and optional detected-rig signature.
 
 The capture workspace loads the shared profile for the currently bound character asset and saves edits through this API. M2.3.8 browser-local profiles are migrated to the shared store on first load where possible; local storage remains a fallback if the API is temporarily unavailable. JSON import/export remains available for portability.
+
+
+## Retargeting quality and motion processing (M2.3.10)
+
+`frontend/src/humanoidMotion.ts` adds model-independent utilities for preparing canonical body performances:
+
+- `blendCanonicalSkeletons(first, second, weight)` blends joint positions without mutating either source and retains tracked/inferred provenance. It supports both actor-local poses and pelvis-local poses, but rejects mixing coordinate spaces.
+- `separateRootMotion(pose, origin)` extracts pelvis travel in actor-local metres and returns a pose explicitly marked `pelvis-local-meters`. `recomposeRootMotion(sample)` restores an actor-local canonical pose when needed.
+- `detectFootContacts(frames, options)` detects planted feet using floor height and foot velocity, with separate enter/exit thresholds to avoid contact flicker. Each contact captures a stable anchor.
+- `applyFootLocks(pose, contacts)` keeps a planted foot at its anchor and translates the ankle by the same correction.
+
+`HumanoidRetargeter.apply(pose, options)` accepts optional foot-contact data. `applyBlended(first, second, weight, options)` blends actor-local body performances before retargeting them to the selected character rig. `applyBlendedRootMotion(first, second, weight)` blends pelvis-relative articulation and the independent root trajectories together. For root-motion-separated takes, `applyRootMotionSample(sample)` applies the pelvis-relative articulation at the extracted actor trajectory without double-applying translation. Foot-contact anchors are applied on actor-local poses; root-motion and contact processing remain explicit stages so callers can choose the correct coordinate space.
+
+The frontend CI now runs deterministic Node-based regression tests for blending, root-motion separation, contact hysteresis, foot locking, input immutability and timestamp validation before the TypeScript production build.
+
+These utilities operate on canonical actor-local poses and do not alter captured takes or character rig profiles. Twist distribution, hand/finger articulation, face animation and non-uniform limb proportion fitting remain separate follow-up work. Real GLB assets and Quest-captured takes still require hands-on browser/headset validation.

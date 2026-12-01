@@ -1,5 +1,11 @@
 import * as THREE from "three";
-import type { CanonicalJointName, CanonicalSkeleton } from "./canonicalSkeleton";
+import type { CanonicalJointName, CanonicalSkeleton, Vec3 } from "./canonicalSkeleton";
+import {
+  applyFootLocks,
+  blendCanonicalSkeletons,
+  type FootContactFrame,
+  type RootMotionSample,
+} from "./humanoidMotion";
 
 /**
  * Configurable bridge from StoryForge's model-independent pose to a rig's bone names.
@@ -51,7 +57,7 @@ export const MIXAMO_HUMANOID_PROFILE: HumanoidRigProfile = {
   ],
 };
 
-function jointVector(pose: CanonicalSkeleton, name: CanonicalJointName): THREE.Vector3 | null {
+function jointVector(pose: { joints: CanonicalSkeleton["joints"] }, name: CanonicalJointName): THREE.Vector3 | null {
   const point = pose.joints[name];
   return point ? new THREE.Vector3(point.x, point.y, point.z) : null;
 }
@@ -121,9 +127,25 @@ export class HumanoidRetargeter {
     return this.boundBones.length;
   }
 
-  apply(pose: CanonicalSkeleton): void {
+  apply(
+    pose: CanonicalSkeleton,
+    options: { footContacts?: FootContactFrame } = {},
+  ): void {
     if (pose.format !== "storyforge.humanoid" || pose.version !== 1 || pose.coordinate_space !== "actor-local-meters") {
       throw new Error("Unsupported canonical skeleton format or coordinate space.");
+    }
+    const effectivePose = options.footContacts ? applyFootLocks(pose, options.footContacts) : pose;
+    this.applyPose(effectivePose);
+  }
+
+  private applyPose(
+    pose: { joints: CanonicalSkeleton["joints"] },
+    rootMotion?: Vec3,
+  ): void {
+    if (rootMotion) {
+      const delta = new THREE.Vector3(rootMotion.x, rootMotion.y, rootMotion.z)
+        .applyQuaternion(this.originalQuaternion);
+      this.root.position.copy(this.originalPosition).add(delta);
     }
     this.root.updateMatrixWorld(true);
     for (const binding of this.boundBones) {
@@ -139,6 +161,56 @@ export class HumanoidRetargeter {
       binding.bone.updateMatrix();
       this.root.updateMatrixWorld(true);
     }
+  }
+  /** Blend two independent body performances before applying them to this character rig. */
+  applyBlended(
+    first: CanonicalSkeleton,
+    second: CanonicalSkeleton,
+    weight: number,
+    options: { footContacts?: FootContactFrame } = {},
+  ): void {
+    this.apply(blendCanonicalSkeletons(first, second, weight), options);
+  }
+
+  /** Apply pelvis-relative articulation at the extracted actor trajectory. */
+  applyRootMotionSample(sample: RootMotionSample): void {
+    if (sample.pose.format !== "storyforge.humanoid" || sample.pose.version !== 1 ||
+        sample.pose.coordinate_space !== "pelvis-local-meters") {
+      throw new Error("Unsupported root-motion sample format or coordinate space.");
+    }
+    this.applyPose(sample.pose, sample.translation);
+  }
+
+  /** Blend two pelvis-relative body performances and their independent root trajectories. */
+  applyBlendedRootMotion(
+    first: RootMotionSample,
+    second: RootMotionSample,
+    weight: number,
+  ): void {
+    if (!Number.isFinite(weight)) throw new Error("Blend weight must be finite.");
+    const amount = Math.max(0, Math.min(1, weight));
+    const pose = blendCanonicalSkeletons(first.pose, second.pose, amount);
+    const firstRoot = {
+      x: first.origin.x + first.translation.x,
+      y: first.origin.y + first.translation.y,
+      z: first.origin.z + first.translation.z,
+    };
+    const secondRoot = {
+      x: second.origin.x + second.translation.x,
+      y: second.origin.y + second.translation.y,
+      z: second.origin.z + second.translation.z,
+    };
+    const blendedRoot = {
+      x: firstRoot.x + (secondRoot.x - firstRoot.x) * amount,
+      y: firstRoot.y + (secondRoot.y - firstRoot.y) * amount,
+      z: firstRoot.z + (secondRoot.z - firstRoot.z) * amount,
+    };
+    const translation = {
+      x: blendedRoot.x - first.origin.x,
+      y: blendedRoot.y - first.origin.y,
+      z: blendedRoot.z - first.origin.z,
+    };
+    this.applyRootMotionSample({ translation, origin: first.origin, pose });
   }
 
   reset(): void {
