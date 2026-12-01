@@ -5,7 +5,8 @@ from datetime import datetime
 from fastapi import APIRouter, HTTPException, status
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
-from sqlalchemy.orm import Session\nfrom sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+from sqlalchemy.exc import IntegrityError
 
 from .models import (
     CastMemberInstance, FacialPerformanceTake, PerformanceCompositionRevision,
