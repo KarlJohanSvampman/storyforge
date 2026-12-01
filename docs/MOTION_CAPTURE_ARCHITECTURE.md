@@ -193,3 +193,10 @@ API:
 - `POST /api/projects/{project_id}/performance-compositions/{composition_id}/revisions`
 
 The current preview is a timing/alignment view, not yet a rendered facial-and-body animation preview. The next step is to load both sample streams into the character playback pipeline and scrub them together.
+
+
+## M2.3.15 — Combined character playback and scrubbing (in progress)
+
+The first playback layer samples the immutable body and facial streams independently against the composition's shared scene clock. Each channel maps scene time back to its own take time using the saved signed offset. Body joint positions and facial channel values are interpolated between adjacent samples; head orientation uses quaternion slerp. Samples outside a take are held at the nearest edge. If two adjacent samples are separated by more than the configured interpolation-gap threshold, playback holds the nearest sample and marks that channel stale rather than inventing motion across missing data. Body joint tracked/inferred provenance is retained.
+
+The pure playback sampler is covered by deterministic tests for signed offsets, different sample rates, interpolation, edge clamping, large gaps, provenance and invalid timestamps. Next work is loading persisted compressed chunks, exposing a scrub/playback transport, and driving the selected character's humanoid and facial retargeters together. This initial sampler does not yet claim rendered combined-character playback.
