@@ -213,7 +213,7 @@ The preview is browser-rendered and requires a bound compatible character GLB fo
 
 ## M2.3.17 — Root-motion and foot-contact playback
 
-The persisted single-character preview now extracts pelvis trajectory from each sampled body pose and applies the pelvis-relative articulation to the character rig. The root follows the actor-local pelvis path while the preview camera follows the character so locomotion remains in view. Root extraction preserves the recorded origin as well as displacement; the retargeter applies both when positioning the model.
+The persisted single-character preview now extracts pelvis trajectory from each sampled body pose and applies the pelvis-relative articulation to the character rig. The root follows the actor-local pelvis path while the preview camera follows the character so locomotion remains in view. Root extraction preserves the recorded reference origin and displacement separately; the retargeter applies displacement relative to that captured origin, so the first frame does not jump the model to the actor-local pelvis coordinates.
 
 Foot contacts are detected across the ordered body take using the existing height/velocity hysteresis. During playback, the nearest contact state is selected at the sampled body-take time, and planted-foot anchors are applied to the interpolated canonical pose before root extraction. This keeps the planted foot fixed in the actor-local trajectory while the character root travels. The ankle receives the same correction as its foot. Original body and facial takes and composition revisions remain immutable.
 
