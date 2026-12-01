@@ -14,15 +14,15 @@ export default function FaceRigPreview({channels}:{channels:FacialChannelValues|
  const available=useMemo(()=>FACIAL_CHANNELS.filter(c=>profile.mappings[c]||LABELS[c]),[profile]);
  useEffect(()=>{
   const host=hostRef.current;if(!host)return;
-  const scene=new THREE.Scene();scene.background=new THREE.Color(0x151b16);
-  const camera=new THREE.PerspectiveCamera(35,1,.01,100);camera.position.set(0,1.35,3.2);
+  const scene=new THREE.Scene();scene.background=new THREE.Color(0x151b16);(host as any).__faceScene=scene;
+  const camera=new THREE.PerspectiveCamera(35,1,.01,100);camera.position.set(0,1.35,3.2);(host as any).__faceCamera=camera;
   const renderer=new THREE.WebGLRenderer({antialias:true,alpha:false});renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,2));renderer.outputColorSpace=THREE.SRGBColorSpace;host.appendChild(renderer.domElement);
   scene.add(new THREE.HemisphereLight(0xffffff,0x59604d,2));
   const key=new THREE.DirectionalLight(0xffffff,2);key.position.set(2,3,4);scene.add(key);
   const resize=()=>{const w=Math.max(1,host.clientWidth),h=Math.max(1,host.clientHeight);camera.aspect=w/h;camera.updateProjectionMatrix();renderer.setSize(w,h,false)};
   const observer=new ResizeObserver(resize);observer.observe(host);resize();
-  let frame=0;const render=()=>{frame=requestAnimationFrame(render);for(const item of meshesRef.current)if(item.mesh.morphTargetInfluences)applyFacialChannelsToMorphTargets(channelsRef.current||{},profileRef.current,item.dictionary,item.mesh.morphTargetInfluences);renderer.render(scene,camera)};render();
-  const sceneRef=scene;return()=>{cancelAnimationFrame(frame);observer.disconnect();renderer.dispose();renderer.domElement.remove();sceneRef.traverse(o=>{if(o instanceof THREE.Mesh){o.geometry.dispose();const materials=Array.isArray(o.material)?o.material:[o.material];materials.forEach(m=>m.dispose())}})};
+  const pending=(host as any).__pendingModel as THREE.Object3D|undefined;if(pending){scene.add(pending);(host as any).__faceModel=pending;delete (host as any).__pendingModel}let frame=0;const render=()=>{frame=requestAnimationFrame(render);for(const item of meshesRef.current)if(item.mesh.morphTargetInfluences)applyFacialChannelsToMorphTargets(channelsRef.current||{},profileRef.current,item.dictionary,item.mesh.morphTargetInfluences);renderer.render(scene,camera)};render();
+  const sceneRef=scene;return()=>{cancelAnimationFrame(frame);observer.disconnect();renderer.dispose();renderer.domElement.remove();delete (host as any).__faceScene;delete (host as any).__faceCamera;delete (host as any).__faceModel;sceneRef.traverse(o=>{if(o instanceof THREE.Mesh){o.geometry.dispose();const materials=Array.isArray(o.material)?o.material:[o.material];materials.forEach(m=>m.dispose())}})};
  },[]);
  const profileRef=useRef(profile);profileRef.current=profile;
  async function loadModel(event:React.ChangeEvent<HTMLInputElement>){
