@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Camera, Download, Play, Square, Video } from "lucide-react";
 import { createFacialPerformanceSample, readFacialChannels, type BlendshapeCategory, type FacialChannelValues, type FacialPerformanceSample } from "./facialPerformance";
+import FaceRigPreview from "./FaceRigPreview";
 type CastMember={id:string;character_name_snapshot:string;actor_name_snapshot:string};
 type Tracker={detectForVideo(video:HTMLVideoElement,time:number):{faceBlendshapes?:Array<{categories:BlendshapeCategory[]}>;faceLandmarks?:unknown[]};close():void};
 type Vision={FilesetResolver:{forVisionTasks(path:string):Promise<unknown>};FaceLandmarker:{createFromOptions(fileset:unknown,options:Record<string,unknown>):Promise<Tracker>}};
@@ -58,6 +59,7 @@ export default function FaceCapturePanel({projectId,sceneRunId,castMembers}:{pro
   <div className="motion-capture-actions">{!active?<button className="primary-button" type="button" onClick={()=>void connect()} disabled={loading||!castId}><Camera size={13}/>{loading?"Initializing…":"Connect external camera"}</button>:<button className="secondary-button" type="button" onClick={disconnect}>Disconnect camera</button>}<button className="secondary-button" type="button" onClick={calibrate} disabled={!active||!detected}>Calibrate neutral face</button><span className="muted-note">{status}{neutral?" · neutral calibrated":""}</span></div>
   <div className="motion-capture-recording"><div className="motion-capture-zone-heading"><strong>Facial performance take</strong><span>{recording?"Recording · 15 fps":count?`${count} samples`:"Ready"}</span></div><div className="motion-capture-actions">{!recording?<button className="primary-button" type="button" onClick={start} disabled={!active||!detected||!neutral||!castId}><Play size={13}/>Record face</button>:<button className="primary-button" type="button" onClick={stop}><Square size={12}/>Stop & export take</button>}{exported&&<span className="muted-note"><Download size={12}/>Facial take exported as JSON</span>}</div></div>
   {error&&<div className="casting-alert error">{error}</div>}
-  <p className="muted-note">Records 52 ARKit-compatible expression channels at approximately 15 fps. Persistent production-asset storage and live character morph-target retargeting are the next milestone.</p>
+  <p className="muted-note">Records 52 ARKit-compatible expression channels at approximately 15 fps. Takes currently export locally as JSON.</p>
+  <FaceRigPreview channels={channels}/>
  </section>
 }
