@@ -225,3 +225,12 @@ This is still a single-cast-member preview. It does not yet solve foot contacts 
 The multi-actor playback coordinator introduces one scene-wide timestamp while preserving each cast-member instance's independent body and facial takes. Each actor supplies its own signed body/facial offsets; the coordinator calculates the combined scene timeline and samples every actor at the same scene timestamp by delegating to the established single-actor interpolation path. Duplicate cast-member instances and invalid/non-monotonic sample timelines are rejected. Body-only and face-only actors remain valid and expose missing channels as stale rather than blocking the other actors.
 
 This milestone's first slice is the deterministic scheduling/sampling layer. The next slice will load compositions and character assets for all cast members into one Three.js scene, apply per-actor root motion/foot contacts/facial rigs, and expose one transport for the entire scene. The coordinator does not mutate source takes or composition revisions.
+
+
+## M2.3.18 — Multi-actor synchronized scene preview
+
+The multi-actor stage lists saved body/facial compositions associated with the selected scene run and lets the director choose one composition per cast-member instance (defaulting to the highest revision). It resolves each selected composition's cast-member instance to its production character asset. Each character receives an independent Three.js model instance, humanoid retargeter, facial morph-target profile, foot-contact track and root-motion origin. Saved production rig profiles are preferred; auto-detection remains the fallback.
+
+A single transport (play, pause, start, scrub, playback rate and loop) advances one scene clock. The coordinator samples all actors at that timestamp using their individual body/facial offsets. Body retargeting, foot locking, root translation and facial morph targets are applied per actor; actors are laid out side-by-side as a preview arrangement. Original performance takes and composition revisions remain immutable.
+
+Current limitations: the preview arrangement is not yet a blocking/layout editor and does not restore authored scene positions, actor yaw tracks, props or location assets. Root translation is actor-local and each actor retains the baseline orientation of its GLB. The stage is a browser preview; physical camera/Quest capture and multi-actor hardware synchronization are not validated by this milestone.

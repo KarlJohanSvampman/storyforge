@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { AudioLines, Link2, RefreshCw, Save } from "lucide-react";
 import type { SceneCastMember, SceneProductionAsset } from "./productionScene";
 import PerformancePlaybackPanel from "./PerformancePlaybackPanel";
+import MultiActorPerformancePanel from "./MultiActorPerformancePanel";
 import { calculateTimelineBounds } from "./performanceSync.ts";
 
 type CaptureTake = { id:string; scene_run_id:string; cast_member_instance_id:string|null; take_number?:number; title:string; status:string; duration_ms:number|null; sample_count:number };
@@ -79,7 +80,7 @@ export default function PerformanceComposer({projectId,sceneRunId,castMembers,pr
    {compositions.map(item=><article key={item.id} className="performance-composition-item"><div><b>{item.label}</b><span>Revision {item.revision} · {ms(item.duration_ms)} · Body {item.body_offset_ms} ms / Face {item.facial_offset_ms} ms</span></div><button type="button" className="secondary-button" disabled={!editable||busy} onClick={()=>edit(item)}><Link2 size={12}/> Adjust alignment</button></article>)}
   </div>
   <div className="performance-playback-select"><label>Composition to preview<select value={playbackComposition?.id||""} onChange={e=>setPlaybackId(e.target.value)}><option value="">Choose saved composition…</option>{compositions.map(item=><option key={item.id} value={item.id}>{item.label} · revision {item.revision}</option>)}</select></label></div>
-  <PerformancePlaybackPanel projectId={projectId} composition={playbackComposition} castMember={playbackCast} productionAssets={productionAssets}/>
+  <PerformancePlaybackPanel projectId={projectId} composition={playbackComposition} castMember={playbackCast} productionAssets={productionAssets}/>\n  <MultiActorPerformancePanel projectId={projectId} sceneRunId={sceneRunId} castMembers={castMembers} productionAssets={productionAssets}/>
   <button type="button" className="quiet-button" disabled={busy} onClick={()=>{setBusy(true);refresh().then(()=>setError("")).catch(e=>setError(e.message)).finally(()=>setBusy(false))}}><RefreshCw size={12}/> Refresh takes</button>
  </section>
 }
