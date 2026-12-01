@@ -2092,7 +2092,7 @@ class FacialRigProfileSave(BaseModel):
         scales = value.get("scales", {})
         if not isinstance(mappings, dict) or not isinstance(scales, dict):
             raise ValueError("Facial rig profile mappings and scales must be objects.")
-        allowed = set(FacialPerformanceSample.model_fields["channels"].annotation.__args__[0].__args__) if False else {
+        allowed = {
             "browDownLeft", "browDownRight", "browInnerUp", "browOuterUpLeft", "browOuterUpRight",
             "cheekPuff", "cheekSquintLeft", "cheekSquintRight", "eyeBlinkLeft", "eyeBlinkRight",
             "eyeLookDownLeft", "eyeLookDownRight", "eyeLookInLeft", "eyeLookInRight", "eyeLookOutLeft",
@@ -2106,7 +2106,7 @@ class FacialRigProfileSave(BaseModel):
         }
         if set(mappings) - allowed or set(scales) - allowed:
             raise ValueError("Facial rig profile contains an unknown canonical channel.")
-        if any(not isinstance(v, str) or len(v) > 200 for v in mappings.values()):
+        if any(v is not None and (not isinstance(v, str) or len(v) > 200) for v in mappings.values()):
             raise ValueError("Morph target mappings must be target names or null.")
         if any(not isinstance(v, (int, float)) or not math.isfinite(v) or v < 0 or v > 2 for v in scales.values()):
             raise ValueError("Facial rig scales must be finite and between 0 and 2.")
