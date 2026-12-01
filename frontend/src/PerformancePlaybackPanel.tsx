@@ -3,9 +3,10 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { Pause, Play, RotateCcw } from "lucide-react";
 import type { SceneCastMember, SceneProductionAsset } from "./productionScene";
-import type { CanonicalSkeleton } from "./canonicalSkeleton";
+import type { CanonicalSkeleton, Vec3 } from "./canonicalSkeleton";
 import type { FacialPerformanceSample } from "./facialPerformance";
 import { sampleCombinedPerformance, type BodyPlaybackSample } from "./performancePlayback";
+import { applyFootLocks, detectFootContacts, separateRootMotion, type FootContactFrame } from "./humanoidMotion";
 import { HumanoidRetargeter } from "./humanoidRetargeter";
 import { detectHumanoidRigProfile } from "./humanoidRigProfiles";
 import { applyFacialChannelsToMorphTargets, autoMapFacialTargets, createFacialRigProfile, type FacialRigProfile } from "./facialRetargeter";
@@ -17,7 +18,7 @@ type Composition = {
 };
 type Props={projectId:string;composition:Composition|null;castMember:SceneCastMember|null;productionAssets:SceneProductionAsset[]};
 type FacialMesh={mesh:THREE.Mesh;dictionary:Record<string,number>};
-type LoadedData={body:BodyPlaybackSample[];face:FacialPerformanceSample[]};
+type LoadedData={body:BodyPlaybackSample[];bodyContacts:FootContactFrame[];rootOrigin:Vec3;face:FacialPerformanceSample[]};
 const endpoint=(projectId:string)=>`/api/projects/${projectId}`;
 
 async function loadBody(projectId:string,takeId:string):Promise<BodyPlaybackSample[]>{
@@ -54,10 +55,17 @@ async function loadFace(projectId:string,takeId:string):Promise<FacialPerformanc
  return samples.sort((a,b)=>a.timestamp_ms-b.timestamp_ms);
 }
 function dispose(root:THREE.Object3D){root.traverse(o=>{if(o instanceof THREE.Mesh){o.geometry.dispose();(Array.isArray(o.material)?o.material:[o.material]).forEach(m=>m.dispose())}})}
+function nearestContactIndex(samples:BodyPlaybackSample[],timeMs:number):number{
+ if(!samples.length)return -1;
+ let low=0,high=samples.length;
+ while(low<high){const mid=(low+high)>>1;if(samples[mid].timestamp_ms<timeMs)low=mid+1;else high=mid;}
+ if(low===0)return 0;if(low>=samples.length)return samples.length-1;
+ return timeMs-samples[low-1].timestamp_ms<=samples[low].timestamp_ms-timeMs?low-1:low;
+}
 
 export default function PerformancePlaybackPanel({projectId,composition,castMember,productionAssets}:Props){
- const host=useRef<HTMLDivElement>(null),modelRef=useRef<THREE.Object3D|null>(null),bodyRigRef=useRef<HumanoidRetargeter|null>(null),faceMeshesRef=useRef<FacialMesh[]>([]),faceProfileRef=useRef<FacialRigProfile>(createFacialRigProfile());
- const [samples,setSamples]=useState<LoadedData>({body:[],face:[]}),[time,setTime]=useState(0),[playing,setPlaying]=useState(false),[rate,setRate]=useState(1),[busy,setBusy]=useState(false),[error,setError]=useState(""),[modelStatus,setModelStatus]=useState(""),[loop,setLoop]=useState(false);
+ const host=useRef<HTMLDivElement>(null),modelRef=useRef<THREE.Object3D|null>(null),cameraRef=useRef<THREE.PerspectiveCamera|null>(null),bodyRigRef=useRef<HumanoidRetargeter|null>(null),faceMeshesRef=useRef<FacialMesh[]>([]),faceProfileRef=useRef<FacialRigProfile>(createFacialRigProfile());
+ const [samples,setSamples]=useState<LoadedData>({body:[],bodyContacts:[],rootOrigin:{x:0,y:0,z:0},face:[]}),[time,setTime]=useState(0),[playing,setPlaying]=useState(false),[rate,setRate]=useState(1),[busy,setBusy]=useState(false),[error,setError]=useState(""),[modelStatus,setModelStatus]=useState(""),[loop,setLoop]=useState(false);
  const duration=Math.max(0,(composition?.timeline_end_ms??0)-(composition?.timeline_start_ms??0));
  const sceneTime=(composition?.timeline_start_ms??0)+time;
  const asset=useMemo(()=>productionAssets.find(a=>a.target_type==="character"&&a.target_id===castMember?.character_id),[productionAssets,castMember?.character_id]);
@@ -65,11 +73,17 @@ export default function PerformancePlaybackPanel({projectId,composition,castMemb
  const compositionRef=useRef(composition);compositionRef.current=composition;
 
  useEffect(()=>{
-  let alive=true;setPlaying(false);setTime(0);setSamples({body:[],face:[]});setError("");
+  let alive=true;setPlaying(false);setTime(0);setSamples({body:[],bodyContacts:[],rootOrigin:{x:0,y:0,z:0},face:[]});setError("");
   if(!composition)return;
   setBusy(true);
   Promise.all([loadBody(projectId,composition.body_take_id),loadFace(projectId,composition.facial_take_id)])
-   .then(([body,face])=>{if(alive)setSamples({body,face})})
+   .then(([body,face])=>{
+    if(!alive)return;
+    const bodyContacts=detectFootContacts(body.map(sample=>({timestampMs:sample.timestamp_ms,pose:sample.skeleton})));
+    const firstPelvis=body[0]?.skeleton.joints.pelvis;
+    const rootOrigin=firstPelvis?{...firstPelvis}:{x:0,y:0,z:0};
+    setSamples({body,bodyContacts,rootOrigin,face});
+   })
    .catch(e=>{if(alive)setError(e instanceof Error?e.message:"Could not load performance samples.")})
    .finally(()=>{if(alive)setBusy(false)});
   return()=>{alive=false};
@@ -78,7 +92,7 @@ export default function PerformancePlaybackPanel({projectId,composition,castMemb
  useEffect(()=>{
   const element=host.current;if(!element)return;
   const scene=new THREE.Scene();scene.background=new THREE.Color(0x171d19);
-  const camera=new THREE.PerspectiveCamera(36,1,.01,100);camera.position.set(0,1.35,3.8);camera.lookAt(0,1,0);
+  const camera=new THREE.PerspectiveCamera(36,1,.01,100);camera.position.set(0,1.35,3.8);camera.lookAt(0,1,0);cameraRef.current=camera;
   const renderer=new THREE.WebGLRenderer({antialias:true,alpha:false});renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,2));renderer.outputColorSpace=THREE.SRGBColorSpace;element.appendChild(renderer.domElement);
   scene.add(new THREE.HemisphereLight(0xffffff,0x59604d,2));const key=new THREE.DirectionalLight(0xffffff,2.2);key.position.set(2,3,4);scene.add(key);
   const floor=new THREE.Mesh(new THREE.PlaneGeometry(8,8),new THREE.MeshStandardMaterial({color:0x343b34,roughness:.95}));floor.rotation.x=-Math.PI/2;scene.add(floor);
@@ -86,7 +100,7 @@ export default function PerformancePlaybackPanel({projectId,composition,castMemb
   const observer=new ResizeObserver(resize);observer.observe(element);resize();
   let frame=0;const render=()=>{frame=requestAnimationFrame(render);renderer.render(scene,camera)};render();
   (element as any).__scene=scene;
-  return()=>{cancelAnimationFrame(frame);observer.disconnect();renderer.dispose();renderer.domElement.remove();scene.traverse(o=>{if(o instanceof THREE.Mesh){o.geometry.dispose();(Array.isArray(o.material)?o.material:[o.material]).forEach(m=>m.dispose())}});delete (element as any).__scene};
+  return()=>{cancelAnimationFrame(frame);observer.disconnect();renderer.dispose();renderer.domElement.remove();cameraRef.current=null;scene.traverse(o=>{if(o instanceof THREE.Mesh){o.geometry.dispose();(Array.isArray(o.material)?o.material:[o.material]).forEach(m=>m.dispose())}});delete (element as any).__scene};
  },[]);
 
  useEffect(()=>{
@@ -132,7 +146,16 @@ export default function PerformancePlaybackPanel({projectId,composition,castMemb
  useEffect(()=>{
   const composition=compositionRef.current;if(!composition)return;
   const frame=sampleCombinedPerformance(sceneTime,samples.body,samples.face,{body:composition.body_offset_ms,face:composition.facial_offset_ms});
-  if(frame.body)bodyRigRef.current?.apply(frame.body.skeleton);
+  if(frame.body){
+   const contactIndex=nearestContactIndex(samples.body,frame.body_time_ms);
+   const locked=contactIndex>=0&&samples.bodyContacts[contactIndex]?applyFootLocks(frame.body.skeleton,samples.bodyContacts[contactIndex]):frame.body.skeleton;
+   if(locked.joints.pelvis){
+    const rootSample=separateRootMotion(locked,samples.rootOrigin);
+    bodyRigRef.current?.applyRootMotionSample(rootSample);
+    const camera=cameraRef.current;
+    if(camera){const rootX=rootSample.translation.x,rootZ=rootSample.translation.z;camera.position.x=rootX;camera.position.z=rootZ+3.8;camera.lookAt(rootX,1,rootZ);}
+   }else bodyRigRef.current?.apply(locked);
+  }
   if(frame.face)for(const item of faceMeshesRef.current)if(item.mesh.morphTargetInfluences)applyFacialChannelsToMorphTargets(frame.face.channels,faceProfileRef.current,item.dictionary,item.mesh.morphTargetInfluences);
  },[sceneTime,samples]);
 

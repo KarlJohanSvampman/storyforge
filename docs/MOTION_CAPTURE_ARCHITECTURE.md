@@ -209,3 +209,12 @@ The Production Studio performance composer now offers a combined playback panel 
 Transport includes play/pause, start, seek/scrub, playback speed (0.25×–2×), and optional looping. When a character GLB is bound to the composition's cast-member character, the preview loads that production asset, discovers its humanoid rig, applies the saved humanoid rig profile when available, and retargets the sampled body pose. Facial samples are applied to the GLB's morph targets using its saved facial rig profile or automatic channel mapping. Source takes and composition revisions remain immutable.
 
 The preview is browser-rendered and requires a bound compatible character GLB for visible character playback. It is not yet a full scene playback system: actor root trajectory extraction/recomposition, foot-lock playback, multi-actor synchronized playback, animation blending, and Quest/webcam hardware validation remain future work.
+
+
+## M2.3.17 — Root-motion and foot-contact playback
+
+The persisted single-character preview now extracts pelvis trajectory from each sampled body pose and applies the pelvis-relative articulation to the character rig. The root follows the actor-local pelvis path while the preview camera follows the character so locomotion remains in view. Root extraction preserves the recorded reference origin and displacement separately; the retargeter applies displacement relative to that captured origin, so the first frame does not jump the model to the actor-local pelvis coordinates.
+
+Foot contacts are detected across the ordered body take using the existing height/velocity hysteresis. During playback, the nearest contact state is selected at the sampled body-take time, and planted-foot anchors are applied to the interpolated canonical pose before root extraction. This keeps the planted foot fixed in the actor-local trajectory while the character root travels. The ankle receives the same correction as its foot. Original body and facial takes and composition revisions remain immutable.
+
+This is still a single-cast-member preview. It does not yet solve foot contacts against a transformed world floor, estimate actor yaw from the body stream, or coordinate several actors on a scene-wide transport. Physical Quest/webcam validation remains outstanding.
