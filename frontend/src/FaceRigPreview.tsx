@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import type { ChangeEvent } from "react";
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { Download, FileUp, RotateCcw } from "lucide-react";
@@ -25,7 +26,7 @@ export default function FaceRigPreview({channels}:{channels:FacialChannelValues|
   const sceneRef=scene;return()=>{cancelAnimationFrame(frame);observer.disconnect();renderer.dispose();renderer.domElement.remove();delete (host as any).__faceScene;delete (host as any).__faceCamera;delete (host as any).__faceModel;sceneRef.traverse(o=>{if(o instanceof THREE.Mesh){o.geometry.dispose();const materials=Array.isArray(o.material)?o.material:[o.material];materials.forEach(m=>m.dispose())}})};
  },[]);
  const profileRef=useRef(profile);profileRef.current=profile;
- async function loadModel(event:React.ChangeEvent<HTMLInputElement>){
+ async function loadModel(event:ChangeEvent<HTMLInputElement>){
   const file=event.target.files?.[0];if(!file)return;setBusy(true);setStatus("Inspecting GLB facial morph targets…");
   try{
    const loader=new GLTFLoader(),buffer=await file.arrayBuffer();
@@ -47,7 +48,7 @@ export default function FaceRigPreview({channels}:{channels:FacialChannelValues|
  return <section className="face-rig-preview">
   <div className="motion-capture-zone-heading"><strong>Character facial rig preview</strong><span>{targetNames.length? `${targetNames.length} morph targets`:"GLB not loaded"}</span></div>
   <p className="muted-note">Load a facially rigged GLB. StoryForge discovers its morph targets, suggests ARKit-channel mappings, and drives the preview from the live camera tracking.</p>
-  <div className="face-rig-toolbar"><button type="button" className="secondary-button" onClick={()=>fileRef.current?.click()} disabled={busy}><FileUp size={13}/>{busy?"Loading GLB…":"Load character GLB"}</button><input ref={fileRef} type="file" accept=".glb,.gltf,model/gltf-binary,model/gltf+json" hidden onChange={e=>void loadModel(e)}/><button type="button" className="secondary-button" onClick={reset} disabled={!targetNames.length}><RotateCcw size={13}/>Reset auto-mapping</button><button type="button" className="secondary-button" onClick={exportProfile} disabled={!targetNames.length}><Download size={13}/>Export facial profile</button><span className="muted-note">{fileName}</span></div>
+  <div className="face-rig-toolbar"><button type="button" className="secondary-button" onClick={()=>fileRef.current?.click()} disabled={busy}><FileUp size={13}/>{busy?"Loading GLB…":"Load character GLB"}</button><input ref={fileRef} type="file" accept=".glb,model/gltf-binary" hidden onChange={e=>void loadModel(e)}/><button type="button" className="secondary-button" onClick={reset} disabled={!targetNames.length}><RotateCcw size={13}/>Reset auto-mapping</button><button type="button" className="secondary-button" onClick={exportProfile} disabled={!targetNames.length}><Download size={13}/>Export facial profile</button><span className="muted-note">{fileName}</span></div>
   <div className="face-rig-preview-stage" ref={hostRef}><span>{status}</span></div>
   {targetNames.length>0&&<details className="face-rig-mapping-editor"><summary>Facial morph-target mapping · {Object.values(profile.mappings).filter(Boolean).length}/{FACIAL_CHANNELS.length} mapped</summary><div className="face-rig-mapping-grid">{available.map(channel=><label key={channel}>{LABELS[channel]||channel}<select value={profile.mappings[channel]||""} onChange={e=>setProfile(p=>({...p,mappings:{...p.mappings,[channel]:e.target.value||undefined}}))}><option value="">Not mapped</option>{targetNames.map(name=><option key={name} value={name}>{name}</option>)}</select></label>)}</div></details>}
  </section>;
