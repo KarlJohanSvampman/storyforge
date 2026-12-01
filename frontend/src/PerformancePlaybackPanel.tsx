@@ -4,7 +4,7 @@ import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { Pause, Play, RotateCcw } from "lucide-react";
 import type { SceneCastMember, SceneProductionAsset } from "./productionScene";
 import type { CanonicalSkeleton } from "./canonicalSkeleton";
-import type { FacialPerformanceSample, FacialChannel } from "./facialPerformance";
+import type { FacialPerformanceSample } from "./facialPerformance";
 import { sampleCombinedPerformance, type BodyPlaybackSample } from "./performancePlayback";
 import { HumanoidRetargeter } from "./humanoidRetargeter";
 import { detectHumanoidRigProfile } from "./humanoidRigProfiles";
@@ -58,7 +58,6 @@ export default function PerformancePlaybackPanel({projectId,composition,castMemb
  const sceneTime=(composition?.timeline_start_ms??0)+time;
  const asset=useMemo(()=>productionAssets.find(a=>a.target_type==="character"&&a.target_id===castMember?.character_id),[productionAssets,castMember?.character_id]);
  const samplesRef=useRef(samples);samplesRef.current=samples;
- const timeRef=useRef(sceneTime);timeRef.current=sceneTime;
  const compositionRef=useRef(composition);compositionRef.current=composition;
 
  useEffect(()=>{
