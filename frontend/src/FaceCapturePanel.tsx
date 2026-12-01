@@ -25,7 +25,7 @@ export default function FaceCapturePanel({projectId,sceneRunId,castMembers}:{pro
    const load=new Function("url","return import(url)") as (url:string)=>Promise<Vision>;
    const vision=await load(`https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${VERSION}/+esm`);
    const fileset=await vision.FilesetResolver.forVisionTasks(WASM);
-   const tracker=await vision.FaceLandmarker.createFromOptions(fileset,{baseOptions:{modelAssetPath:MODEL,delegate:"GPU"},runningMode:"VIDEO",numFaces:1,outputFaceBlendshapes:true,outputFacialTransformationMatrixes:false});
+   let tracker:Tracker;try{tracker=await vision.FaceLandmarker.createFromOptions(fileset,{baseOptions:{modelAssetPath:MODEL,delegate:"GPU"},runningMode:"VIDEO",numFaces:1,outputFaceBlendshapes:true,outputFacialTransformationMatrixes:false})}catch{tracker=await vision.FaceLandmarker.createFromOptions(fileset,{baseOptions:{modelAssetPath:MODEL,delegate:"CPU"},runningMode:"VIDEO",numFaces:1,outputFaceBlendshapes:true,outputFacialTransformationMatrixes:false})}
    trackerRef.current=tracker;categoriesRef.current=[];neutralRef.current=null;setNeutral(false);setActive(true);setStatus("Tracking · look toward the camera");
    const tick=()=>{const v=videoRef.current,t=trackerRef.current;if(v&&t&&v.readyState>=HTMLMediaElement.HAVE_CURRENT_DATA){try{
     const result=t.detectForVideo(v,performance.now()),cats=result.faceBlendshapes?.[0]?.categories||[],now=performance.now();categoriesRef.current=cats;
