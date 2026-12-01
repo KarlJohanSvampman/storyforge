@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { AudioLines, Link2, RefreshCw, Save } from "lucide-react";
 import type { SceneCastMember, SceneProductionAsset } from "./productionScene";
-import PerformancePlaybackPanel from "./PerformancePlaybackPanel";\nimport MultiActorPerformancePanel from "./MultiActorPerformancePanel";
+import PerformancePlaybackPanel from "./PerformancePlaybackPanel";
+import MultiActorPerformancePanel from "./MultiActorPerformancePanel";
 import { calculateTimelineBounds } from "./performanceSync.ts";
 
 type CaptureTake = { id:string; scene_run_id:string; cast_member_instance_id:string|null; take_number?:number; title:string; status:string; duration_ms:number|null; sample_count:number };
