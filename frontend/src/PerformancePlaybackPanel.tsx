@@ -22,7 +22,9 @@ const endpoint=(projectId:string)=>`/api/projects/${projectId}`;
 
 async function loadBody(projectId:string,takeId:string):Promise<BodyPlaybackSample[]>{
  const base=`${endpoint(projectId)}/takes/${takeId}/capture-chunks`;
- const chunks=await (await fetch(base)).json();
+ const listResponse=await fetch(base);
+ if(!listResponse.ok)throw new Error(`Body chunk list failed (${listResponse.status}).`);
+ const chunks=await listResponse.json();
  if(!Array.isArray(chunks))throw new Error("Could not list body capture chunks.");
  const samples:BodyPlaybackSample[]=[];
  for(const chunk of chunks){
@@ -35,7 +37,9 @@ async function loadBody(projectId:string,takeId:string):Promise<BodyPlaybackSamp
 }
 async function loadFace(projectId:string,takeId:string):Promise<FacialPerformanceSample[]>{
  const base=`${endpoint(projectId)}/facial-takes/${takeId}/chunks`;
- const chunks=await (await fetch(base)).json();
+ const listResponse=await fetch(base);
+ if(!listResponse.ok)throw new Error(`Facial chunk list failed (${listResponse.status}).`);
+ const chunks=await listResponse.json();
  if(!Array.isArray(chunks))throw new Error("Could not list facial capture chunks.");
  const samples:FacialPerformanceSample[]=[];
  for(const chunk of chunks){
