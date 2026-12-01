@@ -218,3 +218,10 @@ The persisted single-character preview now extracts pelvis trajectory from each 
 Foot contacts are detected across the ordered body take using the existing height/velocity hysteresis. During playback, the nearest contact state is selected at the sampled body-take time, and planted-foot anchors are applied to the interpolated canonical pose before root extraction. This keeps the planted foot fixed in the actor-local trajectory while the character root travels. The ankle receives the same correction as its foot. Original body and facial takes and composition revisions remain immutable.
 
 This is still a single-cast-member preview. It does not yet solve foot contacts against a transformed world floor, estimate actor yaw from the body stream, or coordinate several actors on a scene-wide transport. Physical Quest/webcam validation remains outstanding.
+
+
+## M2.3.18 — Multi-actor synchronized playback foundation
+
+The multi-actor playback coordinator introduces one scene-wide timestamp while preserving each cast-member instance's independent body and facial takes. Each actor supplies its own signed body/facial offsets; the coordinator calculates the combined scene timeline and samples every actor at the same scene timestamp by delegating to the established single-actor interpolation path. Duplicate cast-member instances and invalid/non-monotonic sample timelines are rejected. Body-only and face-only actors remain valid and expose missing channels as stale rather than blocking the other actors.
+
+This milestone's first slice is the deterministic scheduling/sampling layer. The next slice will load compositions and character assets for all cast members into one Three.js scene, apply per-actor root motion/foot contacts/facial rigs, and expose one transport for the entire scene. The coordinator does not mutate source takes or composition revisions.
