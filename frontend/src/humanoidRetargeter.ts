@@ -178,11 +178,7 @@ export class HumanoidRetargeter {
         sample.pose.coordinate_space !== "pelvis-local-meters") {
       throw new Error("Unsupported root-motion sample format or coordinate space.");
     }
-    this.applyPose(sample.pose, {
-      x: sample.origin.x + sample.translation.x,
-      y: sample.origin.y + sample.translation.y,
-      z: sample.origin.z + sample.translation.z,
-    });
+    this.applyPose(sample.pose, sample.translation);
   }
 
   /** Blend two pelvis-relative body performances and their independent root trajectories. */
