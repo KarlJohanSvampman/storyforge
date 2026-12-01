@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { AudioLines, Link2, RefreshCw, Save } from "lucide-react";
 import type { SceneCastMember } from "./productionScene";
+import { calculateTimelineBounds } from "./performanceSync.ts";
 
 type CaptureTake = { id:string; scene_run_id:string; cast_member_instance_id:string|null; take_number?:number; title:string; status:string; duration_ms:number|null; sample_count:number };
 type FacialTake = { id:string; scene_run_id:string; cast_member_instance_id:string; title:string; status:string; duration_ms:number|null; sample_count:number };
@@ -22,7 +23,7 @@ export default function PerformanceComposer({projectId,sceneRunId,castMembers,ed
    request<FacialTake[]>(`${root(projectId)}/facial-takes`),
    request<Composition[]>(`${root(projectId)}/performance-compositions`)
   ]);
-  setBodyTakes(b.filter(t=>t.scene_run_id===sceneRunId&&t.status==="finalized"));
+  setBodyTakes(b.filter(t=>t.scene_run_id===sceneRunId&&["finalized","selected"].includes(t.status)));
   setFaceTakes(f.filter(t=>t.scene_run_id===sceneRunId&&t.status==="finalized"));
   setCompositions(c.filter(t=>t.scene_run_id===sceneRunId));
  };
@@ -36,7 +37,7 @@ export default function PerformanceComposer({projectId,sceneRunId,castMembers,ed
  const faces=useMemo(()=>faceTakes.filter(t=>t.cast_member_instance_id===castId),[faceTakes,castId]);
  useEffect(()=>{setBodyId(v=>bodies.some(t=>t.id===v)?v:bodies[0]?.id||"");setFaceId(v=>faces.some(t=>t.id===v)?v:faces[0]?.id||"")},[bodies,faces]);
  const selectedBody=bodies.find(t=>t.id===bodyId),selectedFace=faces.find(t=>t.id===faceId);
- const duration=Math.max((selectedBody?.duration_ms||0)+Number(bodyOffset||0),(selectedFace?.duration_ms||0)+Number(faceOffset||0))-Math.min(Number(bodyOffset||0),Number(faceOffset||0));
+ const bounds=calculateTimelineBounds(selectedBody?.duration_ms||0,selectedFace?.duration_ms||0,{body:Number(bodyOffset||0),face:Number(faceOffset||0)}),duration=bounds.durationMs;
  async function save(){
   if(!castId||!bodyId||!faceId)return;
   setBusy(true);setError("");setNotice("");
@@ -61,12 +62,12 @@ export default function PerformanceComposer({projectId,sceneRunId,castMembers,ed
    <label>Composition label<input maxLength={160} value={label} onChange={e=>setLabel(e.target.value)}/></label>
   </div>
   <div className="performance-sync-preview">
-   <div className="performance-sync-scale"><span>Scene time · 0 ms</span><span>Combined duration · {ms(duration)}</span></div>
-   <div className="performance-sync-track"><span>BODY</span><div className="performance-sync-track-rail"><i style={{left:`${Math.max(0,Number(bodyOffset))/Math.max(1,duration)*100}%`,width:`${Math.max(3,(selectedBody?.duration_ms||0)/Math.max(1,duration)*100)}%`}}/></div><b>{bodyOffset} ms</b></div>
-   <div className="performance-sync-track"><span>FACE</span><div className="performance-sync-track-rail facial"><i style={{left:`${Math.max(0,Number(faceOffset))/Math.max(1,duration)*100}%`,width:`${Math.max(3,(selectedFace?.duration_ms||0)/Math.max(1,duration)*100)}%`}}/></div><b>{faceOffset} ms</b></div>
+   <div className="performance-sync-scale"><span>Scene time · {bounds.startMs} ms</span><span>Combined duration · {ms(duration)}</span></div>
+   <div className="performance-sync-track"><span>BODY</span><div className="performance-sync-track-rail"><i style={{left:`${(Number(bodyOffset)-bounds.startMs)/Math.max(1,duration)*100}%`,width:`${Math.max(3,(selectedBody?.duration_ms||0)/Math.max(1,duration)*100)}%`}}/></div><b>{bodyOffset} ms</b></div>
+   <div className="performance-sync-track"><span>FACE</span><div className="performance-sync-track-rail facial"><i style={{left:`${(Number(faceOffset)-bounds.startMs)/Math.max(1,duration)*100}%`,width:`${Math.max(3,(selectedFace?.duration_ms||0)/Math.max(1,duration)*100)}%`}}/></div><b>{faceOffset} ms</b></div>
    <p className="muted-note">Scene timestamp = take timestamp + channel offset. Timeline preview is schematic; the stored source takes are never modified.</p>
   </div>
-  {editable&&<div className="performance-composer-actions"><button className="primary-button" disabled={busy||!bodyId||!faceId||!castId||!Number.isFinite(Number(bodyOffset))||!Number.isFinite(Number(faceOffset))} onClick={()=>void save()}><Save size={13}/>{busy?"Saving…":editing?`Save revision ${editing.revision+1}`:"Save synchronized performance"}</button>{editing&&<button className="quiet-button" onClick={()=>setEditing(null)}>Cancel edit</button>}</div>}
+  {editable&&<div className="performance-composer-actions"><button className="primary-button" disabled={busy||!bodyId||!faceId||!castId||!Number.isFinite(Number(bodyOffset))||!Number.isFinite(Number(faceOffset))||Math.abs(Number(bodyOffset))>3600000||Math.abs(Number(faceOffset))>3600000||!label.trim()} onClick={()=>void save()}><Save size={13}/>{busy?"Saving…":editing?`Save revision ${editing.revision+1}`:"Save synchronized performance"}</button>{editing&&<button className="quiet-button" onClick={()=>setEditing(null)}>Cancel edit</button>}</div>}
   {error&&<p className="error-note">{error}</p>}{notice&&<p className="muted-note">{notice}</p>}
   <div className="performance-composition-list"><strong>Saved compositions</strong>{compositions.length===0&&<p className="muted-note">No synchronized performances yet. Finalize a body take and a facial take for the same Actor to compose them here.</p>}
    {compositions.map(item=><article key={item.id} className="performance-composition-item"><div><b>{item.label}</b><span>Revision {item.revision} · {ms(item.duration_ms)} · Body {item.body_offset_ms} ms / Face {item.facial_offset_ms} ms</span></div><button type="button" className="secondary-button" disabled={!editable||busy} onClick={()=>edit(item)}><Link2 size={12}/> Adjust alignment</button></article>)}
