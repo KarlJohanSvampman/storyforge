@@ -26,6 +26,29 @@ export default function FaceRigPreview({channels,projectId,assetId,rigSignature}
   const sceneRef=scene;return()=>{cancelAnimationFrame(frame);observer.disconnect();renderer.dispose();renderer.domElement.remove();delete (host as any).__faceScene;delete (host as any).__faceCamera;delete (host as any).__faceModel;sceneRef.traverse(o=>{if(o instanceof THREE.Mesh){o.geometry.dispose();const materials=Array.isArray(o.material)?o.material:[o.material];materials.forEach(m=>m.dispose())}})};
  },[]);
  const profileRef=useRef(profile);profileRef.current=profile;
+ useEffect(()=>{
+  let cancelled=false;
+  setRevision(0);setProfile(createFacialRigProfile());
+  if(!assetId){setProfileStatus("Select a bound character asset to share this facial rig profile.");return}
+  setProfileStatus("Loading shared facial rig profile…");
+  fetch(`/api/projects/${projectId}/production-assets/${assetId}/facial-rig-profile`)
+   .then(async response=>{if(!response.ok)throw new Error(`Profile load failed (${response.status})`);return response.json()})
+   .then(data=>{if(cancelled)return;if(data){setProfile(data.profile as FacialRigProfile);setRevision(data.revision);setProfileStatus(`Shared profile revision ${data.revision} loaded · asset v${data.asset_version}`)}else setProfileStatus("No shared profile yet · auto-mapping will be saved as revision 1")})
+   .catch(error=>{if(!cancelled)setProfileStatus(error instanceof Error?error.message:"Could not load shared profile")});
+  return()=>{cancelled=true};
+ },[projectId,assetId]);
+ async function saveProfile(){
+  if(!assetId)return;
+  setSavingProfile(true);setProfileStatus("Saving shared facial rig profile…");
+  try{
+   const response=await fetch(`/api/projects/${projectId}/production-assets/${assetId}/facial-rig-profile`,{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({profile,expected_revision:revision,rig_signature:rigSignature})});
+   const data=await response.json().catch(()=>null);
+   if(!response.ok)throw new Error(data?.detail?.message||data?.detail||`Profile save failed (${response.status})`);
+   setRevision(data.revision);setProfileStatus(`Saved shared facial rig profile · revision ${data.revision}`);
+  }catch(error){setProfileStatus(error instanceof Error?error.message:"Could not save shared facial rig profile")}
+  finally{setSavingProfile(false)}
+ }
+
  async function loadModel(event:ChangeEvent<HTMLInputElement>){
   const file=event.target.files?.[0];if(!file)return;setBusy(true);setStatus("Inspecting GLB facial morph targets…");
   try{
