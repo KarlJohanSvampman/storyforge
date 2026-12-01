@@ -14,10 +14,9 @@ export function sceneTimeAtTakeTime(takeTimeMs: number, offsetMs: number): numbe
 }
 
 export function calculateTimelineBounds(bodyDurationMs: number, faceDurationMs: number, offsets: PerformanceOffsets): TimelineBounds {
-  for (const value of [bodyDurationMs, faceDurationMs, offsets.body, offsets.face]) {
-    if (!Number.isFinite(value) || value < 0 && (value === bodyDurationMs || value === faceDurationMs)) {
-      throw new RangeError("Durations must be non-negative and all values finite.");
-    }
+  if (![bodyDurationMs, faceDurationMs, offsets.body, offsets.face].every(Number.isFinite) ||
+      bodyDurationMs < 0 || faceDurationMs < 0) {
+    throw new RangeError("Durations must be non-negative and all values finite.");
   }
   const startMs = Math.min(offsets.body, offsets.face);
   const endMs = Math.max(offsets.body + bodyDurationMs, offsets.face + faceDurationMs);
