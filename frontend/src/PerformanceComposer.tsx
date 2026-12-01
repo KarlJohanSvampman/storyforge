@@ -1,21 +1,22 @@
 import { useEffect, useMemo, useState } from "react";
 import { AudioLines, Link2, RefreshCw, Save } from "lucide-react";
-import type { SceneCastMember } from "./productionScene";
+import type { SceneCastMember, SceneProductionAsset } from "./productionScene";
+import PerformancePlaybackPanel from "./PerformancePlaybackPanel";
 import { calculateTimelineBounds } from "./performanceSync.ts";
 
 type CaptureTake = { id:string; scene_run_id:string; cast_member_instance_id:string|null; take_number?:number; title:string; status:string; duration_ms:number|null; sample_count:number };
 type FacialTake = { id:string; scene_run_id:string; cast_member_instance_id:string; title:string; status:string; duration_ms:number|null; sample_count:number };
 type Composition = { id:string; revision_id:string; revision:number; scene_run_id:string; cast_member_instance_id:string; body_take_id:string; facial_take_id:string; body_offset_ms:number; facial_offset_ms:number; label:string; body_duration_ms:number; facial_duration_ms:number; timeline_start_ms:number; timeline_end_ms:number; duration_ms:number; alignment:{clock:string;rule:string} };
-type Props={projectId:string;sceneRunId:string;castMembers:SceneCastMember[];editable:boolean};
+type Props={projectId:string;sceneRunId:string;castMembers:SceneCastMember[];productionAssets:SceneProductionAsset[];editable:boolean};
 async function request<T>(url:string,init?:RequestInit):Promise<T>{const response=await fetch(url,{...init,headers:{"Content-Type":"application/json",...(init?.headers||{})}});const data=await response.json().catch(()=>null);if(!response.ok)throw new Error(data?.detail?.message||data?.detail||`Request failed (${response.status})`);return data as T}
 const root=(projectId:string)=>`/api/projects/${projectId}`;
 const ms=(value:number|null|undefined)=>value==null?"—":`${(value/1000).toFixed(2)} s`;
 
-export default function PerformanceComposer({projectId,sceneRunId,castMembers,editable}:Props){
+export default function PerformanceComposer({projectId,sceneRunId,castMembers,productionAssets,editable}:Props){
  const [bodyTakes,setBodyTakes]=useState<CaptureTake[]>([]),[faceTakes,setFaceTakes]=useState<FacialTake[]>([]);
  const [compositions,setCompositions]=useState<Composition[]>([]),[castId,setCastId]=useState(castMembers[0]?.id||"");
  const [bodyId,setBodyId]=useState(""),[faceId,setFaceId]=useState(""),[bodyOffset,setBodyOffset]=useState("0"),[faceOffset,setFaceOffset]=useState("0");
- const [label,setLabel]=useState("Synchronized performance"),[editing,setEditing]=useState<Composition|null>(null);
+ const [label,setLabel]=useState("Synchronized performance"),[editing,setEditing]=useState<Composition|null>(null),[playbackId,setPlaybackId]=useState("");
  const [busy,setBusy]=useState(false),[error,setError]=useState(""),[notice,setNotice]=useState("");
  const refresh=async()=>{
   const [b,f,c]=await Promise.all([
@@ -37,6 +38,9 @@ export default function PerformanceComposer({projectId,sceneRunId,castMembers,ed
  const faces=useMemo(()=>faceTakes.filter(t=>t.cast_member_instance_id===castId),[faceTakes,castId]);
  useEffect(()=>{setBodyId(v=>bodies.some(t=>t.id===v)?v:bodies[0]?.id||"");setFaceId(v=>faces.some(t=>t.id===v)?v:faces[0]?.id||"")},[bodies,faces]);
  const selectedBody=bodies.find(t=>t.id===bodyId),selectedFace=faces.find(t=>t.id===faceId);
+ const playbackComposition=compositions.find(item=>item.id===playbackId)||compositions[0]||null;
+ const playbackCast=castMembers.find(item=>item.id===playbackComposition?.cast_member_instance_id)||null;
+ useEffect(()=>{setPlaybackId(v=>compositions.some(item=>item.id===v)?v:compositions[0]?.id||"")},[compositions]);
  const bodyOffsetValue=Number(bodyOffset),faceOffsetValue=Number(faceOffset);
  const offsetsValid=Number.isFinite(bodyOffsetValue)&&Number.isFinite(faceOffsetValue);
  const bounds=calculateTimelineBounds(selectedBody?.duration_ms||0,selectedFace?.duration_ms||0,{body:offsetsValid?bodyOffsetValue:0,face:offsetsValid?faceOffsetValue:0}),duration=bounds.durationMs;
@@ -74,6 +78,8 @@ export default function PerformanceComposer({projectId,sceneRunId,castMembers,ed
   <div className="performance-composition-list"><strong>Saved compositions</strong>{compositions.length===0&&<p className="muted-note">No synchronized performances yet. Finalize a body take and a facial take for the same Actor to compose them here.</p>}
    {compositions.map(item=><article key={item.id} className="performance-composition-item"><div><b>{item.label}</b><span>Revision {item.revision} · {ms(item.duration_ms)} · Body {item.body_offset_ms} ms / Face {item.facial_offset_ms} ms</span></div><button type="button" className="secondary-button" disabled={!editable||busy} onClick={()=>edit(item)}><Link2 size={12}/> Adjust alignment</button></article>)}
   </div>
+  <div className="performance-playback-select"><label>Composition to preview<select value={playbackComposition?.id||""} onChange={e=>setPlaybackId(e.target.value)}><option value="">Choose saved composition…</option>{compositions.map(item=><option key={item.id} value={item.id}>{item.label} · revision {item.revision}</option>)}</select></label></div>
+  <PerformancePlaybackPanel projectId={projectId} composition={playbackComposition} castMember={playbackCast} productionAssets={productionAssets}/>
   <button type="button" className="quiet-button" disabled={busy} onClick={()=>{setBusy(true);refresh().then(()=>setError("")).catch(e=>setError(e.message)).finally(()=>setBusy(false))}}><RefreshCw size={12}/> Refresh takes</button>
  </section>
 }

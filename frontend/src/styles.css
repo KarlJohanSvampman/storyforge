@@ -999,3 +999,18 @@ a { color: inherit; text-decoration: none; }
 .performance-composition-item b{font-size:10px;color:#dce5d5}
 .performance-composition-item span{font-size:9px;color:#9eaa96}
 @media(max-width:760px){.performance-composer-grid{grid-template-columns:1fr 1fr}.performance-composition-item{align-items:flex-start;flex-direction:column}}
+
+/* Combined body and facial performance playback */
+.performance-playback-panel{margin-top:1.2rem;padding:1rem;border:1px solid var(--panel-border,rgba(180,195,170,.18));border-radius:12px;background:rgba(8,13,10,.35)}
+.performance-playback-heading{display:flex;justify-content:space-between;align-items:flex-start;gap:1rem;margin-bottom:.75rem}
+.performance-playback-heading>div{display:grid;gap:.2rem}.performance-playback-heading>div span{font-size:.82rem;opacity:.72}
+.performance-playback-stage{position:relative;min-height:280px;height:340px;overflow:hidden;border-radius:9px;background:#171d19}
+.performance-playback-stage canvas{display:block;width:100%;height:100%}
+.performance-playback-stage>span{position:absolute;z-index:1;left:.8rem;bottom:.65rem;padding:.25rem .5rem;border-radius:5px;background:rgba(0,0,0,.58);font-size:.72rem;pointer-events:none}
+.performance-playback-controls{display:flex;align-items:center;gap:.65rem;flex-wrap:wrap;margin:.8rem 0}
+.performance-playback-controls label,.performance-playback-select label{display:flex;align-items:center;gap:.4rem;font-size:.8rem}
+.performance-playback-controls select,.performance-playback-select select{max-width:100%;padding:.4rem .55rem;border:1px solid var(--panel-border,rgba(180,195,170,.22));border-radius:6px;background:var(--input-bg,#202820);color:inherit}
+.performance-playback-controls>span{margin-left:auto;font-variant-numeric:tabular-nums;font-size:.78rem;opacity:.75}
+.performance-playback-controls .performance-loop{display:flex;align-items:center;gap:.35rem}
+.performance-playback-scrubber{display:block;width:100%;accent-color:var(--accent,#b4c58a)}
+.performance-playback-select{margin:.85rem 0}.performance-playback-select select{min-width:min(100%,360px)}

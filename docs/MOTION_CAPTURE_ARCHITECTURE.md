@@ -200,3 +200,12 @@ The current preview is a timing/alignment view, not yet a rendered facial-and-bo
 The first playback layer samples the immutable body and facial streams independently against the composition's shared scene clock. Each channel maps scene time back to its own take time using the saved signed offset. Body joint positions and facial channel values are interpolated between adjacent samples; head orientation uses quaternion slerp. Samples outside a take are held at the nearest edge. If two adjacent samples are separated by more than the configured interpolation-gap threshold, playback holds the nearest sample and marks that channel stale rather than inventing motion across missing data. Body joint tracked/inferred provenance is retained.
 
 The pure playback sampler is covered by deterministic tests for signed offsets, different sample rates, interpolation, edge clamping, large gaps, provenance and invalid timestamps. Next work is loading persisted compressed chunks, exposing a scrub/playback transport, and driving the selected character's humanoid and facial retargeters together. This initial sampler does not yet claim rendered combined-character playback.
+
+
+## M2.3.16 — Persisted combined playback and transport
+
+The Production Studio performance composer now offers a combined playback panel for saved body/face compositions. It loads ordered body capture chunks from the project take API and facial chunks from the compressed facial chunk API, decompressing facial data in the browser. The playback sampler maps both channels onto the saved shared scene clock and offsets.
+
+Transport includes play/pause, start, seek/scrub, playback speed (0.25×–2×), and optional looping. When a character GLB is bound to the composition's cast-member character, the preview loads that production asset, discovers its humanoid rig, applies the saved humanoid rig profile when available, and retargets the sampled body pose. Facial samples are applied to the GLB's morph targets using its saved facial rig profile or automatic channel mapping. Source takes and composition revisions remain immutable.
+
+The preview is browser-rendered and requires a bound compatible character GLB for visible character playback. It is not yet a full scene playback system: actor root trajectory extraction/recomposition, foot-lock playback, multi-actor synchronized playback, animation blending, and Quest/webcam hardware validation remain future work.
