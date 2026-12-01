@@ -95,8 +95,6 @@ def test_composition_rejects_unrelated_or_unfinalized_takes():
     })
     assert response.status_code == 422
 
-    _, other_project, other_scene, _, _ = _scene_with_casting("Different scene")
-    other_run = client.post(f"/api/projects/{other_project}/scene-runs", json={"scene_id": other_scene}).json()
     response = client.post(url, json={
         "scene_run_id": run["id"], "cast_member_instance_id": cast_id,
         "body_take_id": body_id, "facial_take_id": str(uuid.uuid4()),
