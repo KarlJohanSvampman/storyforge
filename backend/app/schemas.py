@@ -2019,3 +2019,134 @@ class ReleaseReviewReportCreate(BaseModel):
         if len(cleaned) < 3:
             raise ValueError("Please provide a short reason for the report.")
         return cleaned
+
+
+class FacialPerformanceTakeCreate(BaseModel):
+    scene_run_id: uuid.UUID
+    cast_member_instance_id: uuid.UUID
+    title: str = Field(default="Facial take", min_length=1, max_length=160)
+    capture_source: Literal["mediapipe_face_landmarker_webcam"] = "mediapipe_face_landmarker_webcam"
+    channel_schema: Literal["arkit_52"] = "arkit_52"
+    neutral_calibrated: bool = False
+    performer_consent_confirmed: bool
+    performer_name_snapshot: str | None = Field(default=None, max_length=160)
+
+
+class FacialPerformanceSample(BaseModel):
+    timestamp_ms: int = Field(ge=0)
+    channels: dict[str, float]
+
+    @field_validator("channels")
+    @classmethod
+    def validate_channels(cls, value: dict[str, float]) -> dict[str, float]:
+        allowed = {
+            "browDownLeft", "browDownRight", "browInnerUp", "browOuterUpLeft", "browOuterUpRight",
+            "cheekPuff", "cheekSquintLeft", "cheekSquintRight", "eyeBlinkLeft", "eyeBlinkRight",
+            "eyeLookDownLeft", "eyeLookDownRight", "eyeLookInLeft", "eyeLookInRight", "eyeLookOutLeft",
+            "eyeLookOutRight", "eyeLookUpLeft", "eyeLookUpRight", "eyeSquintLeft", "eyeSquintRight",
+            "eyeWideLeft", "eyeWideRight", "jawForward", "jawLeft", "jawOpen", "jawRight", "mouthClose",
+            "mouthDimpleLeft", "mouthDimpleRight", "mouthFrownLeft", "mouthFrownRight", "mouthFunnel",
+            "mouthLeft", "mouthLowerDownLeft", "mouthLowerDownRight", "mouthPressLeft", "mouthPressRight",
+            "mouthPucker", "mouthRight", "mouthRollLower", "mouthRollUpper", "mouthShrugLower",
+            "mouthShrugUpper", "mouthSmileLeft", "mouthSmileRight", "mouthStretchLeft", "mouthStretchRight",
+            "mouthUpperUpLeft", "mouthUpperUpRight", "noseSneerLeft", "noseSneerRight", "tongueOut",
+        }
+        if not value or set(value) - allowed:
+            raise ValueError("Facial samples must contain canonical ARKit 52 channels only.")
+        if any(not math.isfinite(v) or v < 0 or v > 1 for v in value.values()):
+            raise ValueError("Facial channel values must be finite and between 0 and 1.")
+        return value
+
+
+class FacialPerformanceChunkCreate(BaseModel):
+    chunk_index: int = Field(ge=0)
+    samples: list[FacialPerformanceSample] = Field(min_length=1, max_length=120)
+
+    @field_validator("samples")
+    @classmethod
+    def validate_timestamps(cls, samples: list[FacialPerformanceSample]) -> list[FacialPerformanceSample]:
+        previous = -1
+        for sample in samples:
+            if sample.timestamp_ms < previous:
+                raise ValueError("Facial sample timestamps must be monotonic.")
+            previous = sample.timestamp_ms
+        return samples
+
+
+class FacialPerformanceFinalize(BaseModel):
+    duration_ms: int = Field(ge=0)
+    sample_count: int = Field(gt=0)
+
+
+class FacialRigProfileSave(BaseModel):
+    profile: dict
+    expected_revision: int = Field(ge=0)
+    rig_signature: str | None = Field(default=None, max_length=128)
+
+    @field_validator("profile")
+    @classmethod
+    def validate_profile(cls, value: dict) -> dict:
+        if value.get("schema") != "storyforge.facial-rig-profile" or value.get("version") != 1:
+            raise ValueError("Unsupported facial rig profile schema.")
+        mappings = value.get("mappings")
+        scales = value.get("scales", {})
+        if not isinstance(mappings, dict) or not isinstance(scales, dict):
+            raise ValueError("Facial rig profile mappings and scales must be objects.")
+        allowed = {
+            "browDownLeft", "browDownRight", "browInnerUp", "browOuterUpLeft", "browOuterUpRight",
+            "cheekPuff", "cheekSquintLeft", "cheekSquintRight", "eyeBlinkLeft", "eyeBlinkRight",
+            "eyeLookDownLeft", "eyeLookDownRight", "eyeLookInLeft", "eyeLookInRight", "eyeLookOutLeft",
+            "eyeLookOutRight", "eyeLookUpLeft", "eyeLookUpRight", "eyeSquintLeft", "eyeSquintRight",
+            "eyeWideLeft", "eyeWideRight", "jawForward", "jawLeft", "jawOpen", "jawRight", "mouthClose",
+            "mouthDimpleLeft", "mouthDimpleRight", "mouthFrownLeft", "mouthFrownRight", "mouthFunnel",
+            "mouthLeft", "mouthLowerDownLeft", "mouthLowerDownRight", "mouthPressLeft", "mouthPressRight",
+            "mouthPucker", "mouthRight", "mouthRollLower", "mouthRollUpper", "mouthShrugLower",
+            "mouthShrugUpper", "mouthSmileLeft", "mouthSmileRight", "mouthStretchLeft", "mouthStretchRight",
+            "mouthUpperUpLeft", "mouthUpperUpRight", "noseSneerLeft", "noseSneerRight", "tongueOut",
+        }
+        if set(mappings) - allowed or set(scales) - allowed:
+            raise ValueError("Facial rig profile contains an unknown canonical channel.")
+        if any(v is not None and (not isinstance(v, str) or len(v) > 200) for v in mappings.values()):
+            raise ValueError("Morph target mappings must be target names or null.")
+        if any(not isinstance(v, (int, float)) or not math.isfinite(v) or v < 0 or v > 2 for v in scales.values()):
+            raise ValueError("Facial rig scales must be finite and between 0 and 2.")
+        if len(set(v for v in mappings.values() if v)) != len([v for v in mappings.values() if v]):
+            raise ValueError("A morph target can only be assigned to one facial channel.")
+        return value
+
+
+class FacialRigProfileRead(BaseModel):
+    asset_id: uuid.UUID
+    asset_version: int
+    revision: int
+    rig_signature: str | None
+    profile: dict
+    updated_by_user_id: uuid.UUID
+    updated_at: datetime
+
+
+class FacialPerformanceTakeRead(BaseModel):
+    id: uuid.UUID
+    scene_run_id: uuid.UUID
+    cast_member_instance_id: uuid.UUID
+    title: str
+    status: str
+    duration_ms: int | None
+    sample_count: int
+    metadata_json: dict
+    created_by_user_id: uuid.UUID
+    created_at: datetime
+    finalized_at: datetime | None
+
+
+class FacialPerformanceChunkRead(BaseModel):
+    id: uuid.UUID
+    chunk_index: int
+    sample_count: int
+    start_timestamp_ms: int
+    end_timestamp_ms: int
+    size_bytes: int
+    sha256: str
+    created_at: datetime
+    download_url: str
+

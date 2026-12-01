@@ -1271,6 +1271,68 @@ class ProductionAssetRigProfile(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
 
 
+
+class ProductionAssetFacialRigProfile(Base):
+    """Append-only facial morph-target profile revisions for one immutable character asset."""
+    __tablename__ = "production_asset_facial_rig_profiles"
+    __table_args__ = (
+        UniqueConstraint("asset_id", "revision", name="uq_asset_facial_rig_profiles_revision"),
+        CheckConstraint("revision >= 1", name="ck_asset_facial_rig_profiles_revision"),
+        Index("ix_asset_facial_rig_profiles_asset_created", "asset_id", "created_at"),
+    )
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    asset_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("production_assets.id", ondelete="CASCADE"), nullable=False, index=True)
+    revision: Mapped[int] = mapped_column(Integer, nullable=False)
+    rig_signature: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    profile_json: Mapped[dict] = mapped_column(JSON, nullable=False)
+    updated_by_user_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("users.id", ondelete="RESTRICT"), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+
+class FacialPerformanceTake(Base):
+    """Immutable finalized facial performance metadata; samples live in compressed chunks."""
+    __tablename__ = "facial_performance_takes"
+    __table_args__ = (
+        CheckConstraint("status IN ('recording', 'finalized')", name="ck_facial_performance_takes_status"),
+        CheckConstraint("duration_ms IS NULL OR duration_ms >= 0", name="ck_facial_performance_takes_duration"),
+        CheckConstraint("sample_count >= 0", name="ck_facial_performance_takes_sample_count"),
+        Index("ix_facial_performance_takes_run_created", "scene_run_id", "created_at"),
+    )
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    scene_run_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("scene_runs.id", ondelete="CASCADE"), nullable=False, index=True)
+    cast_member_instance_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("cast_member_instances.id", ondelete="RESTRICT"), nullable=False, index=True)
+    title: Mapped[str] = mapped_column(String(160), default="Facial take", nullable=False)
+    status: Mapped[str] = mapped_column(String(20), default="recording", nullable=False)
+    duration_ms: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    sample_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    metadata_json: Mapped[dict] = mapped_column(JSON, default=dict, nullable=False)
+    created_by_user_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("users.id", ondelete="RESTRICT"), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    finalized_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class FacialPerformanceChunk(Base):
+    """Compressed timestamped facial channels stored outside relational rows."""
+    __tablename__ = "facial_performance_chunks"
+    __table_args__ = (
+        UniqueConstraint("take_id", "chunk_index", name="uq_facial_performance_chunks_take_index"),
+        CheckConstraint("chunk_index >= 0", name="ck_facial_performance_chunks_index"),
+        CheckConstraint("sample_count > 0", name="ck_facial_performance_chunks_sample_count"),
+        CheckConstraint("size_bytes > 0", name="ck_facial_performance_chunks_size"),
+        Index("ix_facial_performance_chunks_take_index", "take_id", "chunk_index"),
+    )
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    take_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("facial_performance_takes.id", ondelete="CASCADE"), nullable=False)
+    chunk_index: Mapped[int] = mapped_column(Integer, nullable=False)
+    storage_key: Mapped[str] = mapped_column(String(500), nullable=False, unique=True)
+    sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    size_bytes: Mapped[int] = mapped_column(Integer, nullable=False)
+    sample_count: Mapped[int] = mapped_column(Integer, nullable=False)
+    start_timestamp_ms: Mapped[int] = mapped_column(Integer, nullable=False)
+    end_timestamp_ms: Mapped[int] = mapped_column(Integer, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+
 class ProductionAssetBinding(Base):
     """Current project assignment of an immutable asset version to a character or location."""
     __tablename__ = "production_asset_bindings"

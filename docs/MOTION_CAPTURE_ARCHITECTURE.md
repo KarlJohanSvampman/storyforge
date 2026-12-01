@@ -93,7 +93,7 @@ A composition contains independently editable tracks:
 - dialogue / voice
 - optional gesture or prop interaction tracks
 
-The facial pass can be recorded after the body pass by playing back the body take as a reference. Both use a shared scene-time clock and explicit sync offset. The initial webcam prototype tracks a canonical 52-channel ARKit-compatible expression set and exports timestamped facial takes as local JSON. The live preview can load a facially rigged GLB, inspect morph targets, auto-suggest channel mappings, and apply the current camera expression values to the model. Facial take persistence and body/face synchronization remain follow-on work. A replacement facial take must not alter the body take. A replacement body take must not delete facial work; the composer should flag alignment for review.
+The facial pass can be recorded after the body pass by playing back the body take as a reference. Both use a shared scene-time clock and explicit sync offset. The webcam prototype tracks a canonical 52-channel ARKit-compatible expression set and previews live retargeting on a facially rigged GLB. M2.3.13 persists consent-confirmed facial takes as compressed, checksummed chunks and stores facial rig profile revisions against immutable character asset versions. Source camera video remains local and is not uploaded. Body/face synchronization remains follow-on work. A replacement facial take must not alter the body take. A replacement body take must not delete facial work; the composer should flag alignment for review.
 
 ## 5. Recording and provenance
 
@@ -160,3 +160,16 @@ Raw captures are immutable. Corrections create new animation revisions. Final pe
 ## 7. First acceptance test
 
 On a Quest headset, a performer can connect to a prepared scene, calibrate a marked floor zone, move their head and hands, and see stable tracked positions relative to the calibrated zone. The director can identify tracking availability and boundary excursions. No claim of full-body capture is made until skeletal reconstruction and additional tracking are implemented.
+
+
+## Persistent facial performance assets (M2.3.13)
+
+Facial takes are separate from body takes and belong to the Actor performance in a specific scene-run/cast-member instance. The API requires explicit performer-consent confirmation before creating a take. The confirmation and performer-name snapshot are retained as provenance metadata; the source webcam video is not uploaded or stored by this implementation.
+
+- `POST /api/projects/{project_id}/facial-takes` creates a recording after validating the scene-run and cast-member relationship.
+- `POST /api/projects/{project_id}/facial-takes/{take_id}/chunks` appends ordered ARKit-52 samples in bounded batches (up to 120 samples). Chunks are gzip-compressed, checksummed, and stored outside relational frame rows.
+- `POST /api/projects/{project_id}/facial-takes/{take_id}/finalize` validates the stored sample count and duration, then makes the take immutable.
+- `GET /api/projects/{project_id}/facial-takes` lists project takes; chunk metadata and checksummed downloads are available per take.
+- `GET/PUT /api/projects/{project_id}/production-assets/{asset_id}/facial-rig-profile` loads and appends a versioned facial morph-target profile for a specific immutable character asset version. Stale writes return HTTP 409; a new character asset version starts with an empty profile history.
+
+The capture UI asks the operator to confirm performer consent before recording. It persists each completed take to the shared library and also offers a local JSON export. The facial rig preview loads the shared profile for the bound character asset and can save the current mapping as a new revision. The camera stream remains browser-local throughout.
