@@ -173,3 +173,23 @@ Facial takes are separate from body takes and belong to the Actor performance in
 - `GET/PUT /api/projects/{project_id}/production-assets/{asset_id}/facial-rig-profile` loads and appends a versioned facial morph-target profile for a specific immutable character asset version. Stale writes return HTTP 409; a new character asset version starts with an empty profile history.
 
 The capture UI asks the operator to confirm performer consent before recording. It persists each completed take to the shared library and also offers a local JSON export. The facial rig preview loads the shared profile for the bound character asset and can save the current mapping as a new revision. The camera stream remains browser-local throughout.
+
+
+## M2.3.14 — Body/face performance synchronization
+
+Body and facial capture remain separate, immutable Actor-owned takes. A versioned performance composition binds one finalized body take and one finalized facial take to the same cast-member instance in the same scene run.
+
+- The shared scene-run clock is expressed in integer milliseconds.
+- Each channel has an independent signed offset. `scene_time_ms = take_timestamp_ms + channel_offset_ms`.
+- Positive offsets delay a channel; negative offsets advance it. The API accepts offsets from -3,600,000 to +3,600,000 ms.
+- The combined timeline bounds are calculated from both offset-adjusted take durations. No source samples are rewritten.
+- Composition revisions are append-only and use optimistic concurrency. A stale revision update returns HTTP 409.
+- A composition cannot combine takes from different actors or scene runs, and only finalized body/facial takes are accepted.
+- The production composer lists eligible takes per actor, previews their relative timing, and saves or adjusts composition revisions.
+
+API:
+- `GET/POST /api/projects/{project_id}/performance-compositions`
+- `GET /api/projects/{project_id}/performance-compositions/{composition_id}/revisions`
+- `POST /api/projects/{project_id}/performance-compositions/{composition_id}/revisions`
+
+The current preview is a timing/alignment view, not yet a rendered facial-and-body animation preview. The next step is to load both sample streams into the character playback pipeline and scrub them together.
