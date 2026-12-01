@@ -11,7 +11,7 @@ export default function FaceRigPreview({channels}:{channels:FacialChannelValues|
  const hostRef=useRef<HTMLDivElement>(null),fileRef=useRef<HTMLInputElement>(null),meshesRef=useRef<FaceMesh[]>([]);
  const channelsRef=useRef(channels);channelsRef.current=channels;
  const [fileName,setFileName]=useState(""),[targetNames,setTargetNames]=useState<string[]>([]),[profile,setProfile]=useState<FacialRigProfile>(createFacialRigProfile()),[status,setStatus]=useState("Load a GLB character with facial morph targets to preview retargeting."),[busy,setBusy]=useState(false);
- const available=useMemo(()=>FACIAL_CHANNELS.filter(c=>profile.mappings[c]||LABELS[c]),[profile]);
+ const available=useMemo(()=>FACIAL_CHANNELS,[profile]);
  useEffect(()=>{
   const host=hostRef.current;if(!host)return;
   const scene=new THREE.Scene();scene.background=new THREE.Color(0x151b16);(host as any).__faceScene=scene;
