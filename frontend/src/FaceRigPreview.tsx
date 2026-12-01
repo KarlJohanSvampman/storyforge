@@ -39,8 +39,8 @@ export default function FaceRigPreview({channels}:{channels:FacialChannelValues|
    if(scene){const old=(host as any).__faceModel as THREE.Object3D|undefined;if(old){scene.remove(old);old.traverse(o=>{if(o instanceof THREE.Mesh){o.geometry.dispose();(Array.isArray(o.material)?o.material:[o.material]).forEach(m=>m.dispose())}})}scene.add(gltf.scene);(host as any).__faceModel=gltf.scene}
    else { (host as any).__pendingModel=gltf.scene }
    meshesRef.current=found;const unique=[...new Set(names)].sort();setTargetNames(unique);setProfile(autoMapFacialTargets(unique));setFileName(file.name);setStatus(`${unique.length} morph targets found · ${Object.keys(autoMapFacialTargets(unique).mappings).length} channels auto-mapped`);
-   const box=new THREE.Box3().setFromObject(gltf.scene),size=box.getSize(new THREE.Vector3()),center=box.getCenter(new THREE.Vector3()),height=Math.max(size.y,.1);
-   const hostScene=(host as any).__faceScene as THREE.Scene|undefined;if(hostScene){gltf.scene.position.sub(center);const cam=(host as any).__faceCamera as THREE.PerspectiveCamera|undefined;if(cam){cam.position.set(0,height*.55,height*2.6);cam.lookAt(0,0,0)}}
+   const faceBounds=new THREE.Box3();for(const item of found)faceBounds.expandByObject(item.mesh);const faceSize=faceBounds.getSize(new THREE.Vector3()),faceCenter=faceBounds.getCenter(new THREE.Vector3()),faceScale=Math.max(faceSize.x,faceSize.y,.1);
+   const hostScene=(host as any).__faceScene as THREE.Scene|undefined;if(hostScene){gltf.scene.position.sub(faceCenter);const cam=(host as any).__faceCamera as THREE.PerspectiveCamera|undefined;if(cam){cam.position.set(0,faceScale*.15,faceScale*2.8);cam.lookAt(0,0,0)}}
   }catch(e){setStatus(e instanceof Error?e.message:"Could not load GLB");}finally{setBusy(false);event.target.value=""}
  }
  function exportProfile(){const blob=new Blob([JSON.stringify(profile,null,2)],{type:"application/json"}),url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download="storyforge-facial-rig-profile.json";a.click();URL.revokeObjectURL(url)}
