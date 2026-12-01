@@ -4,7 +4,7 @@ import * as THREE from "three";
 import { HumanoidRetargeter } from "../src/humanoidRetargeter.ts";
 import { separateRootMotion } from "../src/humanoidMotion.ts";
 
-test("root-motion retargeting applies both the extracted origin and displacement", () => {
+test("root-motion retargeting applies displacement relative to the captured origin", () => {
   const root = new THREE.Group();
   root.position.set(2, 0, 1);
   root.quaternion.setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 2);
@@ -19,7 +19,7 @@ test("root-motion retargeting applies both the extracted origin and displacement
   };
   const sample = separateRootMotion(pose, { x: 0.25, y: 0.1, z: -0.5 });
   retargeter.applyRootMotionSample(sample);
-  assert.ok(Math.abs(root.position.x - 2.5) < 1e-8);
-  assert.ok(Math.abs(root.position.y - 0.2) < 1e-8);
-  assert.ok(Math.abs(root.position.z + 0.25) < 1e-8);
+  assert.ok(Math.abs(root.position.x - 3) < 1e-8);
+  assert.ok(Math.abs(root.position.y - 0.1) < 1e-8);
+  assert.ok(Math.abs(root.position.z) < 1e-8);
 });
