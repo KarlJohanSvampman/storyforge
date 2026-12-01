@@ -93,7 +93,7 @@ A composition contains independently editable tracks:
 - dialogue / voice
 - optional gesture or prop interaction tracks
 
-The facial pass can be recorded after the body pass by playing back the body take as a reference. Both use a shared scene-time clock and explicit sync offset. A replacement facial take must not alter the body take. A replacement body take must not delete facial work; the composer should flag alignment for review.
+The facial pass can be recorded after the body pass by playing back the body take as a reference. Both use a shared scene-time clock and explicit sync offset. The initial webcam prototype tracks a canonical 52-channel ARKit-compatible expression set and exports timestamped facial takes as local JSON. The live preview can load a facially rigged GLB, inspect morph targets, auto-suggest channel mappings, and apply the current camera expression values to the model. Facial take persistence and body/face synchronization remain follow-on work. A replacement facial take must not alter the body take. A replacement body take must not delete facial work; the composer should flag alignment for review.
 
 ## 5. Recording and provenance
 
@@ -144,7 +144,7 @@ Raw captures are immutable. Corrections create new animation revisions. Final pe
 ### M2.3.5 — Facial capture
 - [ ] Add external-camera permission and device selection.
 - [ ] Add neutral-face calibration and face tracking adapter.
-- [ ] Map tracked expressions to blendshape/morph-target channels.
+- [x] Map tracked expressions to blendshape/morph-target channels in the live GLB preview.
 - [ ] Save a separate facial take with source-video provenance and consent controls.
 
 ### M2.3.6 — Performance Composer
