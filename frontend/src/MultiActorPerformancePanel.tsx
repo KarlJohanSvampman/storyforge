@@ -10,9 +10,9 @@ import { calculateMultiActorTimeline, sampleMultiActorPerformance, type ActorPer
 import { applyFootLocks, detectFootContacts, separateRootMotion, type FootContactFrame } from "./humanoidMotion";
 import { HumanoidRetargeter } from "./humanoidRetargeter";
 import { detectHumanoidRigProfile } from "./humanoidRigProfiles";
-import { applyFacialChannelsToMorphTargets, autoMapFacialTargets, createFacialRigProfile, type FacialRigProfile } from "./facialRetargeter";
+import { applyFacialChannelsToMorphTargets, autoMapFacialTargets, type FacialRigProfile } from "./facialRetargeter";
 
-type Composition = {id:string;revision:number;cast_member_instance_id:string;body_take_id:string;facial_take_id:string;body_offset_ms:number;facial_offset_ms:number;label:string;timeline_start_ms:number;timeline_end_ms:number;duration_ms:number};
+type Composition = {id:string;revision:number;scene_run_id:string;cast_member_instance_id:string;body_take_id:string;facial_take_id:string;body_offset_ms:number;facial_offset_ms:number;label:string;timeline_start_ms:number;timeline_end_ms:number;duration_ms:number};
 type Props = {projectId:string;sceneRunId:string;castMembers:SceneCastMember[];productionAssets:SceneProductionAsset[]};
 type LoadedActor = ActorPerformanceInput & {body_contacts:FootContactFrame[];root_origin:Vec3;composition_label:string};
 type RuntimeActor = {id:string;group:THREE.Group;model:THREE.Object3D;bodyRig:HumanoidRetargeter;faceMeshes:Array<{mesh:THREE.Mesh;dictionary:Record<string,number>}>;faceProfile:FacialRigProfile;contacts:FootContactFrame[];rootOrigin:Vec3;body:BodyPlaybackSample[]};
