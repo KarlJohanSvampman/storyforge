@@ -93,7 +93,7 @@ A composition contains independently editable tracks:
 - dialogue / voice
 - optional gesture or prop interaction tracks
 
-The facial pass can be recorded after the body pass by playing back the body take as a reference. Both use a shared scene-time clock and explicit sync offset. A replacement facial take must not alter the body take. A replacement body take must not delete facial work; the composer should flag alignment for review.
+The facial pass can be recorded after the body pass by playing back the body take as a reference. Both use a shared scene-time clock and explicit sync offset. The initial webcam prototype exports local JSON and does not yet persist facial takes or drive character morph targets. A replacement facial take must not alter the body take. A replacement body take must not delete facial work; the composer should flag alignment for review.
 
 ## 5. Recording and provenance
 
