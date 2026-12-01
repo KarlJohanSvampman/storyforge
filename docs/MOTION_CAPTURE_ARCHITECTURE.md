@@ -229,7 +229,7 @@ This milestone's first slice is the deterministic scheduling/sampling layer. The
 
 ## M2.3.18 — Multi-actor synchronized scene preview
 
-The multi-actor stage loads every finalized body/facial composition associated with the selected scene run and resolves each composition's cast-member instance to its production character asset. Each character receives an independent Three.js model instance, humanoid retargeter, facial morph-target profile, foot-contact track and root-motion origin. Saved production rig profiles are preferred; auto-detection remains the fallback.
+The multi-actor stage lists saved body/facial compositions associated with the selected scene run and lets the director choose one composition per cast-member instance (defaulting to the highest revision). It resolves each selected composition's cast-member instance to its production character asset. Each character receives an independent Three.js model instance, humanoid retargeter, facial morph-target profile, foot-contact track and root-motion origin. Saved production rig profiles are preferred; auto-detection remains the fallback.
 
 A single transport (play, pause, start, scrub, playback rate and loop) advances one scene clock. The coordinator samples all actors at that timestamp using their individual body/facial offsets. Body retargeting, foot locking, root translation and facial morph targets are applied per actor; actors are laid out side-by-side as a preview arrangement. Original performance takes and composition revisions remain immutable.
 
