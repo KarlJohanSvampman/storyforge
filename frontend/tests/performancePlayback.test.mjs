@@ -7,7 +7,7 @@ const body=(timestamp_ms,x)=>({timestamp_ms,skeleton:pose(x),head_orientation:{x
 const face=(timestamp_ms,smile)=>({timestamp_ms,channels:{mouthSmileLeft:smile,mouthSmileRight:smile}});
 
 test("samples body and face independently on scene time with signed offsets",()=>{
- const frame=sampleCombinedPerformance(600,[body(0,0),body(1000,2)],[face(0,0),face(500,1)],{body:100,face:-100});
+ const frame=sampleCombinedPerformance(600,[body(0,0),body(1000,2)],[face(0,0),face(500,1)],{body:100,face:-100},{maxInterpolationGapMs:1500});
  assert.equal(frame.body_time_ms,500);assert.equal(frame.face_time_ms,700);
  assert.equal(frame.body.skeleton.joints.pelvis.x,1);
  assert.equal(frame.face.channels.mouthSmileLeft,1);
