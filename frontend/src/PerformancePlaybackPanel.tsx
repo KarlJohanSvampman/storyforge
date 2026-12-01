@@ -151,7 +151,7 @@ export default function PerformancePlaybackPanel({projectId,composition,castMemb
     const rootSample=separateRootMotion(locked);
     bodyRigRef.current?.applyRootMotionSample(rootSample);
     const camera=cameraRef.current;
-    if(camera){const rootX=rootSample.origin.x+rootSample.translation.x,rootZ=rootSample.origin.z+rootSample.translation.z;camera.position.x=rootX;camera.position.z=rootZ+3.8;camera.lookAt(rootX,1,rootZ);}
+    if(camera){const rootX=rootSample.translation.x,rootZ=rootSample.translation.z;camera.position.x=rootX;camera.position.z=rootZ+3.8;camera.lookAt(rootX,1,rootZ);}
    }else bodyRigRef.current?.apply(locked);
   }
   if(frame.face)for(const item of faceMeshesRef.current)if(item.mesh.morphTargetInfluences)applyFacialChannelsToMorphTargets(frame.face.channels,faceProfileRef.current,item.dictionary,item.mesh.morphTargetInfluences);
