@@ -7,6 +7,8 @@ const SEGMENTS: Array<{ label: string; start: HumanoidBoneBinding["start"]; end:
   { label: "Chest", start: "spine", end: "chest" },
   { label: "Neck", start: "chest", end: "neck" },
   { label: "Head", start: "neck", end: "head" },
+  { label: "Left clavicle", start: "chest", end: "left_shoulder" },
+  { label: "Right clavicle", start: "chest", end: "right_shoulder" },
   { label: "Left upper arm", start: "left_shoulder", end: "left_elbow" },
   { label: "Left forearm", start: "left_elbow", end: "left_wrist" },
   { label: "Right upper arm", start: "right_shoulder", end: "right_elbow" },
