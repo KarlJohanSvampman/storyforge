@@ -1908,6 +1908,7 @@ class HumanoidRigProfileData(BaseModel):
             raise ValueError("A rig bone can only be assigned to one canonical segment.")
         allowed_pairs = {
             ("pelvis", "spine"), ("spine", "chest"), ("chest", "neck"), ("neck", "head"),
+            ("chest", "left_shoulder"), ("chest", "right_shoulder"),
             ("left_shoulder", "left_elbow"), ("left_elbow", "left_wrist"),
             ("right_shoulder", "right_elbow"), ("right_elbow", "right_wrist"),
             ("left_hip", "left_knee"), ("left_knee", "left_ankle"),
