@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import * as THREE from "three";
 import { HumanoidRetargeter } from "../src/humanoidRetargeter.ts";
+import { detectHumanoidRigProfile } from "../src/humanoidRigProfiles.ts";
 import { separateRootMotion } from "../src/humanoidMotion.ts";
 
 test("root-motion retargeting applies displacement relative to the captured origin", () => {
@@ -64,4 +65,23 @@ test("clavicle bindings retarget shoulder reach from the chest joint", () => {
   assert.ok(clavicle.quaternion.angleTo(before) > 0.1);
   retargeter.reset();
   assert.ok(clavicle.quaternion.angleTo(new THREE.Quaternion()) < 1e-8);
+});
+
+test("rig detection recognizes Mixamo clavicle bones as canonical shoulder segments", () => {
+  const root = new THREE.Group();
+  for (const side of ["Left", "Right"]) {
+    const clavicle = new THREE.Bone();
+    clavicle.name = `mixamorig${side}Shoulder`;
+    const upperArm = new THREE.Bone();
+    upperArm.position.x = side === "Left" ? -0.2 : 0.2;
+    clavicle.add(upperArm);
+    root.add(clavicle);
+  }
+  const detected = detectHumanoidRigProfile(root);
+  assert.ok(detected.profile.bindings.some(binding =>
+    binding.bone === "mixamorigLeftShoulder" && binding.start === "chest" && binding.end === "left_shoulder"
+  ));
+  assert.ok(detected.profile.bindings.some(binding =>
+    binding.bone === "mixamorigRightShoulder" && binding.start === "chest" && binding.end === "right_shoulder"
+  ));
 });
