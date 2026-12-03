@@ -23,3 +23,45 @@ test("root-motion retargeting applies displacement relative to the captured orig
   assert.ok(Math.abs(root.position.y - 0.1) < 1e-8);
   assert.ok(Math.abs(root.position.z) < 1e-8);
 });
+
+
+test("clavicle bindings retarget shoulder reach from the chest joint", () => {
+  const root = new THREE.Group();
+  const clavicle = new THREE.Bone();
+  clavicle.name = "mixamorigLeftShoulder";
+  const upperArm = new THREE.Bone();
+  upperArm.position.set(-0.2, 0, 0);
+  const elbow = new THREE.Bone();
+  elbow.position.set(-0.3, 0, 0);
+  root.add(clavicle);
+  clavicle.add(upperArm);
+  upperArm.add(elbow);
+  root.updateMatrixWorld(true);
+
+  const retargeter = new HumanoidRetargeter(root, {
+    id: "clavicle-test",
+    label: "Clavicle test",
+    bindings: [{ bone: "mixamorigLeftShoulder", start: "chest", end: "left_shoulder" }],
+  });
+  assert.equal(retargeter.boundBoneCount, 1);
+  const pose = {
+    format: "storyforge.humanoid",
+    version: 1,
+    coordinate_space: "actor-local-meters",
+    joints: {
+      chest: { x: 0, y: 1.2, z: 0 },
+      left_shoulder: { x: -0.2, y: 1.2, z: 0 },
+    },
+    tracked: [],
+    inferred: ["chest", "left_shoulder"],
+  };
+  retargeter.apply(pose);
+  const before = clavicle.quaternion.clone();
+  retargeter.apply({
+    ...pose,
+    joints: { ...pose.joints, left_shoulder: { x: 0, y: 1.2, z: 0.2 } },
+  });
+  assert.ok(clavicle.quaternion.angleTo(before) > 0.1);
+  retargeter.reset();
+  assert.ok(clavicle.quaternion.angleTo(new THREE.Quaternion()) < 1e-8);
+});
