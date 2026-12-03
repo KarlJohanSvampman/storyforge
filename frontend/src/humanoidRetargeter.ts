@@ -5,7 +5,7 @@ import {
   blendCanonicalSkeletons,
   type FootContactFrame,
   type RootMotionSample,
-} from "./humanoidMotion";
+} from "./humanoidMotion.ts";
 
 /**
  * Configurable bridge from StoryForge's model-independent pose to a rig's bone names.
