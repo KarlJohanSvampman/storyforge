@@ -9,6 +9,8 @@ type SemanticBinding = {
 };
 
 const SEMANTIC_BINDINGS: SemanticBinding[] = [
+  { key: "leftClavicle", start: "chest", end: "left_shoulder", aliases: ["leftshoulder", "leftclavicle", "claviclel", "shoulderl", "clavicleleft"] },
+  { key: "rightClavicle", start: "chest", end: "right_shoulder", aliases: ["rightshoulder", "rightclavicle", "clavicler", "shoulderr", "clavicleright"] },
   { key: "spine", start: "pelvis", end: "spine", aliases: ["spine", "spine01", "spine1", "spine_lower", "spinea"] },
   { key: "chest", start: "spine", end: "chest", aliases: ["spine2", "spine02", "spine001", "spine002", "spine_upper", "spineb", "chest", "upperchest"] },
   { key: "neck", start: "chest", end: "neck", aliases: ["neck", "neck1"] },
