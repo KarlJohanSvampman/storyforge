@@ -46,6 +46,8 @@ export const MIXAMO_HUMANOID_PROFILE: HumanoidRigProfile = {
     { bone: "mixamorigSpine2", start: "spine", end: "chest" },
     { bone: "mixamorigNeck", start: "chest", end: "neck" },
     { bone: "mixamorigHead", start: "neck", end: "head" },
+    { bone: "mixamorigLeftShoulder", start: "chest", end: "left_shoulder" },
+    { bone: "mixamorigRightShoulder", start: "chest", end: "right_shoulder" },
     { bone: "mixamorigLeftArm", start: "left_shoulder", end: "left_elbow" },
     { bone: "mixamorigLeftForeArm", start: "left_elbow", end: "left_wrist" },
     { bone: "mixamorigRightArm", start: "right_shoulder", end: "right_elbow" },
