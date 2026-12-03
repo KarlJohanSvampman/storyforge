@@ -87,7 +87,7 @@ jobs:
 
       - name: Run humanoid retargeter tests
         working-directory: frontend
-        run: node --experimental-strip-types --test tests/humanoidRetargeter.test.mjs
+        run: npm run test:retargeter
 
       - name: Run facial performance channel tests
         working-directory: frontend
