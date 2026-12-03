@@ -84,3 +84,12 @@ The capture workspace loads the shared profile for the currently bound character
 The frontend CI now runs deterministic Node-based regression tests for blending, root-motion separation, contact hysteresis, foot locking, input immutability and timestamp validation before the TypeScript production build.
 
 These utilities operate on canonical actor-local poses and do not alter captured takes or character rig profiles. Twist distribution, hand/finger articulation, face animation and non-uniform limb proportion fitting remain separate follow-up work. Real GLB assets and Quest-captured takes still require hands-on browser/headset validation.
+
+
+## Clavicle and shoulder articulation (M2.3.11)
+
+The canonical skeleton already contains chest and left/right shoulder joints. Rig profiles can now map a dedicated clavicle bone from the chest joint to the corresponding shoulder joint. Automatic detection recognizes common Mixamo, Blender-style and generic clavicle/shoulder aliases; the interactive profile editor exposes both clavicle mappings. Existing profiles remain valid because these bindings are optional.
+
+The retargeter applies the clavicle's swing from the chest-to-shoulder vector before the upper-arm segment is solved. This gives rigs with separate clavicle bones an additional articulation point for shoulder elevation and reach, while rigs without clavicle bones continue using the existing upper-arm mapping. The server validates the two new canonical segment pairs and retains the existing duplicate-segment and duplicate-bone protections.
+
+This remains a position-driven approximation: canonical v1 does not contain independent joint orientation or axial twist data, so it cannot faithfully reconstruct shoulder roll or distribute forearm twist. Those require a later canonical pose extension and source capture data, rather than guessing twist from endpoint positions.
