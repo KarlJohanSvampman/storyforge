@@ -14,6 +14,7 @@ def payload():
             "keyframe": True,
             "position": [1.0, 2.0, 4.0],
             "target": [0.0, 1.0, 0.0],
+            "rotation_euler": [0.0, 0.0, 0.0],
             "fov_degrees": 44.0,
             "focus_distance_m": 4.12,
             "focal_length_mm": 29.8,
@@ -30,6 +31,7 @@ def test_camera_track_keyframe_schema_accepts_complete_sample():
 @pytest.mark.parametrize("field,value", [
     ("position", [0, 1]),
     ("target", [0, float("nan"), 0]),
+    ("rotation_euler", [0, 0]),
     ("fov_degrees", 180),
     ("focus_distance_m", -1),
     ("focal_length_mm", 0),
