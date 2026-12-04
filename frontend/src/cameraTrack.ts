@@ -93,12 +93,13 @@ export function sampleCameraTrack(frames: CameraKeyframeInput[], timestampMs: nu
   const lerpVector = (a: CameraVector3, b: CameraVector3): CameraVector3 => [
     lerp(a[0], b[0]), lerp(a[1], b[1]), lerp(a[2], b[2]),
   ];
+  const fovDegrees = lerp(left.fov_degrees, right.fov_degrees);
   return {
     timestamp_ms: timestampMs,
     position: lerpVector(left.position, right.position),
     target: lerpVector(left.target, right.target),
-    fov_degrees: lerp(left.fov_degrees, right.fov_degrees),
+    fov_degrees: fovDegrees,
     focus_distance_m: lerp(left.focus_distance_m, right.focus_distance_m),
-    focal_length_mm: lerp(left.focal_length_mm, right.focal_length_mm),
+    focal_length_mm: focalLengthFromFov(fovDegrees),
   };
 }
