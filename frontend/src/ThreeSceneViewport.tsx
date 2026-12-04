@@ -2,7 +2,8 @@ import { useEffect, useRef } from "react";
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
-import { createCharacterRig, type SceneProductionAsset } from "./productionScene";\nimport { focalLengthFromFov, sampleCameraTrack, type CameraPoseSnapshot } from "./cameraTrack";
+import { createCharacterRig, type SceneProductionAsset } from "./productionScene";
+import { focalLengthFromFov, sampleCameraTrack, type CameraPoseSnapshot } from "./cameraTrack";
 
 type CastVisual = {
   id: string;
@@ -174,7 +175,19 @@ export default function ThreeSceneViewport({
     controlsRef.current = controls;
     controls.target.set(0, 1, 0);
     controls.enableDamping = true;
-    controls.maxPolarAngle = Math.PI * 0.48;\n    const publishCameraSnapshot = () => {\n      const target = controls.target;\n      onCameraSnapshotRef.current?.({\n        position: [camera.position.x, camera.position.y, camera.position.z],\n        target: [target.x, target.y, target.z],\n        fov_degrees: camera.fov,\n        focus_distance_m: camera.position.distanceTo(target),\n        focal_length_mm: focalLengthFromFov(camera.fov),\n      });\n    };\n    controls.addEventListener("change", publishCameraSnapshot);\n    publishCameraSnapshot();
+    controls.maxPolarAngle = Math.PI * 0.48;
+    const publishCameraSnapshot = () => {
+      const target = controls.target;
+      onCameraSnapshotRef.current?.({
+        position: [camera.position.x, camera.position.y, camera.position.z],
+        target: [target.x, target.y, target.z],
+        fov_degrees: camera.fov,
+        focus_distance_m: camera.position.distanceTo(target),
+        focal_length_mm: focalLengthFromFov(camera.fov),
+      });
+    };
+    controls.addEventListener("change", publishCameraSnapshot);
+    publishCameraSnapshot();
 
     scene.add(new THREE.HemisphereLight(0xdde8d6, 0x343c32, 2.1));
     const key = new THREE.DirectionalLight(0xffe6c1, 3.1);
@@ -259,7 +272,8 @@ export default function ThreeSceneViewport({
     return () => {
       cancelAnimationFrame(frame);
       observer.disconnect();
-      controls.removeEventListener("change", publishCameraSnapshot);\n      controls.dispose();
+      controls.removeEventListener("change", publishCameraSnapshot);
+      controls.dispose();
       rigsRef.current.clear();
       sceneRef.current = null;
       cameraRef.current = null;
