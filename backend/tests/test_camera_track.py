@@ -52,6 +52,11 @@ def test_camera_track_version_only_allowed_for_camera_keyframe_events():
     with pytest.raises(ValidationError):
         PerformanceEventCreate.model_validate(data)
 
+    data = payload()
+    data["payload"]["track_version"] = True
+    with pytest.raises(ValidationError):
+        PerformanceEventCreate.model_validate(data)
+
 
 def test_legacy_camera_preset_events_remain_valid():
     data = payload()
