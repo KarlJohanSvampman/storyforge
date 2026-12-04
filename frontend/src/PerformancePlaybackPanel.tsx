@@ -144,6 +144,24 @@ export default function PerformancePlaybackPanel({projectId,composition,castMemb
  },[playing,rate,duration,loop,composition?.id]);
 
 
+ function togglePlayback(){
+  if(playing){
+   voiceRef.current?.pause();
+   setPlaying(false);
+   return;
+  }
+  const audio=voiceRef.current;
+  if(audio&&composition){
+   const voiceTimeMs=sceneTime-(composition.voice_offset_ms||0);
+   if(voiceTimeMs>=0&&(composition.voice_duration_ms<=0||voiceTimeMs<composition.voice_duration_ms)){
+    audio.currentTime=Math.max(0,voiceTimeMs/1000);
+    audio.playbackRate=rate;
+    void audio.play().catch(()=>setError("Voice preview could not play. Check that the audio asset is available and the browser permits playback."));
+   }
+  }
+  setPlaying(true);
+ }
+
  useEffect(()=>{
   if(voiceRef.current){voiceRef.current.pause();voiceRef.current.src="";voiceRef.current=null}
   if(!composition?.voice_asset_id)return;
@@ -185,7 +203,7 @@ export default function PerformancePlaybackPanel({projectId,composition,castMemb
   <div className="performance-playback-heading"><div><strong>Combined character playback</strong><span>{composition?composition.label:"Choose a saved composition"}</span></div><span className="muted-note">{busy?"Loading takes…":`${samples.body.length} body · ${samples.face.length} facial samples`}</span></div>
   <div className="performance-playback-stage" ref={host}><span>{modelStatus||(!asset?"Bind a character GLB asset to preview this performance.":"Loading character…")}</span></div>
   <div className="performance-playback-controls">
-   <button type="button" className="secondary-button" disabled={!composition||busy||(!samples.body.length&&!samples.face.length)} onClick={()=>setPlaying(v=>!v)}>{playing?<Pause size={13}/>:<Play size={13}/>} {playing?"Pause":"Play"}</button>
+   <button type="button" className="secondary-button" disabled={!composition||busy||(!samples.body.length&&!samples.face.length)} onClick={togglePlayback}>{playing?<Pause size={13}/>:<Play size={13}/>} {playing?"Pause":"Play"}</button>
    <button type="button" className="quiet-button" disabled={!composition} onClick={()=>seek(0)}><RotateCcw size={12}/>Start</button>
    <label>Speed<select value={rate} onChange={e=>setRate(Number(e.target.value))}><option value={0.25}>0.25×</option><option value={0.5}>0.5×</option><option value={1}>1×</option><option value={1.5}>1.5×</option><option value={2}>2×</option></select></label>
    <label className="performance-loop"><input type="checkbox" checked={loop} onChange={e=>setLoop(e.target.checked)}/> Loop</label>
