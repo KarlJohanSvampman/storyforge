@@ -9,6 +9,7 @@ export type CameraKeyframe = {
   timestamp_ms: number;
   position: CameraVector3;
   target: CameraVector3;
+  rotation_euler: CameraVector3;
   fov_degrees: number;
   focus_distance_m: number;
   focal_length_mm: number;
@@ -51,6 +52,7 @@ export function normalizeCameraKeyframe(input: CameraKeyframeInput): CameraKeyfr
   }
   const position = vector(input.position, "Camera position");
   const target = vector(input.target, "Camera target");
+  const rotationEuler = vector(input.rotation_euler, "Camera rotation");
   const focalLength = input.focal_length_mm ?? focalLengthFromFov(input.fov_degrees);
   finite(focalLength, "Focal length");
   if (focalLength <= 0) throw new RangeError("Focal length must be positive.");
@@ -61,6 +63,7 @@ export function normalizeCameraKeyframe(input: CameraKeyframeInput): CameraKeyfr
     timestamp_ms: input.timestamp_ms,
     position,
     target,
+    rotation_euler: rotationEuler,
     fov_degrees: input.fov_degrees,
     focus_distance_m: input.focus_distance_m,
     focal_length_mm: focalLength,
@@ -98,6 +101,7 @@ export function sampleCameraTrack(frames: CameraKeyframeInput[], timestampMs: nu
     timestamp_ms: timestampMs,
     position: lerpVector(left.position, right.position),
     target: lerpVector(left.target, right.target),
+    rotation_euler: lerpVector(left.rotation_euler, right.rotation_euler),
     fov_degrees: fovDegrees,
     focus_distance_m: lerp(left.focus_distance_m, right.focus_distance_m),
     focal_length_mm: focalLengthFromFov(fovDegrees),
