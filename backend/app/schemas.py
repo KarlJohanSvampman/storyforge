@@ -1505,6 +1505,59 @@ class PerformanceCaptureTakeRead(BaseModel):
     sample_count: int = 0
 
 
+
+
+class CaptureClockAnchor(BaseModel):
+    source_timestamp_ms: float = Field(ge=0, allow_inf_nan=False)
+    scene_timestamp_ms: float = Field(ge=0, allow_inf_nan=False)
+
+
+class CaptureChannelEnvelope(BaseModel):
+    channel: Literal["body", "face", "voice", "camera"]
+    source: str = Field(min_length=1, max_length=120)
+    device: dict = Field(default_factory=dict)
+    clock_id: str = Field(min_length=1, max_length=120)
+    anchors: list[CaptureClockAnchor] = Field(min_length=1, max_length=100)
+    expected_interval_ms: float = Field(gt=0, le=60000, allow_inf_nan=False)
+    calibration_snapshot: dict = Field(default_factory=dict)
+    capture_started_at: datetime | None = None
+    capture_ended_at: datetime | None = None
+
+    @field_validator("source", "clock_id")
+    @classmethod
+    def clean_identity(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("Capture source and clock identity cannot be blank.")
+        return value
+
+    @model_validator(mode="after")
+    def validate_clock_anchors(self):
+        for previous, current in zip(self.anchors, self.anchors[1:]):
+            if current.source_timestamp_ms <= previous.source_timestamp_ms:
+                raise ValueError("Clock source anchors must increase strictly.")
+            if current.scene_timestamp_ms <= previous.scene_timestamp_ms:
+                raise ValueError("Clock scene anchors must increase strictly.")
+        if self.capture_started_at and self.capture_ended_at and self.capture_ended_at < self.capture_started_at:
+            raise ValueError("Capture end time cannot precede capture start time.")
+        return self
+
+
+class CaptureMetadataEnvelope(BaseModel):
+    schema_version: Literal[1] = 1
+    clock_id: str = Field(min_length=1, max_length=120)
+    channels: list[CaptureChannelEnvelope] = Field(min_length=1, max_length=4)
+
+    @model_validator(mode="after")
+    def validate_channels(self):
+        names = [channel.channel for channel in self.channels]
+        if len(names) != len(set(names)):
+            raise ValueError("Capture metadata cannot contain duplicate channel names.")
+        if any(channel.clock_id != self.clock_id for channel in self.channels):
+            raise ValueError("All capture channels must target this SceneRun clock.")
+        return self
+
+
 class PerformanceTakeCreate(BaseModel):
     title: str = Field(default="Take", min_length=1, max_length=160)
     cast_member_instance_id: uuid.UUID | None = None
@@ -1542,6 +1595,7 @@ class PerformanceTakeRead(BaseModel):
     status: str
     camera_snapshot: dict
     state_snapshot: dict = Field(default_factory=dict)
+    capture_metadata: dict | None = None
     duration_ms: int | None
     created_by_user_id: uuid.UUID
     created_at: datetime
