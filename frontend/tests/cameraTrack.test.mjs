@@ -25,6 +25,7 @@ test("interpolates camera path, target and lens values at the playhead", () => {
   assert.deepEqual(sample.position, [2.5, 2, 4]);
   assert.deepEqual(sample.target, [0, 1, 0]);
   assert.equal(sample.fov_degrees, 45);
+  assert.ok(Math.abs(sample.focal_length_mm - focalLengthFromFov(45)) < 1e-9);
   assert.equal(sample.focus_distance_m, 4);
   assert.equal(sample.timestamp_ms, 250);
 });
