@@ -15,7 +15,7 @@ from .projects import CurrentUser, DbSession, _membership, _project_or_404
 from .schemas import (
     PerformanceEventCreate, PerformanceTakeCreate, PerformanceTakeFinalize,
     PerformanceTakeRead, PerformanceEventRead, PerformanceCaptureChunkCreate,
-    PerformanceCaptureChunkRead, PerformanceCaptureTakeRead,
+    PerformanceCaptureChunkRead, PerformanceCaptureTakeRead, CaptureMetadataEnvelope,
 )
 
 router = APIRouter(tags=["performance capture"])
@@ -237,12 +237,11 @@ def create_take(project_id: uuid.UUID, run_id: uuid.UUID, payload: PerformanceTa
 
 
 @router.put("/api/projects/{project_id}/takes/{take_id}/capture-metadata", response_model=PerformanceTakeRead)
-def update_capture_metadata(project_id: uuid.UUID, take_id: uuid.UUID, payload, db: DbSession, user: CurrentUser):
+def update_capture_metadata(project_id: uuid.UUID, take_id: uuid.UUID, payload: CaptureMetadataEnvelope, db: DbSession, user: CurrentUser):
     """Attach validated device/clock metadata while a take is recording.
 
     The metadata is frozen by finalization; source samples and media remain untouched.
     """
-    from .schemas import CaptureMetadataEnvelope
     _require_editor(db, project_id, user.id)
     take = db.scalar(
         select(PerformanceTake).join(SceneRun, SceneRun.id == PerformanceTake.scene_run_id)
@@ -252,7 +251,7 @@ def update_capture_metadata(project_id: uuid.UUID, take_id: uuid.UUID, payload, 
         raise HTTPException(status_code=404, detail="Performance take not found.")
     if take.status != "recording":
         raise HTTPException(status_code=409, detail="Capture metadata is immutable after take finalization.")
-    metadata = CaptureMetadataEnvelope.model_validate(payload).model_dump(mode="json")
+    metadata = payload.model_dump(mode="json")
     if metadata["clock_id"] != str(take.scene_run_id) and not metadata["clock_id"].startswith(f"scene-run:{take.scene_run_id}"):
         raise HTTPException(status_code=422, detail="Capture metadata clock_id must identify this SceneRun.")
     take.capture_metadata = metadata
