@@ -97,6 +97,10 @@ jobs:
         working-directory: frontend
         run: node --experimental-strip-types --test tests/performancePlayback.test.mjs
 
+      - name: Run performance channel synchronization tests
+        working-directory: frontend
+        run: node --experimental-strip-types --test tests/performanceSync.test.mjs
+
       - name: Build frontend
         working-directory: frontend
         run: npm run build
