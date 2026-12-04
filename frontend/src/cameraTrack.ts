@@ -16,6 +16,7 @@ export type CameraKeyframe = {
 export type CameraKeyframeInput = Omit<CameraKeyframe, "focal_length_mm"> & {
   focal_length_mm?: number;
 };
+export type CameraPoseSnapshot = Omit<CameraKeyframeInput, "timestamp_ms">;
 
 const SENSOR_HEIGHT_MM = 24;
 
