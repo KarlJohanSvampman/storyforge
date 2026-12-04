@@ -252,8 +252,8 @@ def update_capture_metadata(project_id: uuid.UUID, take_id: uuid.UUID, payload: 
     if take.status != "recording":
         raise HTTPException(status_code=409, detail="Capture metadata is immutable after take finalization.")
     metadata = payload.model_dump(mode="json")
-    if metadata["clock_id"] != str(take.scene_run_id) and not metadata["clock_id"].startswith(f"scene-run:{take.scene_run_id}"):
-        raise HTTPException(status_code=422, detail="Capture metadata clock_id must identify this SceneRun.")
+    if metadata["clock_id"] != f"scene-run:{take.scene_run_id}":
+        raise HTTPException(status_code=422, detail="Capture metadata clock_id must equal scene-run:<SceneRun UUID>.")
     take.capture_metadata = metadata
     db.commit()
     db.refresh(take)
