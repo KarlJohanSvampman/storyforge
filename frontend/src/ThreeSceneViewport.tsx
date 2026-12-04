@@ -368,8 +368,21 @@ export default function ThreeSceneViewport({
         focus_distance_m: event.payload.focus_distance_m,
         focal_length_mm: event.payload.focal_length_mm,
       }));
-    const sampled = sampleCameraTrack(keyframes as Parameters<typeof sampleCameraTrack>[0], playheadMs);
-    if (sampled) {
+    const presets = cameraEvents.filter(event =>
+      event.payload.preset === "wide" || event.payload.preset === "close" ||
+      event.payload.preset === "overhead" || event.payload.preset === "reverse"
+    );
+    const previousPreset = presets.filter(event => event.timestamp_ms <= playheadMs).at(-1);
+    const nextPreset = presets.find(event => event.timestamp_ms > playheadMs);
+    const activeKeyframes = keyframes.filter(frame =>
+      (!previousPreset || frame.timestamp_ms > previousPreset.timestamp_ms) &&
+      (!nextPreset || frame.timestamp_ms < nextPreset.timestamp_ms)
+    );
+    const sampled = sampleCameraTrack(activeKeyframes as Parameters<typeof sampleCameraTrack>[0], playheadMs);
+    if (previousPreset && !activeKeyframes.some(frame => frame.timestamp_ms <= playheadMs)) {
+      camera.position.set(...CAMERA_POSITIONS[previousPreset.payload.preset as CameraPreset]);
+      controls.target.set(0, 1, 0);
+    } else if (sampled) {
       camera.position.set(...sampled.position);
       controls.target.set(...sampled.target);
       camera.fov = sampled.fov_degrees;
