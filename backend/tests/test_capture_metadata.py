@@ -64,3 +64,10 @@ def test_capture_metadata_rejects_invalid_expected_interval():
     value["channels"][0]["expected_interval_ms"] = 0
     with pytest.raises(ValidationError):
         CaptureMetadataEnvelope.model_validate(value)
+
+
+def test_capture_metadata_rejects_non_finite_clock_timestamps():
+    value = payload()
+    value["channels"][0]["anchors"][0]["source_timestamp_ms"] = float("nan")
+    with pytest.raises(ValidationError):
+        CaptureMetadataEnvelope.model_validate(value)
