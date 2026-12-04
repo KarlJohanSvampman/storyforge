@@ -30,6 +30,7 @@ type Props = {
   onCanvasReady?: (canvas: HTMLCanvasElement | null) => void;
   productionAssets?: SceneProductionAsset[];
   sceneLocationId?: string | null;
+  onCameraSnapshot?: (snapshot: CameraPoseSnapshot) => void;
 };
 
 const CAMERA_POSITIONS: Record<CameraPreset, [number, number, number]> = {
@@ -126,6 +127,7 @@ export default function ThreeSceneViewport({
   onCanvasReady,
   productionAssets = [],
   sceneLocationId = null,
+  onCameraSnapshot,
 }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const sceneRef = useRef<THREE.Scene | null>(null);
@@ -135,8 +137,10 @@ export default function ThreeSceneViewport({
   const titleSpriteRef = useRef<THREE.Sprite | null>(null);
   const fadePlaneRef = useRef<THREE.Mesh | null>(null);
   const onCanvasReadyRef = useRef(onCanvasReady);
+  const onCameraSnapshotRef = useRef(onCameraSnapshot);
 
   useEffect(() => { onCanvasReadyRef.current = onCanvasReady; }, [onCanvasReady]);
+  useEffect(() => { onCameraSnapshotRef.current = onCameraSnapshot; }, [onCameraSnapshot]);
 
   useEffect(() => {
     const element = host.current;
