@@ -1436,7 +1436,7 @@ class PerformanceEventCreate(BaseModel):
             raise ValueError("Camera track metadata is only valid on camera events.")
         if version is None:
             return self
-        if version != 1 or self.payload.get("keyframe") is not True:
+        if isinstance(version, bool) or version != 1 or self.payload.get("keyframe") is not True:
             raise ValueError("Camera keyframes must use track_version 1 and keyframe=true.")
         for field_name in ("position", "target"):
             vector = self.payload.get(field_name)
@@ -1445,15 +1445,15 @@ class PerformanceEventCreate(BaseModel):
                 for value in vector
             ):
                 raise ValueError(f"Camera keyframe {field_name} must contain three finite coordinates.")
-        for field_name, minimum, maximum in (
-            ("fov_degrees", 0, 179),
-            ("focus_distance_m", 0, None),
-            ("focal_length_mm", 0, None),
-        ):
+        for field_name in ("fov_degrees", "focus_distance_m", "focal_length_mm"):
             value = self.payload.get(field_name)
             if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
                 raise ValueError(f"Camera keyframe {field_name} must be finite.")
-            if value <= minimum or (maximum is not None and value >= maximum):
+            invalid = (
+                value <= 0 if field_name in ("fov_degrees", "focal_length_mm")
+                else value < 0
+            ) or (field_name == "fov_degrees" and value >= 179)
+            if invalid:
                 raise ValueError(f"Camera keyframe {field_name} is outside its valid range.")
         return self
 
