@@ -7,6 +7,7 @@ import ProductionVideoExport from "./ProductionVideoExport";
 import MotionCaptureSetup from "./MotionCaptureSetup";
 import FaceCapturePanel from "./FaceCapturePanel";
 import PerformanceComposer from "./PerformanceComposer";
+import type { CameraPoseSnapshot } from "./cameraTrack";
 
 type SceneOption = { id: string; title: string };
 type Member = { id: string; user_id: string | null; display_name: string | null; email: string | null; role: string; status: string };
@@ -67,7 +68,7 @@ export default function ProductionStudio({ projectId, phase, scenes, members, cu
   const [eventPayload, setEventPayload] = useState('{"note":"Blocking marker"}');
   const [eventInstanceId, setEventInstanceId] = useState("");
   const [durationInput, setDurationInput] = useState("30000");
-  const [cameraPreset, setCameraPreset] = useState<CameraPreset>("wide");
+  const [cameraPreset, setCameraPreset] = useState<CameraPreset>("wide");\n  const [cameraSnapshot, setCameraSnapshot] = useState<CameraPoseSnapshot | null>(null);
   const [replayData, setReplayData] = useState<ReplayData | null>(null);
   const [playheadMs, setPlayheadMs] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
@@ -291,12 +292,12 @@ export default function ProductionStudio({ projectId, phase, scenes, members, cu
     }, "Performance event appended to the take.");
   }
 
-  async function changeCamera(preset: CameraPreset) {
+  async function recordCameraKeyframe() {\n    if (!selectedTake || selectedTake.status !== "recording" || !cameraSnapshot) return;\n    await perform(async () => {\n      const started = selectedRun?.started_at ? new Date(selectedRun.started_at).getTime() : Date.now();\n      const latest = Math.max(-1, ...selectedTake.events.map(item => item.timestamp_ms));\n      const timestamp = Math.max(0, Date.now() - started, latest + 1);\n      await appendEvent("camera", timestamp, { track_version: 1, keyframe: true, ...cameraSnapshot });\n      setEventTimestamp(String(timestamp + 250));\n    }, "Camera keyframe recorded on the SceneRun clock.");\n  }\n\n  async function changeCamera(preset: CameraPreset) {
     setCameraPreset(preset);
     if (selectedTake?.status === "recording" && selectedTake.scene_run_id === selectedRun?.id) {
       await perform(async () => {
         const started = selectedRun?.started_at ? new Date(selectedRun.started_at).getTime() : Date.now();
-        const timestamp = Math.max(0, Date.now() - started);
+        const latest = Math.max(-1, ...selectedTake.events.map(item => item.timestamp_ms));\n        const timestamp = Math.max(0, Date.now() - started, latest + 1);
         await appendEvent("camera", timestamp, { preset });
         setEventTimestamp(String(timestamp + 250));
       }, "Virtual camera cut recorded.");
@@ -439,7 +440,7 @@ export default function ProductionStudio({ projectId, phase, scenes, members, cu
       <section className="production-panel production-runtime-panel">
         <div className="casting-panel-heading"><div><div className="section-kicker">LIVE SET</div><h3>{selectedRun?.scene_title || "Select a scene run"}</h3></div><Camera size={17} /></div>
         {selectedRun ? <>
-          <ThreeSceneViewport castMembers={selectedRun.cast_members} productionAssets={productionAssets} sceneLocationId={selectedRun.location_id} sceneTitle={selectedRun.scene_title} cameraPreset={cameraPreset} replayEvents={selectedTake?.scene_run_id === selectedRun.id ? replayData?.events || [] : []} playheadMs={playheadMs} />
+          <ThreeSceneViewport castMembers={selectedRun.cast_members} productionAssets={productionAssets} sceneLocationId={selectedRun.location_id} sceneTitle={selectedRun.scene_title} cameraPreset={cameraPreset} replayEvents={selectedTake?.scene_run_id === selectedRun.id ? replayData?.events || selectedTake.events : []} playheadMs={playheadMs} onCameraSnapshot={setCameraSnapshot} />
           <label className="production-camera-select">Virtual camera<select value={cameraPreset} disabled={selectedRun.status !== "running"} onChange={event => changeCamera(event.target.value as CameraPreset)}>
             <option value="wide">Wide master</option><option value="close">Close-up</option><option value="overhead">Overhead</option><option value="reverse">Reverse angle</option>
           </select></label>
