@@ -92,6 +92,8 @@ def _validate_sources(db: Session, project_id: uuid.UUID, run_id: uuid.UUID, cas
             raise HTTPException(status_code=404, detail="Voice recording was not found in this project.")
         if voice.status != "active" or not voice.content_type.startswith("audio/"):
             raise HTTPException(status_code=422, detail="Voice recording must be an active audio asset.")
+        if voice.duration_ms is None or voice.duration_ms <= 0:
+            raise HTTPException(status_code=422, detail="Voice recording must have a known, positive duration for synchronization.")
     return body, face, voice
 
 
@@ -101,7 +103,7 @@ def _read(row: PerformanceCompositionRevision, db: Session):
     body_duration = body.duration_ms or 0
     face_duration = face.duration_ms or 0
     voice = db.get(ProductionMediaAsset, row.voice_asset_id) if row.voice_asset_id else None
-    voice_duration = voice.duration_ms or 0 if voice else 0
+    voice_duration = (voice.duration_ms or 0) if voice is not None else 0
     channel_starts = [row.body_offset_ms, row.facial_offset_ms]
     channel_ends = [row.body_offset_ms + body_duration, row.facial_offset_ms + face_duration]
     if voice:
