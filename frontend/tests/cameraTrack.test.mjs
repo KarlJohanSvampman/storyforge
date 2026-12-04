@@ -5,7 +5,7 @@ import {
 } from "../src/cameraTrack.ts";
 
 const frame = (timestamp_ms, x, fov = 44) => ({
-  timestamp_ms, position: [x, 2, 4], target: [0, 1, 0],
+  timestamp_ms, position: [x, 2, 4], target: [0, 1, 0], rotation_euler: [0, x / 10, 0],
   fov_degrees: fov, focus_distance_m: 4, 
 });
 
@@ -24,6 +24,7 @@ test("interpolates camera path, target and lens values at the playhead", () => {
   assert.ok(sample);
   assert.deepEqual(sample.position, [2.5, 2, 4]);
   assert.deepEqual(sample.target, [0, 1, 0]);
+  assert.deepEqual(sample.rotation_euler, [0, 0.25, 0]);
   assert.equal(sample.fov_degrees, 45);
   assert.ok(Math.abs(sample.focal_length_mm - focalLengthFromFov(45)) < 1e-9);
   assert.equal(sample.focus_distance_m, 4);
