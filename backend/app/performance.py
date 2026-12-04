@@ -38,7 +38,8 @@ def _take_read(db: Session, take: PerformanceTake) -> PerformanceTakeRead:
         id=take.id, scene_run_id=take.scene_run_id,
         cast_member_instance_id=take.cast_member_instance_id,
         take_number=take.take_number, title=take.title, status=take.status,
-        camera_snapshot=take.camera_snapshot or {}, state_snapshot=take.state_snapshot or {}, duration_ms=take.duration_ms,
+        camera_snapshot=take.camera_snapshot or {}, state_snapshot=take.state_snapshot or {},
+        capture_metadata=take.capture_metadata, duration_ms=take.duration_ms,
         created_by_user_id=take.created_by_user_id, created_at=take.created_at,
         finalized_at=take.finalized_at,
         events=[PerformanceEventRead.model_validate(event, from_attributes=True) for event in events],
@@ -222,12 +223,39 @@ def create_take(project_id: uuid.UUID, run_id: uuid.UUID, payload: PerformanceTa
         scene_run_id=run.id, cast_member_instance_id=payload.cast_member_instance_id,
         take_number=take_number, title=payload.title,
         camera_snapshot=payload.camera_snapshot, state_snapshot=payload.state_snapshot,
-        status="recording", created_by_user_id=user.id,
+        capture_metadata=None, status="recording", created_by_user_id=user.id,
     )
     if run.status == "prepared":
         run.status = "running"
         run.started_at = datetime.now(timezone.utc)
     db.add(take)
+    db.commit()
+    db.refresh(take)
+    return _take_read(db, take)
+
+
+
+
+@router.put("/api/projects/{project_id}/takes/{take_id}/capture-metadata", response_model=PerformanceTakeRead)
+def update_capture_metadata(project_id: uuid.UUID, take_id: uuid.UUID, payload, db: DbSession, user: CurrentUser):
+    """Attach validated device/clock metadata while a take is recording.
+
+    The metadata is frozen by finalization; source samples and media remain untouched.
+    """
+    from .schemas import CaptureMetadataEnvelope
+    _require_editor(db, project_id, user.id)
+    take = db.scalar(
+        select(PerformanceTake).join(SceneRun, SceneRun.id == PerformanceTake.scene_run_id)
+        .where(PerformanceTake.id == take_id, SceneRun.project_id == project_id)
+    )
+    if take is None:
+        raise HTTPException(status_code=404, detail="Performance take not found.")
+    if take.status != "recording":
+        raise HTTPException(status_code=409, detail="Capture metadata is immutable after take finalization.")
+    metadata = CaptureMetadataEnvelope.model_validate(payload).model_dump(mode="json")
+    if metadata["clock_id"] != str(take.scene_run_id) and not metadata["clock_id"].startswith(f"scene-run:{take.scene_run_id}"):
+        raise HTTPException(status_code=422, detail="Capture metadata clock_id must identify this SceneRun.")
+    take.capture_metadata = metadata
     db.commit()
     db.refresh(take)
     return _take_read(db, take)
