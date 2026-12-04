@@ -13,7 +13,7 @@ import { applyFacialChannelsToMorphTargets, autoMapFacialTargets, createFacialRi
 
 type Composition = {
  id:string; revision:number; cast_member_instance_id:string; body_take_id:string; facial_take_id:string;
- body_offset_ms:number; facial_offset_ms:number; label:string; timeline_start_ms:number; timeline_end_ms:number;
+ body_offset_ms:number; facial_offset_ms:number; voice_asset_id:string|null; voice_offset_ms:number; voice_duration_ms:number; label:string; timeline_start_ms:number; timeline_end_ms:number;
  duration_ms:number;
 };
 type Props={projectId:string;composition:Composition|null;castMember:SceneCastMember|null;productionAssets:SceneProductionAsset[]};
@@ -64,7 +64,7 @@ function nearestContactIndex(samples:BodyPlaybackSample[],timeMs:number):number{
 }
 
 export default function PerformancePlaybackPanel({projectId,composition,castMember,productionAssets}:Props){
- const host=useRef<HTMLDivElement>(null),modelRef=useRef<THREE.Object3D|null>(null),cameraRef=useRef<THREE.PerspectiveCamera|null>(null),bodyRigRef=useRef<HumanoidRetargeter|null>(null),faceMeshesRef=useRef<FacialMesh[]>([]),faceProfileRef=useRef<FacialRigProfile>(createFacialRigProfile());
+ const host=useRef<HTMLDivElement>(null),modelRef=useRef<THREE.Object3D|null>(null),cameraRef=useRef<THREE.PerspectiveCamera|null>(null),bodyRigRef=useRef<HumanoidRetargeter|null>(null),faceMeshesRef=useRef<FacialMesh[]>([]),faceProfileRef=useRef<FacialRigProfile>(createFacialRigProfile()),voiceRef=useRef<HTMLAudioElement|null>(null);
  const [samples,setSamples]=useState<LoadedData>({body:[],bodyContacts:[],rootOrigin:{x:0,y:0,z:0},face:[]}),[time,setTime]=useState(0),[playing,setPlaying]=useState(false),[rate,setRate]=useState(1),[busy,setBusy]=useState(false),[error,setError]=useState(""),[modelStatus,setModelStatus]=useState(""),[loop,setLoop]=useState(false);
  const duration=Math.max(0,(composition?.timeline_end_ms??0)-(composition?.timeline_start_ms??0));
  const sceneTime=(composition?.timeline_start_ms??0)+time;
@@ -142,6 +142,26 @@ export default function PerformancePlaybackPanel({projectId,composition,castMemb
   });if(playing)raf=requestAnimationFrame(tick)};
   raf=requestAnimationFrame(tick);return()=>cancelAnimationFrame(raf);
  },[playing,rate,duration,loop,composition?.id]);
+
+
+ useEffect(()=>{
+  if(voiceRef.current){voiceRef.current.pause();voiceRef.current.src="";voiceRef.current=null}
+  if(!composition?.voice_asset_id)return;
+  const audio=new Audio(`${endpoint(projectId)}/production/media/${composition.voice_asset_id}/download`);
+  audio.preload="auto";voiceRef.current=audio;
+  return()=>{audio.pause();audio.src="";if(voiceRef.current===audio)voiceRef.current=null};
+ },[projectId,composition?.voice_asset_id]);
+
+ useEffect(()=>{
+  const audio=voiceRef.current;if(!audio||!composition)return;
+  const voiceTimeMs=sceneTime-(composition.voice_offset_ms||0);
+  if(!playing||voiceTimeMs<0||(composition.voice_duration_ms>0&&voiceTimeMs>=composition.voice_duration_ms)){
+   audio.pause();return;
+  }
+  const target=voiceTimeMs/1000;
+  if(!Number.isFinite(audio.currentTime)||Math.abs(audio.currentTime-target)>0.18)audio.currentTime=Math.max(0,target);
+  if(audio.paused)void audio.play().catch(()=>setError("Voice preview could not play. Check that the audio asset is available and the browser permits playback."));
+ },[sceneTime,playing,composition?.voice_asset_id,composition?.voice_offset_ms,composition?.voice_duration_ms]);
 
  useEffect(()=>{
   const composition=compositionRef.current;if(!composition)return;
