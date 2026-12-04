@@ -159,9 +159,10 @@ export default function PerformancePlaybackPanel({projectId,composition,castMemb
    audio.pause();return;
   }
   const target=voiceTimeMs/1000;
+  audio.playbackRate=rate;
   if(!Number.isFinite(audio.currentTime)||Math.abs(audio.currentTime-target)>0.18)audio.currentTime=Math.max(0,target);
   if(audio.paused)void audio.play().catch(()=>setError("Voice preview could not play. Check that the audio asset is available and the browser permits playback."));
- },[sceneTime,playing,composition?.voice_asset_id,composition?.voice_offset_ms,composition?.voice_duration_ms]);
+ },[sceneTime,playing,rate,composition?.voice_asset_id,composition?.voice_offset_ms,composition?.voice_duration_ms]);
 
  useEffect(()=>{
   const composition=compositionRef.current;if(!composition)return;
