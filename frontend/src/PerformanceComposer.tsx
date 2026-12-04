@@ -37,7 +37,7 @@ export default function PerformanceComposer({projectId,sceneRunId,castMembers,pr
   request<FacialTake[]>(`${root(projectId)}/facial-takes`),
   request<Composition[]>(`${root(projectId)}/performance-compositions`),
   request<VoiceAsset[]>(`${root(projectId)}/production/media`)
- ]).then(([b,f,c,v])=>{if(!alive)return;setBodyTakes(b.filter(t=>t.scene_run_id===sceneRunId&&["finalized","selected"].includes(t.status)));setFaceTakes(f.filter(t=>t.scene_run_id===sceneRunId&&t.status==="finalized"));setCompositions(c.filter(t=>t.scene_run_id===sceneRunId));setVoiceAssets(v.filter(asset=>asset.status==="active"&&asset.content_type.startsWith("audio/")))}).catch(e=>{if(alive)setError(e instanceof Error?e.message:"Could not load performance takes")});return()=>{alive=false}},[projectId,sceneRunId]);
+ ]).then(([b,f,c,v])=>{if(!alive)return;setBodyTakes(b.filter(t=>t.scene_run_id===sceneRunId&&["finalized","selected"].includes(t.status)));setFaceTakes(f.filter(t=>t.scene_run_id===sceneRunId&&t.status==="finalized"));setCompositions(c.filter(t=>t.scene_run_id===sceneRunId));setVoiceAssets(v.filter(asset=>asset.status==="active"&&asset.content_type.startsWith("audio/")&&asset.duration_ms!==null&&asset.duration_ms>0))}).catch(e=>{if(alive)setError(e instanceof Error?e.message:"Could not load performance takes")});return()=>{alive=false}},[projectId,sceneRunId]);
  useEffect(()=>{setCastId(v=>castMembers.some(c=>c.id===v)?v:castMembers[0]?.id||"")},[castMembers]);
  const bodies=useMemo(()=>bodyTakes.filter(t=>t.cast_member_instance_id===castId),[bodyTakes,castId]);
  const faces=useMemo(()=>faceTakes.filter(t=>t.cast_member_instance_id===castId),[faceTakes,castId]);
