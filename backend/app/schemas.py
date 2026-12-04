@@ -1508,8 +1508,8 @@ class PerformanceCaptureTakeRead(BaseModel):
 
 
 class CaptureClockAnchor(BaseModel):
-    source_timestamp_ms: float = Field(ge=0)
-    scene_timestamp_ms: float = Field(ge=0)
+    source_timestamp_ms: float = Field(ge=0, allow_inf_nan=False)
+    scene_timestamp_ms: float = Field(ge=0, allow_inf_nan=False)
 
 
 class CaptureChannelEnvelope(BaseModel):
@@ -1518,7 +1518,7 @@ class CaptureChannelEnvelope(BaseModel):
     device: dict = Field(default_factory=dict)
     clock_id: str = Field(min_length=1, max_length=120)
     anchors: list[CaptureClockAnchor] = Field(min_length=1, max_length=100)
-    expected_interval_ms: float = Field(gt=0, le=60000)
+    expected_interval_ms: float = Field(gt=0, le=60000, allow_inf_nan=False)
     calibration_snapshot: dict = Field(default_factory=dict)
     capture_started_at: datetime | None = None
     capture_ended_at: datetime | None = None
