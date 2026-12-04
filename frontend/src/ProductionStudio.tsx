@@ -68,7 +68,8 @@ export default function ProductionStudio({ projectId, phase, scenes, members, cu
   const [eventPayload, setEventPayload] = useState('{"note":"Blocking marker"}');
   const [eventInstanceId, setEventInstanceId] = useState("");
   const [durationInput, setDurationInput] = useState("30000");
-  const [cameraPreset, setCameraPreset] = useState<CameraPreset>("wide");\n  const [cameraSnapshot, setCameraSnapshot] = useState<CameraPoseSnapshot | null>(null);
+  const [cameraPreset, setCameraPreset] = useState<CameraPreset>("wide");
+  const [cameraSnapshot, setCameraSnapshot] = useState<CameraPoseSnapshot | null>(null);
   const [replayData, setReplayData] = useState<ReplayData | null>(null);
   const [playheadMs, setPlayheadMs] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
@@ -292,12 +293,24 @@ export default function ProductionStudio({ projectId, phase, scenes, members, cu
     }, "Performance event appended to the take.");
   }
 
-  async function recordCameraKeyframe() {\n    if (!selectedTake || selectedTake.status !== "recording" || !cameraSnapshot) return;\n    await perform(async () => {\n      const started = selectedRun?.started_at ? new Date(selectedRun.started_at).getTime() : Date.now();\n      const latest = Math.max(-1, ...selectedTake.events.map(item => item.timestamp_ms));\n      const timestamp = Math.max(0, Date.now() - started, latest + 1);\n      await appendEvent("camera", timestamp, { track_version: 1, keyframe: true, ...cameraSnapshot });\n      setEventTimestamp(String(timestamp + 250));\n    }, "Camera keyframe recorded on the SceneRun clock.");\n  }\n\n  async function changeCamera(preset: CameraPreset) {
+  async function recordCameraKeyframe() {
+    if (!selectedTake || selectedTake.status !== "recording" || !cameraSnapshot) return;
+    await perform(async () => {
+      const started = selectedRun?.started_at ? new Date(selectedRun.started_at).getTime() : Date.now();
+      const latest = Math.max(-1, ...selectedTake.events.map(item => item.timestamp_ms));
+      const timestamp = Math.max(0, Date.now() - started, latest + 1);
+      await appendEvent("camera", timestamp, { track_version: 1, keyframe: true, ...cameraSnapshot });
+      setEventTimestamp(String(timestamp + 250));
+    }, "Camera keyframe recorded on the SceneRun clock.");
+  }
+
+  async function changeCamera(preset: CameraPreset) {
     setCameraPreset(preset);
     if (selectedTake?.status === "recording" && selectedTake.scene_run_id === selectedRun?.id) {
       await perform(async () => {
         const started = selectedRun?.started_at ? new Date(selectedRun.started_at).getTime() : Date.now();
-        const latest = Math.max(-1, ...selectedTake.events.map(item => item.timestamp_ms));\n        const timestamp = Math.max(0, Date.now() - started, latest + 1);
+        const latest = Math.max(-1, ...selectedTake.events.map(item => item.timestamp_ms));
+        const timestamp = Math.max(0, Date.now() - started, latest + 1);
         await appendEvent("camera", timestamp, { preset });
         setEventTimestamp(String(timestamp + 250));
       }, "Virtual camera cut recorded.");
