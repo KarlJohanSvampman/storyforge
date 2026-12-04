@@ -457,6 +457,10 @@ export default function ProductionStudio({ projectId, phase, scenes, members, cu
           <label className="production-camera-select">Virtual camera<select value={cameraPreset} disabled={selectedRun.status !== "running"} onChange={event => changeCamera(event.target.value as CameraPreset)}>
             <option value="wide">Wide master</option><option value="close">Close-up</option><option value="overhead">Overhead</option><option value="reverse">Reverse angle</option>
           </select></label>
+          {writable && selectedTake?.status === "recording" && selectedTake.scene_run_id === selectedRun.id && <div className="production-camera-track-controls">
+            <button type="button" className="secondary-button" disabled={busy || !cameraSnapshot} onClick={recordCameraKeyframe}><Camera size={12} /> Record camera keyframe</button>
+            <span>{selectedTake.events.filter(event => event.event_type === "camera" && event.payload.track_version === 1).length} camera keyframes · manual marks</span>
+          </div>}
           <div className="production-run-controls">
             <span className={`production-status ${selectedRun.status}`}>{selectedRun.status}</span>
             {writable && selectedRun.status === "prepared" && <button className="primary-button" disabled={busy} onClick={() => transitionRun("running")}><Play size={13} /> Start run</button>}
