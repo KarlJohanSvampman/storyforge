@@ -925,6 +925,8 @@ class PerformanceTake(Base):
     status: Mapped[str] = mapped_column(String(20), default="recording", nullable=False)
     camera_snapshot: Mapped[dict] = mapped_column(JSON, default=dict, nullable=False)
     state_snapshot: Mapped[dict] = mapped_column(JSON, default=dict, nullable=False)
+    # Nullable for legacy takes; frozen when the take is finalized.
+    capture_metadata: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     duration_ms: Mapped[int | None] = mapped_column(Integer, nullable=True)
     created_by_user_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("users.id", ondelete="RESTRICT"), nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
