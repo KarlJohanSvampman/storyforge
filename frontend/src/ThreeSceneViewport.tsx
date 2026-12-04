@@ -185,6 +185,7 @@ export default function ThreeSceneViewport({
       onCameraSnapshotRef.current?.({
         position: [camera.position.x, camera.position.y, camera.position.z],
         target: [target.x, target.y, target.z],
+        rotation_euler: [camera.rotation.x, camera.rotation.y, camera.rotation.z],
         fov_degrees: camera.fov,
         focus_distance_m: camera.position.distanceTo(target),
         focal_length_mm: focalLengthFromFov(camera.fov),
@@ -364,6 +365,7 @@ export default function ThreeSceneViewport({
         timestamp_ms: event.timestamp_ms,
         position: event.payload.position,
         target: event.payload.target,
+        rotation_euler: event.payload.rotation_euler,
         fov_degrees: event.payload.fov_degrees,
         focus_distance_m: event.payload.focus_distance_m,
         focal_length_mm: event.payload.focal_length_mm,
