@@ -30,7 +30,7 @@ export default function PerformanceComposer({projectId,sceneRunId,castMembers,pr
   setBodyTakes(b.filter(t=>t.scene_run_id===sceneRunId&&["finalized","selected"].includes(t.status)));
   setFaceTakes(f.filter(t=>t.scene_run_id===sceneRunId&&t.status==="finalized"));
   setCompositions(c.filter(t=>t.scene_run_id===sceneRunId));
-  setVoiceAssets(v.filter(asset=>asset.status==="active"&&asset.content_type.startsWith("audio/")));
+  setVoiceAssets(v.filter(asset=>asset.status==="active"&&asset.content_type.startsWith("audio/")&&asset.duration_ms!==null&&asset.duration_ms>0));
  };
  useEffect(()=>{let alive=true;Promise.all([
   request<CaptureTake[]>(`${root(projectId)}/capture-takes`),
