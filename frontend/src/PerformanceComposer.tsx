@@ -62,8 +62,8 @@ export default function PerformanceComposer({projectId,sceneRunId,castMembers,pr
  }
  function edit(item:Composition){setEditing(item);setCastId(item.cast_member_instance_id);setBodyId(item.body_take_id);setFaceId(item.facial_take_id);setVoiceAssetId(item.voice_asset_id||"");setBodyOffset(String(item.body_offset_ms));setFaceOffset(String(item.facial_offset_ms));setVoiceOffset(String(item.voice_offset_ms||0));setLabel(item.label)}
  return <section className="production-panel performance-composer">
-  <div className="casting-panel-heading"><div><div className="section-kicker">M2.3.14 · PERFORMANCE COMPOSER</div><h3>Synchronize body & face</h3></div><AudioLines size={18}/></div>
-  <p className="muted-note">Body and facial recordings remain independent Actor performances. Align them on the scene-run clock, then save an immutable composition revision. Positive offsets delay a channel; negative offsets advance it.</p>
+  <div className="casting-panel-heading"><div><div className="section-kicker">M2.3.15 · PERFORMANCE COMPOSER</div><h3>Synchronize body, face & voice</h3></div><AudioLines size={18}/></div>
+  <p className="muted-note">Body, facial and optional voice recordings remain independent Actor performance assets. Align them on the scene-run clock, then save an immutable composition revision. Positive offsets delay a channel; negative offsets advance it.</p>
   <div className="performance-composer-grid">
    <label>Actor / cast member<select value={castId} onChange={e=>{setCastId(e.target.value);setEditing(null)}}>{castMembers.map(c=><option key={c.id} value={c.id}>{c.character_name_snapshot||c.character_name||"Character"} · {c.actor_name_snapshot||c.actor_name||"Actor"}</option>)}</select></label>
    <label>Body take<select value={bodyId} onChange={e=>setBodyId(e.target.value)}><option value="">Choose finalized body take…</option>{bodies.map(t=><option key={t.id} value={t.id}>{t.title} · {ms(t.duration_ms)}</option>)}</select></label>
