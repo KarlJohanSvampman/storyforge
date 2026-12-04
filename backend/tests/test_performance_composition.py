@@ -102,3 +102,74 @@ def test_composition_rejects_unrelated_or_unfinalized_takes(monkeypatch, tmp_pat
         "body_take_id": body_id, "facial_take_id": str(uuid.uuid4()),
     })
     assert response.status_code == 422
+
+
+
+def test_composition_can_align_optional_voice_asset_and_include_it_in_timeline(monkeypatch, tmp_path):
+    monkeypatch.setenv("STORYFORGE_CAPTURE_DIR", str(tmp_path / "captures"))
+    monkeypatch.setenv("STORYFORGE_PRODUCTION_MEDIA_DIR", str(tmp_path / "media"))
+    project_id, run, cast_id, body_id, face_id = _paired_takes(monkeypatch, tmp_path)
+
+    activated = client.post(
+        f"/api/projects/{project_id}/production/activate",
+        json={"reason": "Enable voice asset for performance composition test."},
+    )
+    assert activated.status_code == 200, activated.text
+    upload = client.post(
+        f"/api/projects/{project_id}/production/media",
+        data={"title": "Actor dialogue", "duration_ms": "1800"},
+        files={"file": ("dialogue.wav", b"RIFFWAVE", "audio/wav")},
+    )
+    assert upload.status_code == 201, upload.text
+    voice = upload.json()
+
+    url = f"/api/projects/{project_id}/performance-compositions"
+    created = client.post(url, json={
+        "scene_run_id": run["id"], "cast_member_instance_id": cast_id,
+        "body_take_id": body_id, "facial_take_id": face_id,
+        "body_offset_ms": 120, "facial_offset_ms": -80,
+        "voice_asset_id": voice["id"], "voice_offset_ms": 250,
+        "label": "Body face and dialogue",
+    })
+    assert created.status_code == 201, created.text
+    composition = created.json()
+    assert composition["voice_asset_id"] == voice["id"]
+    assert composition["voice_duration_ms"] == 1800
+    assert composition["timeline_start_ms"] == -80
+    assert composition["timeline_end_ms"] == 2050
+    assert composition["duration_ms"] == 2130
+
+    revision = client.post(f"{url}/{composition['id']}/revisions", json={
+        "expected_revision": 1, "body_take_id": body_id, "facial_take_id": face_id,
+        "voice_asset_id": voice["id"], "body_offset_ms": 0, "facial_offset_ms": 0,
+        "voice_offset_ms": 400, "label": "Dialogue sync adjustment",
+    })
+    assert revision.status_code == 201, revision.text
+    assert revision.json()["voice_offset_ms"] == 400
+    assert revision.json()["revision"] == 2
+
+
+def test_composition_rejects_voice_assets_from_another_project(monkeypatch, tmp_path):
+    monkeypatch.setenv("STORYFORGE_CAPTURE_DIR", str(tmp_path / "captures"))
+    monkeypatch.setenv("STORYFORGE_PRODUCTION_MEDIA_DIR", str(tmp_path / "media"))
+    project_id, run, cast_id, body_id, face_id = _paired_takes(monkeypatch, tmp_path)
+    other_project_id, _, _, _, _ = _paired_takes(monkeypatch, tmp_path / "other")
+
+    activated = client.post(
+        f"/api/projects/{other_project_id}/production/activate",
+        json={"reason": "Create a foreign-project audio asset."},
+    )
+    assert activated.status_code == 200, activated.text
+    upload = client.post(
+        f"/api/projects/{other_project_id}/production/media",
+        data={"title": "Foreign dialogue", "duration_ms": "900"},
+        files={"file": ("foreign.wav", b"RIFFWAVE", "audio/wav")},
+    )
+    assert upload.status_code == 201, upload.text
+
+    response = client.post(f"/api/projects/{project_id}/performance-compositions", json={
+        "scene_run_id": run["id"], "cast_member_instance_id": cast_id,
+        "body_take_id": body_id, "facial_take_id": face_id,
+        "voice_asset_id": upload.json()["id"],
+    })
+    assert response.status_code == 404
