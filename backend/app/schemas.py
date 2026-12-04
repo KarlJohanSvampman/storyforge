@@ -1438,7 +1438,7 @@ class PerformanceEventCreate(BaseModel):
             return self
         if isinstance(version, bool) or version != 1 or self.payload.get("keyframe") is not True:
             raise ValueError("Camera keyframes must use track_version 1 and keyframe=true.")
-        for field_name in ("position", "target"):
+        for field_name in ("position", "target", "rotation_euler"):
             vector = self.payload.get(field_name)
             if not isinstance(vector, list) or len(vector) != 3 or any(
                 isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value)
