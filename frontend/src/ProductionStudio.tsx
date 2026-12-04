@@ -71,6 +71,7 @@ export default function ProductionStudio({ projectId, phase, scenes, members, cu
   const [cameraPreset, setCameraPreset] = useState<CameraPreset>("wide");
   const cameraSnapshotRef = useRef<CameraPoseSnapshot | null>(null);
   const cameraSnapshotReadyRef = useRef(false);
+  const cameraClockAnchorRef = useRef<{ runId: string; sourceTimestampMs: number; sceneTimestampMs: number } | null>(null);
   const [cameraSnapshotReady, setCameraSnapshotReady] = useState(false);
   const [replayData, setReplayData] = useState<ReplayData | null>(null);
   const [playheadMs, setPlayheadMs] = useState(0);
@@ -303,15 +304,38 @@ export default function ProductionStudio({ projectId, phase, scenes, members, cu
     }
   }
 
+  function nextSceneClockSample(run: SceneRun, latestTimestampMs: number) {
+    const sourceTimestampMs = performance.now();
+    let anchor = cameraClockAnchorRef.current;
+    if (!anchor || anchor.runId !== run.id) {
+      const startedAtMs = run.started_at ? Date.parse(run.started_at) : Number.NaN;
+      const sceneTimestampMs = Number.isFinite(startedAtMs) ? Math.max(0, Date.now() - startedAtMs) : 0;
+      anchor = { runId: run.id, sourceTimestampMs, sceneTimestampMs };
+      cameraClockAnchorRef.current = anchor;
+    }
+    const mappedSceneTimestampMs = anchor.sceneTimestampMs + (sourceTimestampMs - anchor.sourceTimestampMs);
+    return {
+      timestamp_ms: Math.max(0, Math.round(mappedSceneTimestampMs), latestTimestampMs + 1),
+      source_timestamp_ms: sourceTimestampMs,
+      clock_mapping: {
+        source: "browser.performance.now",
+        anchor_source_timestamp_ms: anchor.sourceTimestampMs,
+        anchor_scene_timestamp_ms: anchor.sceneTimestampMs,
+      },
+    };
+  }
+
   async function recordCameraKeyframe() {
     const snapshot = cameraSnapshotRef.current;
-    if (!selectedTake || selectedTake.status !== "recording" || !snapshot) return;
+    if (!selectedTake || selectedTake.status !== "recording" || !selectedRun || !snapshot) return;
     await perform(async () => {
-      const started = selectedRun?.started_at ? new Date(selectedRun.started_at).getTime() : Date.now();
       const latest = Math.max(-1, ...selectedTake.events.map(item => item.timestamp_ms));
-      const timestamp = Math.max(0, Date.now() - started, latest + 1);
-      await appendEvent("camera", timestamp, { track_version: 1, keyframe: true, ...snapshot });
-      setEventTimestamp(String(timestamp + 250));
+      const clock = nextSceneClockSample(selectedRun, latest);
+      await appendEvent("camera", clock.timestamp_ms, {
+        track_version: 1, keyframe: true, ...snapshot,
+        source_timestamp_ms: clock.source_timestamp_ms, clock_mapping: clock.clock_mapping,
+      });
+      setEventTimestamp(String(clock.timestamp_ms + 250));
     }, "Camera keyframe recorded on the SceneRun clock.");
   }
 
@@ -319,11 +343,12 @@ export default function ProductionStudio({ projectId, phase, scenes, members, cu
     setCameraPreset(preset);
     if (selectedTake?.status === "recording" && selectedTake.scene_run_id === selectedRun?.id) {
       await perform(async () => {
-        const started = selectedRun?.started_at ? new Date(selectedRun.started_at).getTime() : Date.now();
         const latest = Math.max(-1, ...selectedTake.events.map(item => item.timestamp_ms));
-        const timestamp = Math.max(0, Date.now() - started, latest + 1);
-        await appendEvent("camera", timestamp, { preset });
-        setEventTimestamp(String(timestamp + 250));
+        const clock = nextSceneClockSample(selectedRun!, latest);
+        await appendEvent("camera", clock.timestamp_ms, {
+          preset, source_timestamp_ms: clock.source_timestamp_ms, clock_mapping: clock.clock_mapping,
+        });
+        setEventTimestamp(String(clock.timestamp_ms + 250));
       }, "Virtual camera cut recorded.");
     }
   }
