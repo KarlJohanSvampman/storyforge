@@ -2,7 +2,7 @@ import { useEffect, useRef } from "react";
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
-import { createCharacterRig, type SceneProductionAsset } from "./productionScene";
+import { createCharacterRig, type SceneProductionAsset } from "./productionScene";\nimport { focalLengthFromFov, sampleCameraTrack, type CameraPoseSnapshot } from "./cameraTrack";
 
 type CastVisual = {
   id: string;
@@ -174,7 +174,7 @@ export default function ThreeSceneViewport({
     controlsRef.current = controls;
     controls.target.set(0, 1, 0);
     controls.enableDamping = true;
-    controls.maxPolarAngle = Math.PI * 0.48;
+    controls.maxPolarAngle = Math.PI * 0.48;\n    const publishCameraSnapshot = () => {\n      const target = controls.target;\n      onCameraSnapshotRef.current?.({\n        position: [camera.position.x, camera.position.y, camera.position.z],\n        target: [target.x, target.y, target.z],\n        fov_degrees: camera.fov,\n        focus_distance_m: camera.position.distanceTo(target),\n        focal_length_mm: focalLengthFromFov(camera.fov),\n      });\n    };\n    controls.addEventListener("change", publishCameraSnapshot);\n    publishCameraSnapshot();
 
     scene.add(new THREE.HemisphereLight(0xdde8d6, 0x343c32, 2.1));
     const key = new THREE.DirectionalLight(0xffe6c1, 3.1);
@@ -259,7 +259,7 @@ export default function ThreeSceneViewport({
     return () => {
       cancelAnimationFrame(frame);
       observer.disconnect();
-      controls.dispose();
+      controls.removeEventListener("change", publishCameraSnapshot);\n      controls.dispose();
       rigsRef.current.clear();
       sceneRef.current = null;
       cameraRef.current = null;
@@ -338,21 +338,40 @@ export default function ThreeSceneViewport({
     const controls = controlsRef.current;
     if (!camera || !controls) return;
     const cameraEvents = replayEvents
-      .filter((event) => event.event_type === "camera" && event.timestamp_ms <= playheadMs)
+      .filter((event) => event.event_type === "camera")
       .sort((a, b) => a.timestamp_ms - b.timestamp_ms);
-    const latestCameraEvent = cameraEvents.length ? cameraEvents[cameraEvents.length - 1] : undefined;
-    const payload = latestCameraEvent?.payload || {};
-    const position = vectorFrom(payload.position);
-    const target = vectorFrom(payload.target);
-    if (position) camera.position.copy(position);
-    else {
-      const preset = typeof payload.preset === "string" && payload.preset in CAMERA_POSITIONS
-        ? payload.preset as CameraPreset
-        : cameraPreset;
-      camera.position.set(...CAMERA_POSITIONS[preset]);
+    const keyframes = cameraEvents
+      .filter(event => event.payload.track_version === 1 && event.payload.keyframe === true)
+      .map(event => ({
+        timestamp_ms: event.timestamp_ms,
+        position: event.payload.position,
+        target: event.payload.target,
+        fov_degrees: event.payload.fov_degrees,
+        focus_distance_m: event.payload.focus_distance_m,
+        focal_length_mm: event.payload.focal_length_mm,
+      }));
+    const sampled = sampleCameraTrack(keyframes as Parameters<typeof sampleCameraTrack>[0], playheadMs);
+    if (sampled) {
+      camera.position.set(...sampled.position);
+      controls.target.set(...sampled.target);
+      camera.fov = sampled.fov_degrees;
+      camera.updateProjectionMatrix();
+    } else {
+      const cameraEventsAtPlayhead = cameraEvents.filter(event => event.timestamp_ms <= playheadMs);
+      const latestCameraEvent = cameraEventsAtPlayhead.at(-1);
+      const payload = latestCameraEvent?.payload || {};
+      const position = vectorFrom(payload.position);
+      const target = vectorFrom(payload.target);
+      if (position) camera.position.copy(position);
+      else {
+        const preset = typeof payload.preset === "string" && payload.preset in CAMERA_POSITIONS
+          ? payload.preset as CameraPreset
+          : cameraPreset;
+        camera.position.set(...CAMERA_POSITIONS[preset]);
+      }
+      if (target) controls.target.copy(target);
+      else controls.target.set(0, 1, 0);
     }
-    if (target) controls.target.copy(target);
-    else controls.target.set(0, 1, 0);
     controls.update();
   }, [cameraPreset, replayEvents, playheadMs]);
 
