@@ -153,11 +153,10 @@ export default function PerformancePlaybackPanel({projectId,composition,castMemb
   const audio=voiceRef.current;
   if(audio&&composition){
    const voiceTimeMs=sceneTime-(composition.voice_offset_ms||0);
-   if(voiceTimeMs>=0&&(composition.voice_duration_ms<=0||voiceTimeMs<composition.voice_duration_ms)){
-    audio.currentTime=Math.max(0,voiceTimeMs/1000);
-    audio.playbackRate=rate;
-    void audio.play().catch(()=>setError("Voice preview could not play. Check that the audio asset is available and the browser permits playback."));
-   }
+   audio.currentTime=Math.max(0,voiceTimeMs/1000);
+   audio.volume=voiceTimeMs<0?0:1;
+   audio.playbackRate=rate;
+   void audio.play().catch(()=>setError("Voice preview could not play. Check that the audio asset is available and the browser permits playback."));
   }
   setPlaying(true);
  }
@@ -173,10 +172,15 @@ export default function PerformancePlaybackPanel({projectId,composition,castMemb
  useEffect(()=>{
   const audio=voiceRef.current;if(!audio||!composition)return;
   const voiceTimeMs=sceneTime-(composition.voice_offset_ms||0);
-  if(!playing||voiceTimeMs<0||(composition.voice_duration_ms>0&&voiceTimeMs>=composition.voice_duration_ms)){
-   audio.pause();return;
+  if(!playing){audio.pause();audio.volume=1;return;}
+  if(voiceTimeMs<0){
+   audio.volume=0;
+   if(audio.paused){audio.currentTime=0;void audio.play().catch(()=>setError("Voice preview could not play. Check that the audio asset is available and the browser permits playback."));}
+   return;
   }
+  if(composition.voice_duration_ms>0&&voiceTimeMs>=composition.voice_duration_ms){audio.pause();audio.volume=1;return;}
   const target=voiceTimeMs/1000;
+  audio.volume=1;
   audio.playbackRate=rate;
   if(!Number.isFinite(audio.currentTime)||Math.abs(audio.currentTime-target)>0.18)audio.currentTime=Math.max(0,target);
   if(audio.paused)void audio.play().catch(()=>setError("Voice preview could not play. Check that the audio asset is available and the browser permits playback."));
