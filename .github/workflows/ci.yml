@@ -101,6 +101,10 @@ jobs:
         working-directory: frontend
         run: node --experimental-strip-types --test tests/performanceSync.test.mjs
 
+      - name: Run camera performance track tests
+        working-directory: frontend
+        run: npm run test:camera-track
+
       - name: Build frontend
         working-directory: frontend
         run: npm run build
