@@ -1,4 +1,4 @@
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, useEffect, useRef, useState } from "react";
 import { Activity, Camera, Check, ChevronDown, ChevronUp, Clapperboard, Download, Film, Lock, Pause, Play, Plus, Radio, Save, Square, UserRound, Video } from "lucide-react";
 import ThreeSceneViewport from "./ThreeSceneViewport";
 import type { SceneProductionAsset } from "./productionScene";
@@ -69,7 +69,9 @@ export default function ProductionStudio({ projectId, phase, scenes, members, cu
   const [eventInstanceId, setEventInstanceId] = useState("");
   const [durationInput, setDurationInput] = useState("30000");
   const [cameraPreset, setCameraPreset] = useState<CameraPreset>("wide");
-  const [cameraSnapshot, setCameraSnapshot] = useState<CameraPoseSnapshot | null>(null);
+  const cameraSnapshotRef = useRef<CameraPoseSnapshot | null>(null);
+  const cameraSnapshotReadyRef = useRef(false);
+  const [cameraSnapshotReady, setCameraSnapshotReady] = useState(false);
   const [replayData, setReplayData] = useState<ReplayData | null>(null);
   const [playheadMs, setPlayheadMs] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
@@ -293,13 +295,22 @@ export default function ProductionStudio({ projectId, phase, scenes, members, cu
     }, "Performance event appended to the take.");
   }
 
+  function captureCameraSnapshot(snapshot: CameraPoseSnapshot) {
+    cameraSnapshotRef.current = snapshot;
+    if (!cameraSnapshotReadyRef.current) {
+      cameraSnapshotReadyRef.current = true;
+      setCameraSnapshotReady(true);
+    }
+  }
+
   async function recordCameraKeyframe() {
-    if (!selectedTake || selectedTake.status !== "recording" || !cameraSnapshot) return;
+    const snapshot = cameraSnapshotRef.current;
+    if (!selectedTake || selectedTake.status !== "recording" || !snapshot) return;
     await perform(async () => {
       const started = selectedRun?.started_at ? new Date(selectedRun.started_at).getTime() : Date.now();
       const latest = Math.max(-1, ...selectedTake.events.map(item => item.timestamp_ms));
       const timestamp = Math.max(0, Date.now() - started, latest + 1);
-      await appendEvent("camera", timestamp, { track_version: 1, keyframe: true, ...cameraSnapshot });
+      await appendEvent("camera", timestamp, { track_version: 1, keyframe: true, ...snapshot });
       setEventTimestamp(String(timestamp + 250));
     }, "Camera keyframe recorded on the SceneRun clock.");
   }
@@ -453,12 +464,12 @@ export default function ProductionStudio({ projectId, phase, scenes, members, cu
       <section className="production-panel production-runtime-panel">
         <div className="casting-panel-heading"><div><div className="section-kicker">LIVE SET</div><h3>{selectedRun?.scene_title || "Select a scene run"}</h3></div><Camera size={17} /></div>
         {selectedRun ? <>
-          <ThreeSceneViewport castMembers={selectedRun.cast_members} productionAssets={productionAssets} sceneLocationId={selectedRun.location_id} sceneTitle={selectedRun.scene_title} cameraPreset={cameraPreset} replayEvents={selectedTake?.scene_run_id === selectedRun.id ? (selectedTake.status === "recording" ? selectedTake.events : replayData?.events || selectedTake.events) : []} playheadMs={playheadMs} onCameraSnapshot={setCameraSnapshot} />
+          <ThreeSceneViewport castMembers={selectedRun.cast_members} productionAssets={productionAssets} sceneLocationId={selectedRun.location_id} sceneTitle={selectedRun.scene_title} cameraPreset={cameraPreset} replayEvents={selectedTake?.scene_run_id === selectedRun.id ? (selectedTake.status === "recording" ? selectedTake.events : replayData?.events || selectedTake.events) : []} playheadMs={playheadMs} onCameraSnapshot={captureCameraSnapshot} />
           <label className="production-camera-select">Virtual camera<select value={cameraPreset} disabled={selectedRun.status !== "running"} onChange={event => changeCamera(event.target.value as CameraPreset)}>
             <option value="wide">Wide master</option><option value="close">Close-up</option><option value="overhead">Overhead</option><option value="reverse">Reverse angle</option>
           </select></label>
           {writable && selectedTake?.status === "recording" && selectedTake.scene_run_id === selectedRun.id && <div className="production-camera-track-controls">
-            <button type="button" className="secondary-button" disabled={busy || !cameraSnapshot} onClick={recordCameraKeyframe}><Camera size={12} /> Record camera keyframe</button>
+            <button type="button" className="secondary-button" disabled={busy || !cameraSnapshotReady} onClick={recordCameraKeyframe}><Camera size={12} /> Record camera keyframe</button>
             <span>{selectedTake.events.filter(event => event.event_type === "camera" && event.payload.track_version === 1).length} camera keyframes · manual marks</span>
           </div>}
           <div className="production-run-controls">
