@@ -1429,6 +1429,34 @@ class PerformanceEventCreate(BaseModel):
     authority_epoch: int | None = Field(default=None, ge=1)
     payload: dict = Field(default_factory=dict)
 
+    @model_validator(mode="after")
+    def validate_camera_keyframe(self):
+        version = self.payload.get("track_version")
+        if self.event_type != "camera" and version is not None:
+            raise ValueError("Camera track metadata is only valid on camera events.")
+        if version is None:
+            return self
+        if version != 1 or self.payload.get("keyframe") is not True:
+            raise ValueError("Camera keyframes must use track_version 1 and keyframe=true.")
+        for field_name in ("position", "target"):
+            vector = self.payload.get(field_name)
+            if not isinstance(vector, list) or len(vector) != 3 or any(
+                isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value)
+                for value in vector
+            ):
+                raise ValueError(f"Camera keyframe {field_name} must contain three finite coordinates.")
+        for field_name, minimum, maximum in (
+            ("fov_degrees", 0, 179),
+            ("focus_distance_m", 0, None),
+            ("focal_length_mm", 0, None),
+        ):
+            value = self.payload.get(field_name)
+            if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+                raise ValueError(f"Camera keyframe {field_name} must be finite.")
+            if value <= minimum or (maximum is not None and value >= maximum):
+                raise ValueError(f"Camera keyframe {field_name} is outside its valid range.")
+        return self
+
 
 class PerformanceCaptureChunkCreate(BaseModel):
     chunk_index: int = Field(ge=0)
