@@ -135,6 +135,7 @@ export default function ThreeSceneViewport({
   const sceneRef = useRef<THREE.Scene | null>(null);
   const rigsRef = useRef<Map<string, THREE.Group>>(new Map());
   const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
+  const cameraRotationOverrideRef = useRef<THREE.Vector3 | null>(null);
   const controlsRef = useRef<OrbitControls | null>(null);
   const titleSpriteRef = useRef<THREE.Sprite | null>(null);
   const fadePlaneRef = useRef<THREE.Mesh | null>(null);
@@ -272,6 +273,10 @@ export default function ThreeSceneViewport({
     const animate = () => {
       frame = requestAnimationFrame(animate);
       controls.update();
+      if (cameraRotationOverrideRef.current) {
+        const rotation = cameraRotationOverrideRef.current;
+        camera.rotation.set(rotation.x, rotation.y, rotation.z);
+      }
       renderer.render(scene, camera);
     };
     animate();
@@ -358,6 +363,7 @@ export default function ThreeSceneViewport({
     const camera = cameraRef.current;
     const controls = controlsRef.current;
     if (!camera || !controls) return;
+    controls.enabled = cameraTrackOverride === undefined;
     const cameraEvents = replayEvents
       .filter((event) => event.event_type === "camera")
       .sort((a, b) => a.timestamp_ms - b.timestamp_ms);
@@ -390,9 +396,11 @@ export default function ThreeSceneViewport({
     } else if (sampled) {
       camera.position.set(...sampled.position);
       controls.target.set(...sampled.target);
+      cameraRotationOverrideRef.current = new THREE.Vector3(...sampled.rotation_euler);
       camera.fov = sampled.fov_degrees;
       camera.updateProjectionMatrix();
     } else {
+      cameraRotationOverrideRef.current = null;
       const cameraEventsAtPlayhead = cameraEvents.filter(event => event.timestamp_ms <= playheadMs);
       const latestCameraEvent = cameraEventsAtPlayhead.at(-1);
       const payload = latestCameraEvent?.payload || {};
@@ -409,6 +417,10 @@ export default function ThreeSceneViewport({
       else controls.target.set(0, 1, 0);
     }
     controls.update();
+    if (cameraRotationOverrideRef.current) {
+      const rotation = cameraRotationOverrideRef.current;
+      camera.rotation.set(rotation.x, rotation.y, rotation.z);
+    }
   }, [cameraPreset, replayEvents, playheadMs, cameraTrackOverride]);
 
   useEffect(() => {
