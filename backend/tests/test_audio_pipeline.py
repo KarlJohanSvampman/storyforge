@@ -127,3 +127,21 @@ def test_audio_upload_and_clip_validation_and_project_isolation(monkeypatch, tmp
 
     foreign_download = client.get(f"/api/projects/{other_project_id}/production/media/{asset['id']}/download")
     assert foreign_download.status_code == 404
+
+
+
+def test_browser_webm_voice_recording_upload(monkeypatch, tmp_path):
+    monkeypatch.setenv("STORYFORGE_PRODUCTION_MEDIA_DIR", str(tmp_path))
+    project_id, _ = _production_sequence("Browser voice booth WebM upload")
+    upload = client.post(
+        f"/api/projects/{project_id}/production/media",
+        data={"title": "Actor dialogue take", "duration_ms": "1850"},
+        files={"file": ("actor-dialogue.webm", b"webm-test-payload", "audio/webm")},
+    )
+    assert upload.status_code == 201, upload.text
+    asset = upload.json()
+    assert asset["content_type"] == "audio/webm"
+    assert asset["duration_ms"] == 1850
+    downloaded = client.get(asset["download_url"])
+    assert downloaded.status_code == 200
+    assert downloaded.content == b"webm-test-payload"

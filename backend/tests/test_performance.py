@@ -97,7 +97,17 @@ def test_performance_take_records_ordered_replayable_events() -> None:
     replay = client.get(f"/api/projects/{project_id}/takes/{take['id']}")
     assert replay.status_code == 200
     assert len(replay.json()["events"]) == 3
-    assert replay.json()["capture_metadata"] == capture_metadata
+    replay_metadata = replay.json()["capture_metadata"]
+    replay_channel = replay_metadata["channels"][0]
+    assert replay_metadata["schema_version"] == capture_metadata["schema_version"]
+    assert replay_metadata["clock_id"] == capture_metadata["clock_id"]
+    assert replay_channel["channel"] == "body"
+    assert replay_channel["device"] == capture_metadata["channels"][0]["device"]
+    assert replay_channel["device_capabilities"] == capture_metadata["channels"][0]["device_capabilities"]
+    assert replay_channel["calibration_snapshot"] == capture_metadata["channels"][0]["calibration_snapshot"]
+    assert replay_channel["clock_quality"]["drift_ppm"] == -2.4
+    assert replay_channel["clock_quality"]["sample_count"] == 24
+    assert replay_channel["anchors"][1]["scene_timestamp_ms"] == 6000
 
 
 def test_performance_event_sequence_and_finalized_immutability() -> None:

@@ -26,6 +26,7 @@ AUDIO_FORMATS = {
     ".ogg": "audio/ogg",
     ".aac": "audio/aac",
     ".flac": "audio/flac",
+    ".webm": "audio/webm",
 }
 
 
