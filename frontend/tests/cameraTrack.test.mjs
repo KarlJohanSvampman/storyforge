@@ -46,3 +46,12 @@ test("rejects duplicate timestamps and invalid lens values", () => {
 test("empty track returns null", () => {
   assert.equal(sampleCameraTrack([], 100), null);
 });
+
+
+test("interpolates Euler rotation over the shortest angular path", () => {
+  const start = { ...frame(0, 0), rotation_euler: [0, 3.1, 0] };
+  const end = { ...frame(1000, 1), rotation_euler: [0, -3.1, 0] };
+  const sample = sampleCameraTrack([start, end], 500);
+  assert.ok(sample);
+  assert.ok(Math.abs(Math.abs(sample.rotation_euler[1]) - Math.PI) < 0.05);
+});
