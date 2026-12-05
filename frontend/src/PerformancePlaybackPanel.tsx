@@ -214,7 +214,12 @@ export default function PerformancePlaybackPanel({projectId,composition,castMemb
     if(camera){const rootX=rootSample.translation.x,rootZ=rootSample.translation.z;camera.position.x=rootX;camera.position.z=rootZ+3.8;camera.lookAt(rootX,1,rootZ);}
    }else bodyRigRef.current?.apply(locked);
   }
-  if(frame.face)for(const item of faceMeshesRef.current)if(item.mesh.morphTargetInfluences)applyFacialChannelsToMorphTargets(frame.face.channels,faceProfileRef.current,item.dictionary,item.mesh.morphTargetInfluences);
+  if(frame.face)for(const item of faceMeshesRef.current)if(item.mesh.morphTargetInfluences){
+  const voiceTime=sceneTime-(composition.voice_offset_ms||0);
+  const audioJaw=sampleMouthOpen(samples.voiceMouth,voiceTime);
+  const channels={...frame.face.channels,jawOpen:Math.max(frame.face.channels.jawOpen||0,audioJaw)};
+  applyFacialChannelsToMorphTargets(channels,faceProfileRef.current,item.dictionary,item.mesh.morphTargetInfluences);
+ }
  },[sceneTime,samples]);
 
  function seek(value:number){setPlaying(false);setTime(Math.max(0,Math.min(duration,value)))}
