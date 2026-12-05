@@ -982,7 +982,6 @@ class CameraTrackRevision(Base):
     __table_args__ = (
         UniqueConstraint("take_id", "revision", name="uq_camera_track_revisions_take_revision"),
         CheckConstraint("revision >= 1", name="ck_camera_track_revisions_positive_revision"),
-        Index("ix_camera_track_revisions_take_revision", "take_id", "revision"),
     )
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
     take_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("performance_takes.id", ondelete="CASCADE"), nullable=False)
