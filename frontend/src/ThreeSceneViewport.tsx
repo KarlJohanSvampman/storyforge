@@ -385,7 +385,7 @@ export default function ThreeSceneViewport({
       event.payload.preset === "wide" || event.payload.preset === "close" ||
       event.payload.preset === "overhead" || event.payload.preset === "reverse"
     );
-    const previousPreset = presets.filter(event => event.timestamp_ms <= playheadMs).at(-1);
+    const previousPreset = presets.filter(event => event.timestamp_ms <= playheadMs).slice(-1)[0];
     const nextPreset = presets.find(event => event.timestamp_ms > playheadMs);
     const activeKeyframes = keyframes.filter(frame =>
       (!previousPreset || frame.timestamp_ms > previousPreset.timestamp_ms) &&
@@ -408,7 +408,7 @@ export default function ThreeSceneViewport({
     } else {
       cameraRotationOverrideRef.current = null;
       const cameraEventsAtPlayhead = cameraEvents.filter(event => event.timestamp_ms <= playheadMs);
-      const latestCameraEvent = cameraEventsAtPlayhead.at(-1);
+      const latestCameraEvent = cameraEventsAtPlayhead[cameraEventsAtPlayhead.length - 1];
       const payload = latestCameraEvent?.payload || {};
       const position = vectorFrom(payload.position);
       const target = vectorFrom(payload.target);
