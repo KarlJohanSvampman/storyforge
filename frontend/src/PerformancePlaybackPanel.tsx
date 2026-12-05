@@ -91,8 +91,8 @@ export default function PerformancePlaybackPanel({projectId,composition,castMemb
   let alive=true;setPlaying(false);setTime(0);setSamples({body:[],bodyContacts:[],rootOrigin:{x:0,y:0,z:0},face:[],voiceMouth:[]});setError("");
   if(!composition)return;
   setBusy(true);
-  Promise.all([loadBody(projectId,composition.body_take_id),loadFace(projectId,composition.facial_take_id)])
-   .then(([body,face])=>{
+  Promise.all([loadBody(projectId,composition.body_take_id),loadFace(projectId,composition.facial_take_id),loadVoiceMouth(projectId,composition.voice_asset_id)])
+    .then(([body,face,voiceMouth])=>{
     if(!alive)return;
     const bodyContacts=detectFootContacts(body.map(sample=>({timestampMs:sample.timestamp_ms,pose:sample.skeleton})));
     const firstPelvis=body[0]?.skeleton.joints.pelvis;

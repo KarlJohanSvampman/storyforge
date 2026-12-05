@@ -113,6 +113,10 @@ jobs:
         working-directory: frontend
         run: npm run test:camera-track
 
+      - name: Run audio-driven lip-sync tests
+        working-directory: frontend
+        run: npm run test:lip-sync
+
       - name: Build frontend
         working-directory: frontend
         run: npm run build
