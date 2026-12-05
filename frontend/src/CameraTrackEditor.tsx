@@ -143,7 +143,12 @@ export default function CameraTrackEditor({
     if (!selected || !Number.isFinite(value)) return;
     const vector = [...selected[field]] as [number, number, number];
     vector[axis] = value;
-    const next = keyframes.map((frame, index) => index === selectedIndex ? { ...frame, [field]: vector } : frame);
+    const next: CameraKeyframe[] = keyframes.map((frame, index) => {
+      if (index !== selectedIndex) return frame;
+      if (field === "position") return { ...frame, position: vector };
+      if (field === "target") return { ...frame, target: vector };
+      return { ...frame, rotation_euler: vector };
+    });
     applyDraft(next);
   }
 
@@ -157,13 +162,12 @@ export default function CameraTrackEditor({
       setError("Focus distance cannot be negative.");
       return;
     }
-    const next = keyframes.map((frame, index) => index === selectedIndex
-      ? {
-          ...frame,
-          [field]: value,
-          ...(field === "fov_degrees" ? { focal_length_mm: focalLengthFromFov(value) } : {}),
-        }
-      : frame);
+    const next: CameraKeyframe[] = keyframes.map((frame, index) => {
+      if (index !== selectedIndex) return frame;
+      return field === "fov_degrees"
+        ? { ...frame, fov_degrees: value, focal_length_mm: focalLengthFromFov(value) }
+        : { ...frame, focus_distance_m: value };
+    });
     applyDraft(next);
     setError("");
   }
