@@ -363,7 +363,7 @@ export default function ThreeSceneViewport({
     const camera = cameraRef.current;
     const controls = controlsRef.current;
     if (!camera || !controls) return;
-    controls.enabled = cameraTrackOverride === undefined;
+    controls.enabled = !cameraTrackOverride?.length;
     const cameraEvents = replayEvents
       .filter((event) => event.event_type === "camera")
       .sort((a, b) => a.timestamp_ms - b.timestamp_ms);
@@ -391,6 +391,7 @@ export default function ThreeSceneViewport({
     );
     const sampled = sampleCameraTrack(activeKeyframes as Parameters<typeof sampleCameraTrack>[0], playheadMs);
     if (previousPreset && !activeKeyframes.some(frame => frame.timestamp_ms <= playheadMs)) {
+      cameraRotationOverrideRef.current = null;
       camera.position.set(...CAMERA_POSITIONS[previousPreset.payload.preset as CameraPreset]);
       controls.target.set(0, 1, 0);
     } else if (sampled) {
