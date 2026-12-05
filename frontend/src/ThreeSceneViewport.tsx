@@ -393,6 +393,8 @@ export default function ThreeSceneViewport({
     if (previousPreset && !activeKeyframes.some(frame => frame.timestamp_ms <= playheadMs)) {
       cameraRotationOverrideRef.current = null;
       camera.position.set(...CAMERA_POSITIONS[previousPreset.payload.preset as CameraPreset]);
+      camera.fov = 44;
+      camera.updateProjectionMatrix();
       controls.target.set(0, 1, 0);
     } else if (sampled) {
       camera.position.set(...sampled.position);
@@ -416,6 +418,8 @@ export default function ThreeSceneViewport({
       }
       if (target) controls.target.copy(target);
       else controls.target.set(0, 1, 0);
+      camera.fov = 44;
+      camera.updateProjectionMatrix();
     }
     controls.update();
     if (cameraRotationOverrideRef.current) {
