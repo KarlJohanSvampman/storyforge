@@ -976,6 +976,22 @@ class PerformanceEvent(Base):
 
 
 
+class CameraTrackRevision(Base):
+    """Append-only editorial revision of a take's camera keyframe track."""
+    __tablename__ = "camera_track_revisions"
+    __table_args__ = (
+        UniqueConstraint("take_id", "revision", name="uq_camera_track_revisions_take_revision"),
+        CheckConstraint("revision >= 1", name="ck_camera_track_revisions_positive_revision"),
+        Index("ix_camera_track_revisions_take_revision", "take_id", "revision"),
+    )
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    take_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("performance_takes.id", ondelete="CASCADE"), nullable=False)
+    revision: Mapped[int] = mapped_column(Integer, nullable=False)
+    keyframes: Mapped[list] = mapped_column(JSON, nullable=False)
+    created_by_user_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("users.id", ondelete="RESTRICT"), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
 class ProductionVideoAsset(Base):
     """A finalized, project-owned video deliverable."""
     __tablename__ = "production_video_assets"
