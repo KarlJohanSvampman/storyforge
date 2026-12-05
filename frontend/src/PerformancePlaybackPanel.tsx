@@ -6,7 +6,7 @@ import type { SceneCastMember, SceneProductionAsset } from "./productionScene";
 import type { CanonicalSkeleton, Vec3 } from "./canonicalSkeleton";
 import type { FacialPerformanceSample } from "./facialPerformance";
 import { sampleCombinedPerformance, type BodyPlaybackSample } from "./performancePlayback";
-import { buildAmplitudeMouthTrack, sampleMouthOpen, type MouthMotionSample } from "./audioLipSync";
+import { buildAmplitudeMouthTrack, buildDialogueVisemeTrack, sampleMouthOpen, sampleVisemeChannels, type MouthMotionSample, type VisemeMotionSample } from "./audioLipSync";
 import { applyFootLocks, detectFootContacts, separateRootMotion, type FootContactFrame } from "./humanoidMotion";
 import { HumanoidRetargeter } from "./humanoidRetargeter";
 import { detectHumanoidRigProfile } from "./humanoidRigProfiles";
@@ -14,12 +14,12 @@ import { applyFacialChannelsToMorphTargets, autoMapFacialTargets, createFacialRi
 
 type Composition = {
  id:string; revision:number; cast_member_instance_id:string; body_take_id:string; facial_take_id:string;
- body_offset_ms:number; facial_offset_ms:number; voice_asset_id:string|null; voice_offset_ms:number; voice_duration_ms:number; label:string; timeline_start_ms:number; timeline_end_ms:number;
+ body_offset_ms:number; facial_offset_ms:number; voice_asset_id:string|null; voice_offset_ms:number; voice_duration_ms:number; dialogue_text:string|null; label:string; timeline_start_ms:number; timeline_end_ms:number;
  duration_ms:number;
 };
 type Props={projectId:string;composition:Composition|null;castMember:SceneCastMember|null;productionAssets:SceneProductionAsset[]};
 type FacialMesh={mesh:THREE.Mesh;dictionary:Record<string,number>};
-type LoadedData={body:BodyPlaybackSample[];bodyContacts:FootContactFrame[];rootOrigin:Vec3;face:FacialPerformanceSample[];voiceMouth:MouthMotionSample[]};
+type LoadedData={body:BodyPlaybackSample[];bodyContacts:FootContactFrame[];rootOrigin:Vec3;face:FacialPerformanceSample[];voiceMouth:MouthMotionSample[];dialogueVisemes:VisemeMotionSample[]};
 const endpoint=(projectId:string)=>`/api/projects/${projectId}`;
 
 async function loadBody(projectId:string,takeId:string):Promise<BodyPlaybackSample[]>{
@@ -80,7 +80,7 @@ function nearestContactIndex(samples:BodyPlaybackSample[],timeMs:number):number{
 
 export default function PerformancePlaybackPanel({projectId,composition,castMember,productionAssets}:Props){
  const host=useRef<HTMLDivElement>(null),modelRef=useRef<THREE.Object3D|null>(null),cameraRef=useRef<THREE.PerspectiveCamera|null>(null),bodyRigRef=useRef<HumanoidRetargeter|null>(null),faceMeshesRef=useRef<FacialMesh[]>([]),faceProfileRef=useRef<FacialRigProfile>(createFacialRigProfile()),voiceRef=useRef<HTMLAudioElement|null>(null);
- const [samples,setSamples]=useState<LoadedData>({body:[],bodyContacts:[],rootOrigin:{x:0,y:0,z:0},face:[],voiceMouth:[]}),[time,setTime]=useState(0),[playing,setPlaying]=useState(false),[rate,setRate]=useState(1),[busy,setBusy]=useState(false),[error,setError]=useState(""),[modelStatus,setModelStatus]=useState(""),[loop,setLoop]=useState(false);
+ const [samples,setSamples]=useState<LoadedData>({body:[],bodyContacts:[],rootOrigin:{x:0,y:0,z:0},face:[],voiceMouth:[],dialogueVisemes:[]}),[time,setTime]=useState(0),[playing,setPlaying]=useState(false),[rate,setRate]=useState(1),[busy,setBusy]=useState(false),[error,setError]=useState(""),[modelStatus,setModelStatus]=useState(""),[loop,setLoop]=useState(false);
  const duration=Math.max(0,(composition?.timeline_end_ms??0)-(composition?.timeline_start_ms??0));
  const sceneTime=(composition?.timeline_start_ms??0)+time;
  const asset=useMemo(()=>productionAssets.find(a=>a.target_type==="character"&&a.target_id===castMember?.character_id),[productionAssets,castMember?.character_id]);
@@ -88,7 +88,7 @@ export default function PerformancePlaybackPanel({projectId,composition,castMemb
  const compositionRef=useRef(composition);compositionRef.current=composition;
 
  useEffect(()=>{
-  let alive=true;setPlaying(false);setTime(0);setSamples({body:[],bodyContacts:[],rootOrigin:{x:0,y:0,z:0},face:[],voiceMouth:[]});setError("");
+  let alive=true;setPlaying(false);setTime(0);setSamples({body:[],bodyContacts:[],rootOrigin:{x:0,y:0,z:0},face:[],voiceMouth:[],dialogueVisemes:[]});setError("");
   if(!composition)return;
   setBusy(true);
   Promise.all([loadBody(projectId,composition.body_take_id),loadFace(projectId,composition.facial_take_id),loadVoiceMouth(projectId,composition.voice_asset_id)])
@@ -97,12 +97,12 @@ export default function PerformancePlaybackPanel({projectId,composition,castMemb
     const bodyContacts=detectFootContacts(body.map(sample=>({timestampMs:sample.timestamp_ms,pose:sample.skeleton})));
     const firstPelvis=body[0]?.skeleton.joints.pelvis;
     const rootOrigin=firstPelvis?{...firstPelvis}:{x:0,y:0,z:0};
-    setSamples({body,bodyContacts,rootOrigin,face,voiceMouth});
+    setSamples({body,bodyContacts,rootOrigin,face,voiceMouth,dialogueVisemes:composition.dialogue_text&&composition.voice_duration_ms?buildDialogueVisemeTrack(composition.dialogue_text,composition.voice_duration_ms):[]});
    })
    .catch(e=>{if(alive)setError(e instanceof Error?e.message:"Could not load performance samples.")})
    .finally(()=>{if(alive)setBusy(false)});
   return()=>{alive=false};
- },[projectId,composition?.id,composition?.revision]);
+ },[projectId,composition?.id,composition?.revision,composition?.dialogue_text,composition?.voice_duration_ms]);
 
  useEffect(()=>{
   const element=host.current;if(!element)return;
@@ -214,20 +214,28 @@ export default function PerformancePlaybackPanel({projectId,composition,castMemb
     if(camera){const rootX=rootSample.translation.x,rootZ=rootSample.translation.z;camera.position.x=rootX;camera.position.z=rootZ+3.8;camera.lookAt(rootX,1,rootZ);}
    }else bodyRigRef.current?.apply(locked);
   }
-  if(frame.face)for(const item of faceMeshesRef.current)if(item.mesh.morphTargetInfluences){
   const voiceTime=sceneTime-(composition.voice_offset_ms||0);
   const audioJaw=sampleMouthOpen(samples.voiceMouth,voiceTime);
-  const channels={...frame.face.channels,jawOpen:Math.max(frame.face.channels.jawOpen||0,audioJaw)};
-  applyFacialChannelsToMorphTargets(channels,faceProfileRef.current,item.dictionary,item.mesh.morphTargetInfluences);
- }
+  const dialogueVisemes=sampleVisemeChannels(samples.dialogueVisemes,voiceTime);
+  for(const item of faceMeshesRef.current)if(item.mesh.morphTargetInfluences){
+   if(frame.face)applyFacialChannelsToMorphTargets(frame.face.channels,faceProfileRef.current,item.dictionary,item.mesh.morphTargetInfluences);
+   const mouthChannels={...dialogueVisemes,jawOpen:Math.max(frame.face?.channels.jawOpen||0,audioJaw,dialogueVisemes.jawOpen||0)};
+   for(const [channel,value] of Object.entries(mouthChannels)){
+    const target=faceProfileRef.current.mappings[channel as keyof typeof faceProfileRef.current.mappings];
+    const index=target?item.dictionary[target]:undefined;
+    if(index!==undefined&&Number.isInteger(index)&&index>=0&&index<item.mesh.morphTargetInfluences.length){
+     item.mesh.morphTargetInfluences[index]=Math.max(0,Math.min(1,value*(faceProfileRef.current.scales[channel as keyof typeof faceProfileRef.current.scales]??1)));
+    }
+   }
+  }
  },[sceneTime,samples]);
 
  function seek(value:number){setPlaying(false);setTime(Math.max(0,Math.min(duration,value)))}
  return <section className="performance-playback-panel">
-  <div className="performance-playback-heading"><div><strong>Combined character playback</strong><span>{composition?composition.label:"Choose a saved composition"}</span></div><span className="muted-note">{busy?"Loading takes…":`${samples.body.length} body · ${samples.face.length} facial samples${samples.voiceMouth.length?" · audio-driven jaw motion (approx.)":""}`}</span></div>
+  <div className="performance-playback-heading"><div><strong>Combined character playback</strong><span>{composition?composition.label:"Choose a saved composition"}</span></div><span className="muted-note">{busy?"Loading takes…":`${samples.body.length} body · ${samples.face.length} facial samples${samples.dialogueVisemes.length?" · dialogue-guided visemes (estimated)":samples.voiceMouth.length?" · audio jaw fallback":""}`}</span></div>
   <div className="performance-playback-stage" ref={host}><span>{modelStatus||(!asset?"Bind a character GLB asset to preview this performance.":"Loading character…")}</span></div>
   <div className="performance-playback-controls">
-   <button type="button" className="secondary-button" disabled={!composition||busy||(!samples.body.length&&!samples.face.length)} onClick={togglePlayback}>{playing?<Pause size={13}/>:<Play size={13}/>} {playing?"Pause":"Play"}</button>
+   <button type="button" className="secondary-button" disabled={!composition||busy||(!samples.body.length&&!samples.face.length&&!samples.voiceMouth.length)} onClick={togglePlayback}>{playing?<Pause size={13}/>:<Play size={13}/>} {playing?"Pause":"Play"}</button>
    <button type="button" className="quiet-button" disabled={!composition} onClick={()=>seek(0)}><RotateCcw size={12}/>Start</button>
    <label>Speed<select value={rate} onChange={e=>setRate(Number(e.target.value))}><option value={0.25}>0.25×</option><option value={0.5}>0.5×</option><option value={1}>1×</option><option value={1.5}>1.5×</option><option value={2}>2×</option></select></label>
    <label className="performance-loop"><input type="checkbox" checked={loop} onChange={e=>setLoop(e.target.checked)}/> Loop</label>

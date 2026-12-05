@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildAmplitudeMouthTrack, sampleMouthOpen } from "../src/audioLipSync.ts";
+import { buildAmplitudeMouthTrack, buildDialogueVisemeTrack, buildPhonemeVisemeTrack, sampleMouthOpen, sampleVisemeChannels } from "../src/audioLipSync.ts";
 
 test("audio amplitude produces a smooth jaw track and silence stays closed", () => {
   const sampleRate = 1000;
@@ -19,4 +19,29 @@ test("mouth track sampling interpolates and clamps at its boundaries", () => {
   assert.equal(sampleMouthOpen(track, 50), 0.5);
   assert.equal(sampleMouthOpen(track, 150), 1);
   assert.equal(sampleMouthOpen([], 50), 0);
+});
+
+
+test("dialogue text creates timed mouth-shape cues", () => {
+  const track = buildDialogueVisemeTrack("Maybe we move now.", 1800);
+  assert.ok(track.length > 10);
+  assert.ok(track.some(frame => frame.channels.mouthPressLeft > 0.5));
+  assert.ok(track.some(frame => frame.channels.mouthFunnel > 0.3 || frame.channels.mouthPucker > 0.3));
+  assert.ok(track.some(frame => frame.channels.jawOpen > 0.5));
+  assert.ok(Object.keys(sampleVisemeChannels(track, 500)).length > 0);
+  assert.deepEqual(sampleVisemeChannels([], 10), {});
+});
+
+test("aligned phoneme marks map to distinct viseme mouth shapes", () => {
+  const track = buildPhonemeVisemeTrack([
+    { phoneme: "M", start_ms: 0, end_ms: 100 },
+    { phoneme: "AA1", start_ms: 100, end_ms: 240 },
+    { phoneme: "F", start_ms: 240, end_ms: 340 },
+    { phoneme: "UW1", start_ms: 340, end_ms: 480 },
+  ], 20);
+  assert.ok(track[0].channels.mouthPressLeft > 0.5);
+  assert.ok(track[6].channels.jawOpen > 0.5);
+  assert.ok(track[13].channels.mouthUpperUpLeft > 0.2);
+  assert.ok(track[18].channels.mouthPucker > 0.5);
+  assert.throws(() => buildPhonemeVisemeTrack([{ phoneme: "AA", start_ms: 10, end_ms: 5 }]), /valid positive durations/);
 });
