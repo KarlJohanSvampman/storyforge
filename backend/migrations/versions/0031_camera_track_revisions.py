@@ -23,14 +23,8 @@ def upgrade() -> None:
         sa.PrimaryKeyConstraint("id"),
         sa.UniqueConstraint("take_id", "revision", name="uq_camera_track_revisions_take_revision"),
     )
-    op.create_index(
-        "ix_camera_track_revisions_take_revision",
-        "camera_track_revisions",
-        ["take_id", "revision"],
-        unique=False,
-    )
+
 
 
 def downgrade() -> None:
-    op.drop_index("ix_camera_track_revisions_take_revision", table_name="camera_track_revisions")
     op.drop_table("camera_track_revisions")
