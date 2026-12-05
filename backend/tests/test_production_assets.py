@@ -7,6 +7,7 @@ from fastapi.testclient import TestClient
 from app.main import app
 from app.database import SessionLocal
 from app.models import Project, ProjectCharacter
+from app.schemas import HumanoidRigProfileData
 from test_audio_pipeline import _production_sequence
 
 client = TestClient(app)
@@ -212,3 +213,17 @@ def test_character_rig_profile_rejects_invalid_or_non_character_profiles(monkeyp
     assert prop.status_code == 201
     rejected_prop = client.get(url + f"/{prop.json()['id']}/rig-profile")
     assert rejected_prop.status_code == 422
+
+
+def test_rig_profile_schema_accepts_optional_clavicle_bindings():
+    profile = HumanoidRigProfileData.model_validate({
+        "id": "clavicle-profile",
+        "label": "Clavicle profile",
+        "bindings": [
+            {"bone": "LeftShoulder", "start": "chest", "end": "left_shoulder"},
+            {"bone": "RightShoulder", "start": "chest", "end": "right_shoulder"},
+        ],
+    })
+    assert len(profile.bindings) == 2
+    assert profile.bindings[0].end == "left_shoulder"
+    assert profile.bindings[1].end == "right_shoulder"

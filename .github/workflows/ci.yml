@@ -85,6 +85,10 @@ jobs:
         working-directory: frontend
         run: npm run test:motion
 
+      - name: Run humanoid retargeter tests
+        working-directory: frontend
+        run: npm run test:retargeter
+
       - name: Run facial performance channel tests
         working-directory: frontend
         run: node --experimental-strip-types --test tests/facialPerformance.test.mjs
