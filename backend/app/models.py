@@ -1330,6 +1330,7 @@ class PerformanceCompositionRevision(Base):
     facial_offset_ms: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     voice_asset_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, ForeignKey("production_media_assets.id", ondelete="RESTRICT"), nullable=True)
     voice_offset_ms: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    dialogue_element_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, ForeignKey("scene_script_elements.id", ondelete="RESTRICT"), nullable=True)
     label: Mapped[str] = mapped_column(String(160), default="Synchronized performance", nullable=False)
     created_by_user_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("users.id", ondelete="RESTRICT"), nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)

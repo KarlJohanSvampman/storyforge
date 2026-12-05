@@ -173,3 +173,36 @@ def test_composition_rejects_voice_assets_from_another_project(monkeypatch, tmp_
         "voice_asset_id": upload.json()["id"],
     })
     assert response.status_code == 404
+
+
+def test_composition_links_exact_screenplay_dialogue_line_to_cast_character(monkeypatch, tmp_path):
+    project_id, run, cast_id, body_id, face_id = _paired_takes(monkeypatch, tmp_path)
+    character_id = run["cast_members"][0]["character_id"]
+    script = client.post(f"/api/projects/{project_id}/storyboard/scenes/{run['scene_id']}/script", json={
+        "elements": [{
+            "element_type": "dialogue", "content": "I know what happened.", "character_id": character_id,
+        }],
+    })
+    assert script.status_code == 201, script.text
+    scene = next(item for item in script.json()["scenes"] if item["id"] == run["scene_id"])
+    line = scene["script_versions"][-1]["elements"][0]
+
+    url = f"/api/projects/{project_id}/performance-compositions"
+    created = client.post(url, json={
+        "scene_run_id": run["id"], "cast_member_instance_id": cast_id,
+        "body_take_id": body_id, "facial_take_id": face_id,
+        "dialogue_element_id": line["id"], "label": "Mara dialogue take",
+    })
+    assert created.status_code == 201, created.text
+    result = created.json()
+    assert result["dialogue_element_id"] == line["id"]
+    assert result["dialogue_text"] == "I know what happened."
+    assert result["dialogue_character_name"] == "Mara"
+    assert result["dialogue_script_revision"] == 1
+
+    invalid = client.post(url, json={
+        "scene_run_id": run["id"], "cast_member_instance_id": cast_id,
+        "body_take_id": body_id, "facial_take_id": face_id,
+        "dialogue_element_id": str(uuid.uuid4()),
+    })
+    assert invalid.status_code == 422

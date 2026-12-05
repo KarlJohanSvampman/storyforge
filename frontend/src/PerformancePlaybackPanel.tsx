@@ -6,6 +6,7 @@ import type { SceneCastMember, SceneProductionAsset } from "./productionScene";
 import type { CanonicalSkeleton, Vec3 } from "./canonicalSkeleton";
 import type { FacialPerformanceSample } from "./facialPerformance";
 import { sampleCombinedPerformance, type BodyPlaybackSample } from "./performancePlayback";
+import { buildAmplitudeMouthTrack, sampleMouthOpen, type MouthMotionSample } from "./audioLipSync";
 import { applyFootLocks, detectFootContacts, separateRootMotion, type FootContactFrame } from "./humanoidMotion";
 import { HumanoidRetargeter } from "./humanoidRetargeter";
 import { detectHumanoidRigProfile } from "./humanoidRigProfiles";
@@ -18,7 +19,7 @@ type Composition = {
 };
 type Props={projectId:string;composition:Composition|null;castMember:SceneCastMember|null;productionAssets:SceneProductionAsset[]};
 type FacialMesh={mesh:THREE.Mesh;dictionary:Record<string,number>};
-type LoadedData={body:BodyPlaybackSample[];bodyContacts:FootContactFrame[];rootOrigin:Vec3;face:FacialPerformanceSample[]};
+type LoadedData={body:BodyPlaybackSample[];bodyContacts:FootContactFrame[];rootOrigin:Vec3;face:FacialPerformanceSample[];voiceMouth:MouthMotionSample[]};
 const endpoint=(projectId:string)=>`/api/projects/${projectId}`;
 
 async function loadBody(projectId:string,takeId:string):Promise<BodyPlaybackSample[]>{
@@ -54,6 +55,20 @@ async function loadFace(projectId:string,takeId:string):Promise<FacialPerformanc
  }
  return samples.sort((a,b)=>a.timestamp_ms-b.timestamp_ms);
 }
+async function loadVoiceMouth(projectId:string,assetId:string|null):Promise<MouthMotionSample[]>{
+ if(!assetId)return [];
+ const response=await fetch(`${endpoint(projectId)}/production/media/${assetId}/download`);
+ if(!response.ok)throw new Error(`Voice audio download failed (${response.status}).`);
+ const bytes=await response.arrayBuffer();
+ const AudioContextConstructor=window.AudioContext||(window as typeof window & {webkitAudioContext?:typeof AudioContext}).webkitAudioContext;
+ if(!AudioContextConstructor)return [];
+ const context=new AudioContextConstructor();
+ try{
+  const decoded=await context.decodeAudioData(bytes);
+  const channels=Array.from({length:decoded.numberOfChannels},(_,index)=>decoded.getChannelData(index));
+  return buildAmplitudeMouthTrack(channels,decoded.sampleRate);
+ }finally{await context.close().catch(()=>undefined)}
+}
 function dispose(root:THREE.Object3D){root.traverse(o=>{if(o instanceof THREE.Mesh){o.geometry.dispose();(Array.isArray(o.material)?o.material:[o.material]).forEach(m=>m.dispose())}})}
 function nearestContactIndex(samples:BodyPlaybackSample[],timeMs:number):number{
  if(!samples.length)return -1;
@@ -65,7 +80,7 @@ function nearestContactIndex(samples:BodyPlaybackSample[],timeMs:number):number{
 
 export default function PerformancePlaybackPanel({projectId,composition,castMember,productionAssets}:Props){
  const host=useRef<HTMLDivElement>(null),modelRef=useRef<THREE.Object3D|null>(null),cameraRef=useRef<THREE.PerspectiveCamera|null>(null),bodyRigRef=useRef<HumanoidRetargeter|null>(null),faceMeshesRef=useRef<FacialMesh[]>([]),faceProfileRef=useRef<FacialRigProfile>(createFacialRigProfile()),voiceRef=useRef<HTMLAudioElement|null>(null);
- const [samples,setSamples]=useState<LoadedData>({body:[],bodyContacts:[],rootOrigin:{x:0,y:0,z:0},face:[]}),[time,setTime]=useState(0),[playing,setPlaying]=useState(false),[rate,setRate]=useState(1),[busy,setBusy]=useState(false),[error,setError]=useState(""),[modelStatus,setModelStatus]=useState(""),[loop,setLoop]=useState(false);
+ const [samples,setSamples]=useState<LoadedData>({body:[],bodyContacts:[],rootOrigin:{x:0,y:0,z:0},face:[],voiceMouth:[]}),[time,setTime]=useState(0),[playing,setPlaying]=useState(false),[rate,setRate]=useState(1),[busy,setBusy]=useState(false),[error,setError]=useState(""),[modelStatus,setModelStatus]=useState(""),[loop,setLoop]=useState(false);
  const duration=Math.max(0,(composition?.timeline_end_ms??0)-(composition?.timeline_start_ms??0));
  const sceneTime=(composition?.timeline_start_ms??0)+time;
  const asset=useMemo(()=>productionAssets.find(a=>a.target_type==="character"&&a.target_id===castMember?.character_id),[productionAssets,castMember?.character_id]);
@@ -73,7 +88,7 @@ export default function PerformancePlaybackPanel({projectId,composition,castMemb
  const compositionRef=useRef(composition);compositionRef.current=composition;
 
  useEffect(()=>{
-  let alive=true;setPlaying(false);setTime(0);setSamples({body:[],bodyContacts:[],rootOrigin:{x:0,y:0,z:0},face:[]});setError("");
+  let alive=true;setPlaying(false);setTime(0);setSamples({body:[],bodyContacts:[],rootOrigin:{x:0,y:0,z:0},face:[],voiceMouth:[]});setError("");
   if(!composition)return;
   setBusy(true);
   Promise.all([loadBody(projectId,composition.body_take_id),loadFace(projectId,composition.facial_take_id)])
@@ -82,7 +97,7 @@ export default function PerformancePlaybackPanel({projectId,composition,castMemb
     const bodyContacts=detectFootContacts(body.map(sample=>({timestampMs:sample.timestamp_ms,pose:sample.skeleton})));
     const firstPelvis=body[0]?.skeleton.joints.pelvis;
     const rootOrigin=firstPelvis?{...firstPelvis}:{x:0,y:0,z:0};
-    setSamples({body,bodyContacts,rootOrigin,face});
+    setSamples({body,bodyContacts,rootOrigin,face,voiceMouth});
    })
    .catch(e=>{if(alive)setError(e instanceof Error?e.message:"Could not load performance samples.")})
    .finally(()=>{if(alive)setBusy(false)});
@@ -204,7 +219,7 @@ export default function PerformancePlaybackPanel({projectId,composition,castMemb
 
  function seek(value:number){setPlaying(false);setTime(Math.max(0,Math.min(duration,value)))}
  return <section className="performance-playback-panel">
-  <div className="performance-playback-heading"><div><strong>Combined character playback</strong><span>{composition?composition.label:"Choose a saved composition"}</span></div><span className="muted-note">{busy?"Loading takes…":`${samples.body.length} body · ${samples.face.length} facial samples`}</span></div>
+  <div className="performance-playback-heading"><div><strong>Combined character playback</strong><span>{composition?composition.label:"Choose a saved composition"}</span></div><span className="muted-note">{busy?"Loading takes…":`${samples.body.length} body · ${samples.face.length} facial samples${samples.voiceMouth.length?" · audio-driven jaw motion (approx.)":""}`}</span></div>
   <div className="performance-playback-stage" ref={host}><span>{modelStatus||(!asset?"Bind a character GLB asset to preview this performance.":"Loading character…")}</span></div>
   <div className="performance-playback-controls">
    <button type="button" className="secondary-button" disabled={!composition||busy||(!samples.body.length&&!samples.face.length)} onClick={togglePlayback}>{playing?<Pause size={13}/>:<Play size={13}/>} {playing?"Pause":"Play"}</button>
