@@ -10,12 +10,13 @@ from fastapi import APIRouter, HTTPException, status
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from .models import CastMemberInstance, ControllerAssignmentEvent, PerformanceCaptureChunk, PerformanceEvent, PerformanceTake, Project, SceneRun
+from .models import CameraTrackRevision, CastMemberInstance, ControllerAssignmentEvent, PerformanceCaptureChunk, PerformanceEvent, PerformanceTake, Project, SceneRun
 from .projects import CurrentUser, DbSession, _membership, _project_or_404
 from .schemas import (
     PerformanceEventCreate, PerformanceTakeCreate, PerformanceTakeFinalize,
     PerformanceTakeRead, PerformanceEventRead, PerformanceCaptureChunkCreate,
-    PerformanceCaptureChunkRead, PerformanceCaptureTakeRead,
+    PerformanceCaptureChunkRead, PerformanceCaptureTakeRead, CaptureMetadataEnvelope,
+    CameraTrackSave, CameraTrackRead,
 )
 
 router = APIRouter(tags=["performance capture"])
@@ -38,7 +39,8 @@ def _take_read(db: Session, take: PerformanceTake) -> PerformanceTakeRead:
         id=take.id, scene_run_id=take.scene_run_id,
         cast_member_instance_id=take.cast_member_instance_id,
         take_number=take.take_number, title=take.title, status=take.status,
-        camera_snapshot=take.camera_snapshot or {}, state_snapshot=take.state_snapshot or {}, duration_ms=take.duration_ms,
+        camera_snapshot=take.camera_snapshot or {}, state_snapshot=take.state_snapshot or {},
+        capture_metadata=take.capture_metadata, duration_ms=take.duration_ms,
         created_by_user_id=take.created_by_user_id, created_at=take.created_at,
         finalized_at=take.finalized_at,
         events=[PerformanceEventRead.model_validate(event, from_attributes=True) for event in events],
@@ -222,7 +224,7 @@ def create_take(project_id: uuid.UUID, run_id: uuid.UUID, payload: PerformanceTa
         scene_run_id=run.id, cast_member_instance_id=payload.cast_member_instance_id,
         take_number=take_number, title=payload.title,
         camera_snapshot=payload.camera_snapshot, state_snapshot=payload.state_snapshot,
-        status="recording", created_by_user_id=user.id,
+        capture_metadata=None, status="recording", created_by_user_id=user.id,
     )
     if run.status == "prepared":
         run.status = "running"
@@ -231,6 +233,116 @@ def create_take(project_id: uuid.UUID, run_id: uuid.UUID, payload: PerformanceTa
     db.commit()
     db.refresh(take)
     return _take_read(db, take)
+
+
+
+
+@router.put("/api/projects/{project_id}/takes/{take_id}/capture-metadata", response_model=PerformanceTakeRead)
+def update_capture_metadata(project_id: uuid.UUID, take_id: uuid.UUID, payload: CaptureMetadataEnvelope, db: DbSession, user: CurrentUser):
+    """Attach validated device/clock metadata while a take is recording.
+
+    The metadata is frozen by finalization; source samples and media remain untouched.
+    """
+    _require_editor(db, project_id, user.id)
+    take = db.scalar(
+        select(PerformanceTake).join(SceneRun, SceneRun.id == PerformanceTake.scene_run_id)
+        .where(PerformanceTake.id == take_id, SceneRun.project_id == project_id)
+    )
+    if take is None:
+        raise HTTPException(status_code=404, detail="Performance take not found.")
+    if take.status != "recording":
+        raise HTTPException(status_code=409, detail="Capture metadata is immutable after take finalization.")
+    metadata = payload.model_dump(mode="json")
+    if metadata["clock_id"] != f"scene-run:{take.scene_run_id}":
+        raise HTTPException(status_code=422, detail="Capture metadata clock_id must equal scene-run:<SceneRun UUID>.")
+    take.capture_metadata = metadata
+    db.commit()
+    db.refresh(take)
+    return _take_read(db, take)
+
+
+def _camera_track_read(db: Session, take: PerformanceTake) -> CameraTrackRead:
+    revision = db.scalar(
+        select(CameraTrackRevision).where(CameraTrackRevision.take_id == take.id)
+        .order_by(CameraTrackRevision.revision.desc()).limit(1)
+    )
+    if revision is not None:
+        return CameraTrackRead(
+            take_id=take.id, revision=revision.revision, keyframes=revision.keyframes,
+            created_by_user_id=revision.created_by_user_id, created_at=revision.created_at,
+        )
+    source_events = db.scalars(
+        select(PerformanceEvent).where(
+            PerformanceEvent.take_id == take.id,
+            PerformanceEvent.event_type == "camera",
+        ).order_by(PerformanceEvent.timestamp_ms, PerformanceEvent.sequence_number)
+    ).all()
+    keyframes_by_timestamp = {}
+    for event in source_events:
+        payload = event.payload or {}
+        if payload.get("track_version") == 1 and payload.get("keyframe") is True:
+            keyframes_by_timestamp[event.timestamp_ms] = CameraTrackSave.model_validate({
+                "expected_revision": 0,
+                "keyframes": [{
+                    "timestamp_ms": event.timestamp_ms,
+                    **{name: payload.get(name) for name in (
+                        "position", "target", "rotation_euler", "fov_degrees",
+                        "focus_distance_m", "focal_length_mm",
+                    )},
+                }],
+            }).keyframes[0]
+    # Legacy event streams allowed equal timestamps. The last sequence at one instant
+    # is the deterministic baseline shown in the editable track; source events stay intact.
+    keyframes = [keyframes_by_timestamp[timestamp] for timestamp in sorted(keyframes_by_timestamp)]
+    return CameraTrackRead(take_id=take.id, revision=0, keyframes=keyframes)
+
+
+@router.get("/api/projects/{project_id}/takes/{take_id}/camera-track", response_model=CameraTrackRead)
+def get_camera_track(project_id: uuid.UUID, take_id: uuid.UUID, db: DbSession, user: CurrentUser):
+    _project_or_404(db, project_id)
+    _membership(db, project_id, user.id)
+    take = db.scalar(
+        select(PerformanceTake).join(SceneRun, SceneRun.id == PerformanceTake.scene_run_id)
+        .where(PerformanceTake.id == take_id, SceneRun.project_id == project_id)
+    )
+    if take is None:
+        raise HTTPException(status_code=404, detail="Performance take not found.")
+    return _camera_track_read(db, take)
+
+
+@router.put("/api/projects/{project_id}/takes/{take_id}/camera-track", response_model=CameraTrackRead)
+def save_camera_track(project_id: uuid.UUID, take_id: uuid.UUID, payload: CameraTrackSave, db: DbSession, user: CurrentUser):
+    _require_editor(db, project_id, user.id)
+    take = db.scalar(
+        select(PerformanceTake).join(SceneRun, SceneRun.id == PerformanceTake.scene_run_id)
+        .where(PerformanceTake.id == take_id, SceneRun.project_id == project_id)
+        .with_for_update()
+    )
+    if take is None:
+        raise HTTPException(status_code=404, detail="Performance take not found.")
+    if take.status not in ("finalized", "selected"):
+        raise HTTPException(status_code=409, detail="Camera tracks can only be edited on finalized or selected takes.")
+    if take.duration_ms is None:
+        raise HTTPException(status_code=409, detail="The take must have a finalized duration before camera editing.")
+    if any(frame.timestamp_ms > take.duration_ms for frame in payload.keyframes):
+        raise HTTPException(status_code=422, detail="Camera keyframe timestamp exceeds the take duration.")
+    latest_revision = db.scalar(
+        select(func.max(CameraTrackRevision.revision)).where(CameraTrackRevision.take_id == take.id)
+    ) or 0
+    if payload.expected_revision != latest_revision:
+        raise HTTPException(status_code=409, detail=f"Camera track changed since it was loaded (current revision {latest_revision}). Reload before saving.")
+    revision = CameraTrackRevision(
+        take_id=take.id, revision=latest_revision + 1,
+        keyframes=[frame.model_dump(mode="json") for frame in payload.keyframes],
+        created_by_user_id=user.id,
+    )
+    db.add(revision)
+    db.commit()
+    db.refresh(revision)
+    return CameraTrackRead(
+        take_id=take.id, revision=revision.revision, keyframes=revision.keyframes,
+        created_by_user_id=revision.created_by_user_id, created_at=revision.created_at,
+    )
 
 
 @router.post("/api/projects/{project_id}/takes/{take_id}/events", response_model=PerformanceTakeRead)

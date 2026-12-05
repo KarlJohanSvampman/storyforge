@@ -10,7 +10,7 @@ from sqlalchemy.exc import IntegrityError
 
 from .models import (
     CastMemberInstance, FacialPerformanceTake, PerformanceCompositionRevision,
-    PerformanceTake, SceneRun,
+    PerformanceTake, ProductionMediaAsset, SceneRun,
 )
 from .projects import CurrentUser, DbSession, _membership, _project_or_404
 
@@ -24,6 +24,8 @@ class CompositionCreate(BaseModel):
     facial_take_id: uuid.UUID
     body_offset_ms: int = Field(default=0, ge=-3_600_000, le=3_600_000)
     facial_offset_ms: int = Field(default=0, ge=-3_600_000, le=3_600_000)
+    voice_asset_id: uuid.UUID | None = None
+    voice_offset_ms: int = Field(default=0, ge=-3_600_000, le=3_600_000)
     label: str = Field(default="Synchronized performance", min_length=1, max_length=160)
 
 
@@ -33,6 +35,8 @@ class CompositionRevisionCreate(BaseModel):
     facial_take_id: uuid.UUID
     body_offset_ms: int = Field(default=0, ge=-3_600_000, le=3_600_000)
     facial_offset_ms: int = Field(default=0, ge=-3_600_000, le=3_600_000)
+    voice_asset_id: uuid.UUID | None = None
+    voice_offset_ms: int = Field(default=0, ge=-3_600_000, le=3_600_000)
     label: str = Field(default="Synchronized performance", min_length=1, max_length=160)
 
 
@@ -56,7 +60,7 @@ def _latest(db: Session, project_id: uuid.UUID, composition_id: uuid.UUID):
 
 
 def _validate_sources(db: Session, project_id: uuid.UUID, run_id: uuid.UUID, cast_id: uuid.UUID,
-                      body_id: uuid.UUID, face_id: uuid.UUID):
+                      body_id: uuid.UUID, face_id: uuid.UUID, voice_asset_id: uuid.UUID | None = None):
     run = db.scalar(select(SceneRun).where(SceneRun.id == run_id, SceneRun.project_id == project_id))
     if run is None:
         raise HTTPException(status_code=404, detail="Scene run not found in this project.")
@@ -78,7 +82,19 @@ def _validate_sources(db: Session, project_id: uuid.UUID, run_id: uuid.UUID, cas
     ))
     if face is None or face.status != "finalized":
         raise HTTPException(status_code=422, detail="Facial take must be finalized and belong to this Actor in this scene run.")
-    return body, face
+    voice = None
+    if voice_asset_id is not None:
+        voice = db.scalar(select(ProductionMediaAsset).where(
+            ProductionMediaAsset.id == voice_asset_id,
+            ProductionMediaAsset.project_id == project_id,
+        ))
+        if voice is None:
+            raise HTTPException(status_code=404, detail="Voice recording was not found in this project.")
+        if voice.status != "active" or not voice.content_type.startswith("audio/"):
+            raise HTTPException(status_code=422, detail="Voice recording must be an active audio asset.")
+        if voice.duration_ms is None or voice.duration_ms <= 0:
+            raise HTTPException(status_code=422, detail="Voice recording must have a known, positive duration for synchronization.")
+    return body, face, voice
 
 
 def _read(row: PerformanceCompositionRevision, db: Session):
@@ -86,16 +102,25 @@ def _read(row: PerformanceCompositionRevision, db: Session):
     face = db.get(FacialPerformanceTake, row.facial_take_id)
     body_duration = body.duration_ms or 0
     face_duration = face.duration_ms or 0
-    body_end = row.body_offset_ms + body_duration
-    face_end = row.facial_offset_ms + face_duration
-    start = min(row.body_offset_ms, row.facial_offset_ms)
-    end = max(body_end, face_end)
+    voice = db.get(ProductionMediaAsset, row.voice_asset_id) if row.voice_asset_id else None
+    voice_duration = (voice.duration_ms or 0) if voice is not None else 0
+    channel_starts = [row.body_offset_ms, row.facial_offset_ms]
+    channel_ends = [row.body_offset_ms + body_duration, row.facial_offset_ms + face_duration]
+    if voice:
+        channel_starts.append(row.voice_offset_ms)
+        channel_ends.append(row.voice_offset_ms + voice_duration)
+    start = min(channel_starts)
+    end = max(channel_ends)
     return {
         "id": str(row.composition_id), "revision_id": str(row.id), "revision": row.revision,
         "project_id": str(row.project_id), "scene_run_id": str(row.scene_run_id),
         "cast_member_instance_id": str(row.cast_member_instance_id),
         "body_take_id": str(row.body_take_id), "facial_take_id": str(row.facial_take_id),
         "body_offset_ms": row.body_offset_ms, "facial_offset_ms": row.facial_offset_ms,
+        "voice_asset_id": str(row.voice_asset_id) if row.voice_asset_id else None,
+        "voice_offset_ms": row.voice_offset_ms,
+        "voice_title": voice.title if voice else None,
+        "voice_duration_ms": voice_duration,
         "label": row.label, "created_by_user_id": str(row.created_by_user_id),
         "created_at": row.created_at, "body_duration_ms": body_duration,
         "facial_duration_ms": face_duration, "timeline_start_ms": start,
@@ -105,6 +130,7 @@ def _read(row: PerformanceCompositionRevision, db: Session):
             "rule": "scene_time_ms = take_timestamp_ms + channel_offset_ms",
             "body_offset_ms": row.body_offset_ms,
             "facial_offset_ms": row.facial_offset_ms,
+            "voice_offset_ms": row.voice_offset_ms if voice else None,
         },
     }
 
@@ -127,13 +153,14 @@ def list_compositions(project_id: uuid.UUID, db: DbSession, user: CurrentUser):
 def create_composition(project_id: uuid.UUID, payload: CompositionCreate, db: DbSession, user: CurrentUser):
     _access(db, project_id, user.id, write=True)
     _validate_sources(db, project_id, payload.scene_run_id, payload.cast_member_instance_id,
-                      payload.body_take_id, payload.facial_take_id)
+                      payload.body_take_id, payload.facial_take_id, payload.voice_asset_id)
     composition_id = uuid.uuid4()
     row = PerformanceCompositionRevision(
         composition_id=composition_id, revision=1, project_id=project_id,
         scene_run_id=payload.scene_run_id, cast_member_instance_id=payload.cast_member_instance_id,
         body_take_id=payload.body_take_id, facial_take_id=payload.facial_take_id,
         body_offset_ms=payload.body_offset_ms, facial_offset_ms=payload.facial_offset_ms,
+        voice_asset_id=payload.voice_asset_id, voice_offset_ms=payload.voice_offset_ms,
         label=payload.label.strip(), created_by_user_id=user.id,
     )
     db.add(row)
@@ -158,12 +185,13 @@ def create_composition_revision(project_id: uuid.UUID, composition_id: uuid.UUID
         raise HTTPException(status_code=409, detail={"message": "Composition changed since it was loaded.",
                                                      "current_revision": latest.revision})
     _validate_sources(db, project_id, latest.scene_run_id, latest.cast_member_instance_id,
-                      payload.body_take_id, payload.facial_take_id)
+                      payload.body_take_id, payload.facial_take_id, payload.voice_asset_id)
     row = PerformanceCompositionRevision(
         composition_id=composition_id, revision=latest.revision + 1, project_id=project_id,
         scene_run_id=latest.scene_run_id, cast_member_instance_id=latest.cast_member_instance_id,
         body_take_id=payload.body_take_id, facial_take_id=payload.facial_take_id,
         body_offset_ms=payload.body_offset_ms, facial_offset_ms=payload.facial_offset_ms,
+        voice_asset_id=payload.voice_asset_id, voice_offset_ms=payload.voice_offset_ms,
         label=payload.label.strip(), created_by_user_id=user.id,
     )
     db.add(row)

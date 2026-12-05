@@ -1429,6 +1429,34 @@ class PerformanceEventCreate(BaseModel):
     authority_epoch: int | None = Field(default=None, ge=1)
     payload: dict = Field(default_factory=dict)
 
+    @model_validator(mode="after")
+    def validate_camera_keyframe(self):
+        version = self.payload.get("track_version")
+        if self.event_type != "camera" and version is not None:
+            raise ValueError("Camera track metadata is only valid on camera events.")
+        if version is None:
+            return self
+        if isinstance(version, bool) or version != 1 or self.payload.get("keyframe") is not True:
+            raise ValueError("Camera keyframes must use track_version 1 and keyframe=true.")
+        for field_name in ("position", "target", "rotation_euler"):
+            vector = self.payload.get(field_name)
+            if not isinstance(vector, list) or len(vector) != 3 or any(
+                isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value)
+                for value in vector
+            ):
+                raise ValueError(f"Camera keyframe {field_name} must contain three finite coordinates.")
+        for field_name in ("fov_degrees", "focus_distance_m", "focal_length_mm"):
+            value = self.payload.get(field_name)
+            if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+                raise ValueError(f"Camera keyframe {field_name} must be finite.")
+            invalid = (
+                value <= 0 if field_name in ("fov_degrees", "focal_length_mm")
+                else value < 0
+            ) or (field_name == "fov_degrees" and value >= 179)
+            if invalid:
+                raise ValueError(f"Camera keyframe {field_name} is outside its valid range.")
+        return self
+
 
 class PerformanceCaptureChunkCreate(BaseModel):
     chunk_index: int = Field(ge=0)
@@ -1505,6 +1533,59 @@ class PerformanceCaptureTakeRead(BaseModel):
     sample_count: int = 0
 
 
+
+
+class CaptureClockAnchor(BaseModel):
+    source_timestamp_ms: float = Field(ge=0, allow_inf_nan=False)
+    scene_timestamp_ms: float = Field(ge=0, allow_inf_nan=False)
+
+
+class CaptureChannelEnvelope(BaseModel):
+    channel: Literal["body", "face", "voice", "camera"]
+    source: str = Field(min_length=1, max_length=120)
+    device: dict = Field(default_factory=dict)
+    clock_id: str = Field(min_length=1, max_length=120)
+    anchors: list[CaptureClockAnchor] = Field(min_length=1, max_length=100)
+    expected_interval_ms: float = Field(gt=0, le=60000, allow_inf_nan=False)
+    calibration_snapshot: dict = Field(default_factory=dict)
+    capture_started_at: datetime | None = None
+    capture_ended_at: datetime | None = None
+
+    @field_validator("source", "clock_id")
+    @classmethod
+    def clean_identity(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("Capture source and clock identity cannot be blank.")
+        return value
+
+    @model_validator(mode="after")
+    def validate_clock_anchors(self):
+        for previous, current in zip(self.anchors, self.anchors[1:]):
+            if current.source_timestamp_ms <= previous.source_timestamp_ms:
+                raise ValueError("Clock source anchors must increase strictly.")
+            if current.scene_timestamp_ms <= previous.scene_timestamp_ms:
+                raise ValueError("Clock scene anchors must increase strictly.")
+        if self.capture_started_at and self.capture_ended_at and self.capture_ended_at < self.capture_started_at:
+            raise ValueError("Capture end time cannot precede capture start time.")
+        return self
+
+
+class CaptureMetadataEnvelope(BaseModel):
+    schema_version: Literal[1] = 1
+    clock_id: str = Field(min_length=1, max_length=120)
+    channels: list[CaptureChannelEnvelope] = Field(min_length=1, max_length=4)
+
+    @model_validator(mode="after")
+    def validate_channels(self):
+        names = [channel.channel for channel in self.channels]
+        if len(names) != len(set(names)):
+            raise ValueError("Capture metadata cannot contain duplicate channel names.")
+        if any(channel.clock_id != self.clock_id for channel in self.channels):
+            raise ValueError("All capture channels must target this SceneRun clock.")
+        return self
+
+
 class PerformanceTakeCreate(BaseModel):
     title: str = Field(default="Take", min_length=1, max_length=160)
     cast_member_instance_id: uuid.UUID | None = None
@@ -1542,11 +1623,68 @@ class PerformanceTakeRead(BaseModel):
     status: str
     camera_snapshot: dict
     state_snapshot: dict = Field(default_factory=dict)
+    capture_metadata: dict | None = None
     duration_ms: int | None
     created_by_user_id: uuid.UUID
     created_at: datetime
     finalized_at: datetime | None
     events: list[PerformanceEventRead] = Field(default_factory=list)
+
+
+class CameraTrackKeyframe(BaseModel):
+    timestamp_ms: int = Field(ge=0, strict=True)
+    position: tuple[float, float, float]
+    target: tuple[float, float, float]
+    rotation_euler: tuple[float, float, float]
+    fov_degrees: float
+    focus_distance_m: float = Field(ge=0)
+    focal_length_mm: float = Field(gt=0)
+
+    @field_validator("position", "target", "rotation_euler", mode="before")
+    @classmethod
+    def validate_camera_vector(cls, value):
+        if not isinstance(value, (list, tuple)) or len(value) != 3 or any(
+            isinstance(item, bool) or not isinstance(item, (int, float)) or not math.isfinite(item)
+            for item in value
+        ):
+            raise ValueError("Camera vectors must contain exactly three finite numeric coordinates.")
+        return tuple(float(item) for item in value)
+
+    @field_validator("fov_degrees", "focus_distance_m", "focal_length_mm", mode="before")
+    @classmethod
+    def validate_camera_optics(cls, value):
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+            raise ValueError("Camera optical values must be finite numbers.")
+        return float(value)
+
+    @model_validator(mode="after")
+    def validate_optics(self):
+        if not 0 < self.fov_degrees < 179:
+            raise ValueError("Camera FOV must be between 0 and 179 degrees.")
+        if self.focus_distance_m < 0 or self.focal_length_mm <= 0:
+            raise ValueError("Focus distance cannot be negative and focal length must be positive.")
+        return self
+
+
+class CameraTrackSave(BaseModel):
+    expected_revision: int = Field(ge=0, strict=True)
+    keyframes: list[CameraTrackKeyframe] = Field(max_length=500)
+
+    @field_validator("keyframes")
+    @classmethod
+    def validate_camera_track_order(cls, keyframes):
+        timestamps = [frame.timestamp_ms for frame in keyframes]
+        if timestamps != sorted(timestamps) or len(timestamps) != len(set(timestamps)):
+            raise ValueError("Camera keyframe timestamps must be strictly increasing and unique.")
+        return keyframes
+
+
+class CameraTrackRead(BaseModel):
+    take_id: uuid.UUID
+    revision: int
+    keyframes: list[CameraTrackKeyframe] = Field(default_factory=list)
+    created_by_user_id: uuid.UUID | None = None
+    created_at: datetime | None = None
 
 
 class SceneRunStatusUpdate(BaseModel):
@@ -1908,7 +2046,6 @@ class HumanoidRigProfileData(BaseModel):
             raise ValueError("A rig bone can only be assigned to one canonical segment.")
         allowed_pairs = {
             ("pelvis", "spine"), ("spine", "chest"), ("chest", "neck"), ("neck", "head"),
-            ("chest", "left_shoulder"), ("chest", "right_shoulder"),
             ("left_shoulder", "left_elbow"), ("left_elbow", "left_wrist"),
             ("right_shoulder", "right_elbow"), ("right_elbow", "right_wrist"),
             ("left_hip", "left_knee"), ("left_knee", "left_ankle"),

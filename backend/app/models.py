@@ -925,6 +925,8 @@ class PerformanceTake(Base):
     status: Mapped[str] = mapped_column(String(20), default="recording", nullable=False)
     camera_snapshot: Mapped[dict] = mapped_column(JSON, default=dict, nullable=False)
     state_snapshot: Mapped[dict] = mapped_column(JSON, default=dict, nullable=False)
+    # Nullable for legacy takes; frozen when the take is finalized.
+    capture_metadata: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     duration_ms: Mapped[int | None] = mapped_column(Integer, nullable=True)
     created_by_user_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("users.id", ondelete="RESTRICT"), nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
@@ -972,6 +974,21 @@ class PerformanceEvent(Base):
     payload: Mapped[dict] = mapped_column(JSON, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
+
+
+class CameraTrackRevision(Base):
+    """Append-only editorial revision of a take's camera keyframe track."""
+    __tablename__ = "camera_track_revisions"
+    __table_args__ = (
+        UniqueConstraint("take_id", "revision", name="uq_camera_track_revisions_take_revision"),
+        CheckConstraint("revision >= 1", name="ck_camera_track_revisions_positive_revision"),
+    )
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    take_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("performance_takes.id", ondelete="CASCADE"), nullable=False)
+    revision: Mapped[int] = mapped_column(Integer, nullable=False)
+    keyframes: Mapped[list] = mapped_column(JSON, nullable=False)
+    created_by_user_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("users.id", ondelete="RESTRICT"), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
 class ProductionVideoAsset(Base):
@@ -1297,6 +1314,7 @@ class PerformanceCompositionRevision(Base):
         CheckConstraint("revision >= 1", name="ck_performance_composition_revision_number"),
         CheckConstraint("body_offset_ms BETWEEN -3600000 AND 3600000", name="ck_performance_composition_body_offset"),
         CheckConstraint("facial_offset_ms BETWEEN -3600000 AND 3600000", name="ck_performance_composition_facial_offset"),
+        CheckConstraint("voice_offset_ms BETWEEN -3600000 AND 3600000", name="ck_performance_composition_voice_offset"),
         Index("ix_performance_composition_run_cast", "scene_run_id", "cast_member_instance_id"),
         Index("ix_performance_composition_created", "composition_id", "created_at"),
     )
@@ -1310,6 +1328,8 @@ class PerformanceCompositionRevision(Base):
     facial_take_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("facial_performance_takes.id", ondelete="RESTRICT"), nullable=False)
     body_offset_ms: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     facial_offset_ms: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    voice_asset_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, ForeignKey("production_media_assets.id", ondelete="RESTRICT"), nullable=True)
+    voice_offset_ms: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     label: Mapped[str] = mapped_column(String(160), default="Synchronized performance", nullable=False)
     created_by_user_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("users.id", ondelete="RESTRICT"), nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)

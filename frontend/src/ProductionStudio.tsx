@@ -1,4 +1,4 @@
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, useEffect, useRef, useState } from "react";
 import { Activity, Camera, Check, ChevronDown, ChevronUp, Clapperboard, Download, Film, Lock, Pause, Play, Plus, Radio, Save, Square, UserRound, Video } from "lucide-react";
 import ThreeSceneViewport from "./ThreeSceneViewport";
 import type { SceneProductionAsset } from "./productionScene";
@@ -7,6 +7,8 @@ import ProductionVideoExport from "./ProductionVideoExport";
 import MotionCaptureSetup from "./MotionCaptureSetup";
 import FaceCapturePanel from "./FaceCapturePanel";
 import PerformanceComposer from "./PerformanceComposer";
+import type { CameraKeyframe, CameraPoseSnapshot } from "./cameraTrack";
+import CameraTrackEditor from "./CameraTrackEditor";
 
 type SceneOption = { id: string; title: string };
 type Member = { id: string; user_id: string | null; display_name: string | null; email: string | null; role: string; status: string };
@@ -68,6 +70,11 @@ export default function ProductionStudio({ projectId, phase, scenes, members, cu
   const [eventInstanceId, setEventInstanceId] = useState("");
   const [durationInput, setDurationInput] = useState("30000");
   const [cameraPreset, setCameraPreset] = useState<CameraPreset>("wide");
+  const cameraSnapshotRef = useRef<CameraPoseSnapshot | null>(null);
+  const cameraSnapshotReadyRef = useRef(false);
+  const cameraClockAnchorRef = useRef<{ runId: string; sourceTimestampMs: number; sceneTimestampMs: number } | null>(null);
+  const [cameraSnapshotReady, setCameraSnapshotReady] = useState(false);
+  const [cameraTrackOverride, setCameraTrackOverride] = useState<{ takeId: string; keyframes: CameraKeyframe[] } | null>(null);
   const [replayData, setReplayData] = useState<ReplayData | null>(null);
   const [playheadMs, setPlayheadMs] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
@@ -291,14 +298,59 @@ export default function ProductionStudio({ projectId, phase, scenes, members, cu
     }, "Performance event appended to the take.");
   }
 
+  function captureCameraSnapshot(snapshot: CameraPoseSnapshot) {
+    cameraSnapshotRef.current = snapshot;
+    if (!cameraSnapshotReadyRef.current) {
+      cameraSnapshotReadyRef.current = true;
+      setCameraSnapshotReady(true);
+    }
+  }
+
+  function nextSceneClockSample(run: SceneRun, latestTimestampMs: number) {
+    const sourceTimestampMs = performance.now();
+    let anchor = cameraClockAnchorRef.current;
+    if (!anchor || anchor.runId !== run.id) {
+      const startedAtMs = run.started_at ? Date.parse(run.started_at) : Number.NaN;
+      const sceneTimestampMs = Number.isFinite(startedAtMs) ? Math.max(0, Date.now() - startedAtMs) : 0;
+      anchor = { runId: run.id, sourceTimestampMs, sceneTimestampMs };
+      cameraClockAnchorRef.current = anchor;
+    }
+    const mappedSceneTimestampMs = anchor.sceneTimestampMs + (sourceTimestampMs - anchor.sourceTimestampMs);
+    return {
+      timestamp_ms: Math.max(0, Math.round(mappedSceneTimestampMs), latestTimestampMs + 1),
+      source_timestamp_ms: sourceTimestampMs,
+      clock_mapping: {
+        source: "browser.performance.now",
+        anchor_source_timestamp_ms: anchor.sourceTimestampMs,
+        anchor_scene_timestamp_ms: anchor.sceneTimestampMs,
+      },
+    };
+  }
+
+  async function recordCameraKeyframe() {
+    const snapshot = cameraSnapshotRef.current;
+    if (!selectedTake || selectedTake.status !== "recording" || !selectedRun || !snapshot) return;
+    await perform(async () => {
+      const latest = Math.max(-1, ...selectedTake.events.map(item => item.timestamp_ms));
+      const clock = nextSceneClockSample(selectedRun, latest);
+      await appendEvent("camera", clock.timestamp_ms, {
+        track_version: 1, keyframe: true, ...snapshot,
+        source_timestamp_ms: clock.source_timestamp_ms, clock_mapping: clock.clock_mapping,
+      });
+      setEventTimestamp(String(clock.timestamp_ms + 250));
+    }, "Camera keyframe recorded on the SceneRun clock.");
+  }
+
   async function changeCamera(preset: CameraPreset) {
     setCameraPreset(preset);
     if (selectedTake?.status === "recording" && selectedTake.scene_run_id === selectedRun?.id) {
       await perform(async () => {
-        const started = selectedRun?.started_at ? new Date(selectedRun.started_at).getTime() : Date.now();
-        const timestamp = Math.max(0, Date.now() - started);
-        await appendEvent("camera", timestamp, { preset });
-        setEventTimestamp(String(timestamp + 250));
+        const latest = Math.max(-1, ...selectedTake.events.map(item => item.timestamp_ms));
+        const clock = nextSceneClockSample(selectedRun!, latest);
+        await appendEvent("camera", clock.timestamp_ms, {
+          preset, source_timestamp_ms: clock.source_timestamp_ms, clock_mapping: clock.clock_mapping,
+        });
+        setEventTimestamp(String(clock.timestamp_ms + 250));
       }, "Virtual camera cut recorded.");
     }
   }
@@ -439,10 +491,14 @@ export default function ProductionStudio({ projectId, phase, scenes, members, cu
       <section className="production-panel production-runtime-panel">
         <div className="casting-panel-heading"><div><div className="section-kicker">LIVE SET</div><h3>{selectedRun?.scene_title || "Select a scene run"}</h3></div><Camera size={17} /></div>
         {selectedRun ? <>
-          <ThreeSceneViewport castMembers={selectedRun.cast_members} productionAssets={productionAssets} sceneLocationId={selectedRun.location_id} sceneTitle={selectedRun.scene_title} cameraPreset={cameraPreset} replayEvents={selectedTake?.scene_run_id === selectedRun.id ? replayData?.events || [] : []} playheadMs={playheadMs} />
+          <ThreeSceneViewport castMembers={selectedRun.cast_members} productionAssets={productionAssets} sceneLocationId={selectedRun.location_id} sceneTitle={selectedRun.scene_title} cameraPreset={cameraPreset} replayEvents={selectedTake?.scene_run_id === selectedRun.id ? (selectedTake.status === "recording" ? selectedTake.events : replayData?.events || selectedTake.events) : []} playheadMs={playheadMs} onCameraSnapshot={captureCameraSnapshot} cameraTrackOverride={cameraTrackOverride && cameraTrackOverride.takeId === selectedTake?.id ? cameraTrackOverride.keyframes : undefined} />
           <label className="production-camera-select">Virtual camera<select value={cameraPreset} disabled={selectedRun.status !== "running"} onChange={event => changeCamera(event.target.value as CameraPreset)}>
             <option value="wide">Wide master</option><option value="close">Close-up</option><option value="overhead">Overhead</option><option value="reverse">Reverse angle</option>
           </select></label>
+          {writable && selectedTake?.status === "recording" && selectedTake.scene_run_id === selectedRun.id && <div className="production-camera-track-controls">
+            <button type="button" className="secondary-button" disabled={busy || !cameraSnapshotReady} onClick={recordCameraKeyframe}><Camera size={12} /> Record camera keyframe</button>
+            <span>{selectedTake.events.filter(event => event.event_type === "camera" && event.payload.track_version === 1).length} camera keyframes · manual marks</span>
+          </div>}
           <div className="production-run-controls">
             <span className={`production-status ${selectedRun.status}`}>{selectedRun.status}</span>
             {writable && selectedRun.status === "prepared" && <button className="primary-button" disabled={busy} onClick={() => transitionRun("running")}><Play size={13} /> Start run</button>}
@@ -517,6 +573,15 @@ export default function ProductionStudio({ projectId, phase, scenes, members, cu
               <div className="replay-event-strip">{replayData.events.map(event => <button key={event.id} type="button" className={playheadMs >= event.timestamp_ms ? "active" : ""} onClick={() => { setIsPlaying(false); setPlayheadMs(event.timestamp_ms); }}><small>{event.timestamp_ms} ms</small><strong>{event.event_type}</strong></button>)}</div>
               <p className="muted-note">Recorded position, rotation, scale and camera preset events are reconstructed where payloads contain supported values. This is event playback, not a deterministic physics or skeletal-animation replay.</p>
             </div>
+            {selectedTake && ["finalized", "selected"].includes(selectedTake.status) && <CameraTrackEditor
+              projectId={projectId}
+              takeId={selectedTake.id}
+              durationMs={selectedTake.duration_ms ?? replayData.duration_ms}
+              playheadMs={playheadMs}
+              editable={writable}
+              onSeek={timestamp => { setIsPlaying(false); setPlayheadMs(timestamp); }}
+              onTrackChange={keyframes => setCameraTrackOverride({ takeId: selectedTake.id, keyframes })}
+            />}
             <div className="replay-annotations">
               <div className="section-kicker">DIRECTOR NOTES</div>
               <form className="production-inline-form" onSubmit={async event => {
