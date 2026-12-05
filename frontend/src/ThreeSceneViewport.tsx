@@ -3,7 +3,7 @@ import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { createCharacterRig, type SceneProductionAsset } from "./productionScene";
-import { focalLengthFromFov, sampleCameraTrack, type CameraPoseSnapshot } from "./cameraTrack";
+import { focalLengthFromFov, sampleCameraTrack, type CameraKeyframe, type CameraPoseSnapshot } from "./cameraTrack";
 
 type CastVisual = {
   id: string;
@@ -31,6 +31,7 @@ type Props = {
   productionAssets?: SceneProductionAsset[];
   sceneLocationId?: string | null;
   onCameraSnapshot?: (snapshot: CameraPoseSnapshot) => void;
+  cameraTrackOverride?: CameraKeyframe[];
 };
 
 const CAMERA_POSITIONS: Record<CameraPreset, [number, number, number]> = {
@@ -128,6 +129,7 @@ export default function ThreeSceneViewport({
   productionAssets = [],
   sceneLocationId = null,
   onCameraSnapshot,
+  cameraTrackOverride,
 }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const sceneRef = useRef<THREE.Scene | null>(null);
@@ -359,7 +361,7 @@ export default function ThreeSceneViewport({
     const cameraEvents = replayEvents
       .filter((event) => event.event_type === "camera")
       .sort((a, b) => a.timestamp_ms - b.timestamp_ms);
-    const keyframes = cameraEvents
+    const sourceKeyframes = cameraEvents
       .filter(event => event.payload.track_version === 1 && event.payload.keyframe === true)
       .map(event => ({
         timestamp_ms: event.timestamp_ms,
@@ -370,6 +372,7 @@ export default function ThreeSceneViewport({
         focus_distance_m: event.payload.focus_distance_m,
         focal_length_mm: event.payload.focal_length_mm,
       }));
+    const keyframes = cameraTrackOverride ?? sourceKeyframes;
     const presets = cameraEvents.filter(event =>
       event.payload.preset === "wide" || event.payload.preset === "close" ||
       event.payload.preset === "overhead" || event.payload.preset === "reverse"
@@ -406,7 +409,7 @@ export default function ThreeSceneViewport({
       else controls.target.set(0, 1, 0);
     }
     controls.update();
-  }, [cameraPreset, replayEvents, playheadMs]);
+  }, [cameraPreset, replayEvents, playheadMs, cameraTrackOverride]);
 
   useEffect(() => {
     for (const [memberId, rig] of rigsRef.current.entries()) {
