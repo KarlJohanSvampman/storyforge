@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { AudioLines, Link2, RefreshCw, Save } from "lucide-react";
+import VoiceBooth from "./VoiceBooth";
 import type { SceneCastMember, SceneProductionAsset } from "./productionScene";
 import PerformancePlaybackPanel from "./PerformancePlaybackPanel";
 import MultiActorPerformancePanel from "./MultiActorPerformancePanel";
@@ -64,6 +65,7 @@ export default function PerformanceComposer({projectId,sceneRunId,castMembers,pr
  return <section className="production-panel performance-composer">
   <div className="casting-panel-heading"><div><div className="section-kicker">M2.3.15 · PERFORMANCE COMPOSER</div><h3>Synchronize body, face & voice</h3></div><AudioLines size={18}/></div>
   <p className="muted-note">Body, facial and optional voice recordings remain independent Actor performance assets. Align them on the scene-run clock, then save an immutable composition revision. Positive offsets delay a channel; negative offsets advance it.</p>
+  <VoiceBooth projectId={projectId} editable={editable} actorLabel={castMembers.find(member=>member.id===castId)?.character_name_snapshot||castMembers.find(member=>member.id===castId)?.character_name||"selected actor"} onSaved={asset=>{setVoiceAssets(current=>[asset,...current.filter(item=>item.id!==asset.id)]);setVoiceAssetId(asset.id);setNotice("Voice recording linked. Set its scene offset and save the synchronized composition.");}}/>
   <div className="performance-composer-grid">
    <label>Actor / cast member<select value={castId} onChange={e=>{setCastId(e.target.value);setEditing(null)}}>{castMembers.map(c=><option key={c.id} value={c.id}>{c.character_name_snapshot||c.character_name||"Character"} · {c.actor_name_snapshot||c.actor_name||"Actor"}</option>)}</select></label>
    <label>Body take<select value={bodyId} onChange={e=>setBodyId(e.target.value)}><option value="">Choose finalized body take…</option>{bodies.map(t=><option key={t.id} value={t.id}>{t.title} · {ms(t.duration_ms)}</option>)}</select></label>

@@ -1051,3 +1051,16 @@ a { color: inherit; text-decoration: none; }
 .camera-track-keyframe-fields fieldset label{min-width:0}
 .camera-track-editor-actions{display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin-top:10px}
 @media(max-width:720px){.camera-track-keyframe-fields{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+
+/* Browser dialogue recording */
+.voice-booth{display:grid;gap:9px;margin:12px 0;padding:12px;border:1px solid #465240;border-radius:7px;background:#171e18}
+.voice-booth-heading{display:flex;justify-content:space-between;align-items:center;color:#dce5d5}
+.voice-booth-heading>div{display:grid;gap:4px}.voice-booth-heading strong{font-size:12px}
+.voice-booth-controls,.voice-booth-actions{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+.voice-booth-controls>span{font-size:10px;color:#aab69f;font-variant-numeric:tabular-nums}
+.voice-booth-controls .voice-booth-live{color:#f0a18d}
+.voice-booth-review{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
+.voice-booth-review label{display:grid;gap:5px;color:#c5cfbd;font-size:10px}
+.voice-booth-review input{width:100%;padding:8px;border:1px solid #465240;border-radius:4px;background:#111812;color:#e0e8d9;font:inherit}
+.voice-booth-review audio{width:100%;height:34px}
