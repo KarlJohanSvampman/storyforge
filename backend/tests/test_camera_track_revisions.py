@@ -54,6 +54,11 @@ def test_camera_track_revision_rejects_boolean_revision():
     with pytest.raises(ValidationError):
         CameraTrackSave.model_validate({"expected_revision": True, "keyframes": []})
 
+    invalid_timestamp = frame()
+    invalid_timestamp["timestamp_ms"] = True
+    with pytest.raises(ValidationError):
+        CameraTrackSave.model_validate({"expected_revision": 0, "keyframes": [invalid_timestamp]})
+
 
 def test_camera_track_revision_caps_keyframe_count():
     with pytest.raises(ValidationError):
