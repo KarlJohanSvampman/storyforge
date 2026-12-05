@@ -277,11 +277,11 @@ def _camera_track_read(db: Session, take: PerformanceTake) -> CameraTrackRead:
             PerformanceEvent.event_type == "camera",
         ).order_by(PerformanceEvent.timestamp_ms, PerformanceEvent.sequence_number)
     ).all()
-    keyframes = []
+    keyframes_by_timestamp = {}
     for event in source_events:
         payload = event.payload or {}
         if payload.get("track_version") == 1 and payload.get("keyframe") is True:
-            keyframes.append(CameraTrackSave.model_validate({
+            keyframes_by_timestamp[event.timestamp_ms] = CameraTrackSave.model_validate({
                 "expected_revision": 0,
                 "keyframes": [{
                     "timestamp_ms": event.timestamp_ms,
@@ -290,7 +290,10 @@ def _camera_track_read(db: Session, take: PerformanceTake) -> CameraTrackRead:
                         "focus_distance_m", "focal_length_mm",
                     )},
                 }],
-            }).keyframes[0])
+            }).keyframes[0]
+    # Legacy event streams allowed equal timestamps. The last sequence at one instant
+    # is the deterministic baseline shown in the editable track; source events stay intact.
+    keyframes = [keyframes_by_timestamp[timestamp] for timestamp in sorted(keyframes_by_timestamp)]
     return CameraTrackRead(take_id=take.id, revision=0, keyframes=keyframes)
 
 
