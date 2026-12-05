@@ -1026,3 +1026,28 @@ a { color: inherit; text-decoration: none; }
 .multi-actor-composition-selectors{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:8px}
 .multi-actor-composition-selectors label{display:grid;gap:4px;color:#c5cfbd;font-size:10px}
 .multi-actor-composition-selectors select{min-width:0;width:100%;padding:7px;border:1px solid var(--panel-border,rgba(180,195,170,.22));border-radius:6px;background:var(--input-bg,#202820);color:inherit;font:inherit}
+
+
+/* M2.3.19 camera performance track controls */
+.production-camera-track-controls{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:8px 0 12px}
+.production-camera-track-controls>span{color:#9eaa96;font-size:9px}
+
+
+/* M2.3.20 non-destructive camera track editor */
+.camera-track-editor{margin:14px 0;padding:14px;border:1px solid #46533f;border-radius:6px;background:#1a211a}
+.camera-track-editor-heading{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.camera-track-editor-heading h4{display:flex;align-items:center;gap:7px;margin:6px 0;font-size:13px}
+.camera-track-editor-heading>span{font-size:9px;color:#b8c5a8}
+.camera-track-keyframe-strip{display:flex;gap:6px;overflow-x:auto;padding:8px 0}
+.camera-track-keyframe-strip button{display:grid;gap:4px;min-width:88px;padding:8px;border:1px solid #46533f;border-radius:4px;background:#20291f;color:#c5cfb9;text-align:left;cursor:pointer}
+.camera-track-keyframe-strip button.selected{border-color:#c4d58a;background:#303c2c;color:#f0f3e8}
+.camera-track-keyframe-strip small{font-size:8px;letter-spacing:1px;color:#9eaa96}
+.camera-track-keyframe-strip strong{font-size:10px}
+.camera-track-keyframe-fields{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;margin:8px 0}
+.camera-track-keyframe-fields label{display:grid;gap:4px;color:#b8c5ae;font-size:9px}
+.camera-track-keyframe-fields input{width:100%;min-width:0;padding:7px;border:1px solid #46533f;border-radius:4px;background:#121812;color:#edf0e7;font:inherit;font-size:10px}
+.camera-track-keyframe-fields fieldset{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;min-width:0;margin:0;padding:7px;border:1px solid #46533f;border-radius:4px}
+.camera-track-keyframe-fields legend{padding:0 4px;color:#aab69e;font-size:9px}
+.camera-track-keyframe-fields fieldset label{min-width:0}
+.camera-track-editor-actions{display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin-top:10px}
+@media(max-width:720px){.camera-track-keyframe-fields{grid-template-columns:repeat(2,minmax(0,1fr))}}

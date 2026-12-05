@@ -1429,6 +1429,34 @@ class PerformanceEventCreate(BaseModel):
     authority_epoch: int | None = Field(default=None, ge=1)
     payload: dict = Field(default_factory=dict)
 
+    @model_validator(mode="after")
+    def validate_camera_keyframe(self):
+        version = self.payload.get("track_version")
+        if self.event_type != "camera" and version is not None:
+            raise ValueError("Camera track metadata is only valid on camera events.")
+        if version is None:
+            return self
+        if isinstance(version, bool) or version != 1 or self.payload.get("keyframe") is not True:
+            raise ValueError("Camera keyframes must use track_version 1 and keyframe=true.")
+        for field_name in ("position", "target", "rotation_euler"):
+            vector = self.payload.get(field_name)
+            if not isinstance(vector, list) or len(vector) != 3 or any(
+                isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value)
+                for value in vector
+            ):
+                raise ValueError(f"Camera keyframe {field_name} must contain three finite coordinates.")
+        for field_name in ("fov_degrees", "focus_distance_m", "focal_length_mm"):
+            value = self.payload.get(field_name)
+            if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+                raise ValueError(f"Camera keyframe {field_name} must be finite.")
+            invalid = (
+                value <= 0 if field_name in ("fov_degrees", "focal_length_mm")
+                else value < 0
+            ) or (field_name == "fov_degrees" and value >= 179)
+            if invalid:
+                raise ValueError(f"Camera keyframe {field_name} is outside its valid range.")
+        return self
+
 
 class PerformanceCaptureChunkCreate(BaseModel):
     chunk_index: int = Field(ge=0)
@@ -1601,6 +1629,62 @@ class PerformanceTakeRead(BaseModel):
     created_at: datetime
     finalized_at: datetime | None
     events: list[PerformanceEventRead] = Field(default_factory=list)
+
+
+class CameraTrackKeyframe(BaseModel):
+    timestamp_ms: int = Field(ge=0, strict=True)
+    position: tuple[float, float, float]
+    target: tuple[float, float, float]
+    rotation_euler: tuple[float, float, float]
+    fov_degrees: float
+    focus_distance_m: float = Field(ge=0)
+    focal_length_mm: float = Field(gt=0)
+
+    @field_validator("position", "target", "rotation_euler", mode="before")
+    @classmethod
+    def validate_camera_vector(cls, value):
+        if not isinstance(value, (list, tuple)) or len(value) != 3 or any(
+            isinstance(item, bool) or not isinstance(item, (int, float)) or not math.isfinite(item)
+            for item in value
+        ):
+            raise ValueError("Camera vectors must contain exactly three finite numeric coordinates.")
+        return tuple(float(item) for item in value)
+
+    @field_validator("fov_degrees", "focus_distance_m", "focal_length_mm", mode="before")
+    @classmethod
+    def validate_camera_optics(cls, value):
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+            raise ValueError("Camera optical values must be finite numbers.")
+        return float(value)
+
+    @model_validator(mode="after")
+    def validate_optics(self):
+        if not 0 < self.fov_degrees < 179:
+            raise ValueError("Camera FOV must be between 0 and 179 degrees.")
+        if self.focus_distance_m < 0 or self.focal_length_mm <= 0:
+            raise ValueError("Focus distance cannot be negative and focal length must be positive.")
+        return self
+
+
+class CameraTrackSave(BaseModel):
+    expected_revision: int = Field(ge=0, strict=True)
+    keyframes: list[CameraTrackKeyframe] = Field(max_length=500)
+
+    @field_validator("keyframes")
+    @classmethod
+    def validate_camera_track_order(cls, keyframes):
+        timestamps = [frame.timestamp_ms for frame in keyframes]
+        if timestamps != sorted(timestamps) or len(timestamps) != len(set(timestamps)):
+            raise ValueError("Camera keyframe timestamps must be strictly increasing and unique.")
+        return keyframes
+
+
+class CameraTrackRead(BaseModel):
+    take_id: uuid.UUID
+    revision: int
+    keyframes: list[CameraTrackKeyframe] = Field(default_factory=list)
+    created_by_user_id: uuid.UUID | None = None
+    created_at: datetime | None = None
 
 
 class SceneRunStatusUpdate(BaseModel):

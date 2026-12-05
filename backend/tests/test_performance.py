@@ -68,3 +68,83 @@ def test_performance_event_sequence_and_finalized_immutability() -> None:
         json=[{"sequence_number": 0, "timestamp_ms": 0, "event_type": "cue", "payload": {}}],
     )
     assert after.status_code == 409
+
+
+def test_camera_track_editor_creates_non_destructive_optimistic_revisions() -> None:
+    client, project_id, scene_id, _, _ = _scene_with_casting("Camera track revision integration")
+    run = client.post(f"/api/projects/{project_id}/scene-runs", json={"scene_id": scene_id}).json()
+    take = client.post(
+        f"/api/projects/{project_id}/scene-runs/{run['id']}/takes",
+        json={"title": "Camera edit source"},
+    ).json()
+    source_keyframes = [
+        {
+            "sequence_number": 0, "timestamp_ms": 100, "event_type": "camera",
+            "payload": {
+                "track_version": 1, "keyframe": True,
+                "position": [1.0, 2.0, 4.0], "target": [0.0, 1.0, 0.0],
+                "rotation_euler": [0.0, 0.1, 0.0],
+                "fov_degrees": 44.0, "focus_distance_m": 4.12, "focal_length_mm": 29.8,
+            },
+        },
+        {
+            "sequence_number": 1, "timestamp_ms": 200, "event_type": "camera",
+            "payload": {
+                "track_version": 1, "keyframe": True,
+                "position": [2.0, 2.0, 4.0], "target": [0.0, 1.0, 0.0],
+                "rotation_euler": [0.0, 0.2, 0.0],
+                "fov_degrees": 50.0, "focus_distance_m": 4.5, "focal_length_mm": 25.7,
+            },
+        },
+        {
+            "sequence_number": 2, "timestamp_ms": 200, "event_type": "camera",
+            "payload": {
+                "track_version": 1, "keyframe": True,
+                "position": [2.5, 2.0, 4.0], "target": [0.0, 1.0, 0.0],
+                "rotation_euler": [0.0, 0.25, 0.0],
+                "fov_degrees": 52.0, "focus_distance_m": 4.6, "focal_length_mm": 24.7,
+            },
+        },
+    ]
+    appended = client.post(
+        f"/api/projects/{project_id}/takes/{take['id']}/events",
+        json=source_keyframes,
+    )
+    assert appended.status_code == 200, appended.text
+    finalized = client.post(
+        f"/api/projects/{project_id}/takes/{take['id']}/finalize",
+        json={"duration_ms": 300},
+    )
+    assert finalized.status_code == 200
+
+    track_url = f"/api/projects/{project_id}/takes/{take['id']}/camera-track"
+    baseline = client.get(track_url)
+    assert baseline.status_code == 200, baseline.text
+    assert baseline.json()["revision"] == 0
+    assert [item["timestamp_ms"] for item in baseline.json()["keyframes"]] == [100, 200]
+    assert baseline.json()["keyframes"][1]["position"] == [2.5, 2.0, 4.0]
+
+    edited_keyframes = baseline.json()["keyframes"]
+    edited_keyframes[0]["position"] = [3.0, 2.0, 4.0]
+    saved = client.put(track_url, json={"expected_revision": 0, "keyframes": edited_keyframes})
+    assert saved.status_code == 200, saved.text
+    assert saved.json()["revision"] == 1
+    assert saved.json()["keyframes"][0]["position"] == [3.0, 2.0, 4.0]
+
+    stale = client.put(track_url, json={"expected_revision": 0, "keyframes": edited_keyframes})
+    assert stale.status_code == 409
+
+    out_of_range = [dict(item) for item in edited_keyframes]
+    out_of_range[-1] = {**out_of_range[-1], "timestamp_ms": 301}
+    rejected = client.put(track_url, json={"expected_revision": 1, "keyframes": out_of_range})
+    assert rejected.status_code == 422
+
+    cleared = client.put(track_url, json={"expected_revision": 1, "keyframes": []})
+    assert cleared.status_code == 200, cleared.text
+    assert cleared.json()["revision"] == 2
+    assert cleared.json()["keyframes"] == []
+
+    original_take = client.get(f"/api/projects/{project_id}/takes/{take['id']}")
+    assert original_take.status_code == 200
+    assert len(original_take.json()["events"]) == 3
+    assert original_take.json()["events"][0]["payload"]["position"] == [1.0, 2.0, 4.0]

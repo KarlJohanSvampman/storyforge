@@ -3,6 +3,7 @@ import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { createCharacterRig, type SceneProductionAsset } from "./productionScene";
+import { focalLengthFromFov, sampleCameraTrack, type CameraKeyframe, type CameraPoseSnapshot } from "./cameraTrack";
 
 type CastVisual = {
   id: string;
@@ -29,6 +30,8 @@ type Props = {
   onCanvasReady?: (canvas: HTMLCanvasElement | null) => void;
   productionAssets?: SceneProductionAsset[];
   sceneLocationId?: string | null;
+  onCameraSnapshot?: (snapshot: CameraPoseSnapshot) => void;
+  cameraTrackOverride?: CameraKeyframe[];
 };
 
 const CAMERA_POSITIONS: Record<CameraPreset, [number, number, number]> = {
@@ -125,17 +128,23 @@ export default function ThreeSceneViewport({
   onCanvasReady,
   productionAssets = [],
   sceneLocationId = null,
+  onCameraSnapshot,
+  cameraTrackOverride,
 }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const sceneRef = useRef<THREE.Scene | null>(null);
   const rigsRef = useRef<Map<string, THREE.Group>>(new Map());
   const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
+  const cameraRotationOverrideRef = useRef<THREE.Vector3 | null>(null);
+  const cameraTrackPreviewActiveRef = useRef(false);
   const controlsRef = useRef<OrbitControls | null>(null);
   const titleSpriteRef = useRef<THREE.Sprite | null>(null);
   const fadePlaneRef = useRef<THREE.Mesh | null>(null);
   const onCanvasReadyRef = useRef(onCanvasReady);
+  const onCameraSnapshotRef = useRef(onCameraSnapshot);
 
   useEffect(() => { onCanvasReadyRef.current = onCanvasReady; }, [onCanvasReady]);
+  useEffect(() => { onCameraSnapshotRef.current = onCameraSnapshot; }, [onCameraSnapshot]);
 
   useEffect(() => {
     const element = host.current;
@@ -175,6 +184,19 @@ export default function ThreeSceneViewport({
     controls.target.set(0, 1, 0);
     controls.enableDamping = true;
     controls.maxPolarAngle = Math.PI * 0.48;
+    const publishCameraSnapshot = () => {
+      const target = controls.target;
+      onCameraSnapshotRef.current?.({
+        position: [camera.position.x, camera.position.y, camera.position.z],
+        target: [target.x, target.y, target.z],
+        rotation_euler: [camera.rotation.x, camera.rotation.y, camera.rotation.z],
+        fov_degrees: camera.fov,
+        focus_distance_m: camera.position.distanceTo(target),
+        focal_length_mm: focalLengthFromFov(camera.fov),
+      });
+    };
+    controls.addEventListener("change", publishCameraSnapshot);
+    publishCameraSnapshot();
 
     scene.add(new THREE.HemisphereLight(0xdde8d6, 0x343c32, 2.1));
     const key = new THREE.DirectionalLight(0xffe6c1, 3.1);
@@ -251,7 +273,11 @@ export default function ThreeSceneViewport({
     let frame = 0;
     const animate = () => {
       frame = requestAnimationFrame(animate);
-      controls.update();
+      if (!cameraTrackPreviewActiveRef.current) controls.update();
+      if (cameraRotationOverrideRef.current) {
+        const rotation = cameraRotationOverrideRef.current;
+        camera.rotation.set(rotation.x, rotation.y, rotation.z);
+      }
       renderer.render(scene, camera);
     };
     animate();
@@ -259,6 +285,7 @@ export default function ThreeSceneViewport({
     return () => {
       cancelAnimationFrame(frame);
       observer.disconnect();
+      controls.removeEventListener("change", publishCameraSnapshot);
       controls.dispose();
       rigsRef.current.clear();
       sceneRef.current = null;
@@ -337,24 +364,73 @@ export default function ThreeSceneViewport({
     const camera = cameraRef.current;
     const controls = controlsRef.current;
     if (!camera || !controls) return;
+    cameraTrackPreviewActiveRef.current = Boolean(cameraTrackOverride?.length);
+    controls.enabled = !cameraTrackPreviewActiveRef.current;
     const cameraEvents = replayEvents
-      .filter((event) => event.event_type === "camera" && event.timestamp_ms <= playheadMs)
+      .filter((event) => event.event_type === "camera")
       .sort((a, b) => a.timestamp_ms - b.timestamp_ms);
-    const latestCameraEvent = cameraEvents.length ? cameraEvents[cameraEvents.length - 1] : undefined;
-    const payload = latestCameraEvent?.payload || {};
-    const position = vectorFrom(payload.position);
-    const target = vectorFrom(payload.target);
-    if (position) camera.position.copy(position);
-    else {
-      const preset = typeof payload.preset === "string" && payload.preset in CAMERA_POSITIONS
-        ? payload.preset as CameraPreset
-        : cameraPreset;
-      camera.position.set(...CAMERA_POSITIONS[preset]);
+    const sourceKeyframes = cameraEvents
+      .filter(event => event.payload.track_version === 1 && event.payload.keyframe === true)
+      .map(event => ({
+        timestamp_ms: event.timestamp_ms,
+        position: event.payload.position,
+        target: event.payload.target,
+        rotation_euler: event.payload.rotation_euler,
+        fov_degrees: event.payload.fov_degrees,
+        focus_distance_m: event.payload.focus_distance_m,
+        focal_length_mm: event.payload.focal_length_mm,
+      }));
+    const keyframes = cameraTrackOverride ?? sourceKeyframes;
+    const presets = cameraEvents.filter(event =>
+      event.payload.preset === "wide" || event.payload.preset === "close" ||
+      event.payload.preset === "overhead" || event.payload.preset === "reverse"
+    );
+    const previousPreset = presets.filter(event => event.timestamp_ms <= playheadMs).slice(-1)[0];
+    const nextPreset = presets.find(event => event.timestamp_ms > playheadMs);
+    const activeKeyframes = keyframes.filter(frame =>
+      (!previousPreset || frame.timestamp_ms > previousPreset.timestamp_ms) &&
+      (!nextPreset || frame.timestamp_ms < nextPreset.timestamp_ms)
+    );
+    const sampled = sampleCameraTrack(activeKeyframes as Parameters<typeof sampleCameraTrack>[0], playheadMs);
+    if (previousPreset && !activeKeyframes.some(frame => frame.timestamp_ms <= playheadMs)) {
+      cameraRotationOverrideRef.current = null;
+      camera.position.set(...CAMERA_POSITIONS[previousPreset.payload.preset as CameraPreset]);
+      camera.fov = 44;
+      camera.updateProjectionMatrix();
+      controls.target.set(0, 1, 0);
+      camera.lookAt(controls.target);
+    } else if (sampled) {
+      camera.position.set(...sampled.position);
+      controls.target.set(...sampled.target);
+      cameraRotationOverrideRef.current = new THREE.Vector3(...sampled.rotation_euler);
+      camera.fov = sampled.fov_degrees;
+      camera.updateProjectionMatrix();
+    } else {
+      cameraRotationOverrideRef.current = null;
+      const cameraEventsAtPlayhead = cameraEvents.filter(event => event.timestamp_ms <= playheadMs);
+      const latestCameraEvent = cameraEventsAtPlayhead[cameraEventsAtPlayhead.length - 1];
+      const payload = latestCameraEvent?.payload || {};
+      const position = vectorFrom(payload.position);
+      const target = vectorFrom(payload.target);
+      if (position) camera.position.copy(position);
+      else {
+        const preset = typeof payload.preset === "string" && payload.preset in CAMERA_POSITIONS
+          ? payload.preset as CameraPreset
+          : cameraPreset;
+        camera.position.set(...CAMERA_POSITIONS[preset]);
+      }
+      if (target) controls.target.copy(target);
+      else controls.target.set(0, 1, 0);
+      camera.fov = 44;
+      camera.updateProjectionMatrix();
     }
-    if (target) controls.target.copy(target);
-    else controls.target.set(0, 1, 0);
-    controls.update();
-  }, [cameraPreset, replayEvents, playheadMs]);
+    if (!cameraTrackPreviewActiveRef.current) controls.update();
+    else if (!cameraRotationOverrideRef.current) camera.lookAt(controls.target);
+    if (cameraRotationOverrideRef.current) {
+      const rotation = cameraRotationOverrideRef.current;
+      camera.rotation.set(rotation.x, rotation.y, rotation.z);
+    }
+  }, [cameraPreset, replayEvents, playheadMs, cameraTrackOverride]);
 
   useEffect(() => {
     for (const [memberId, rig] of rigsRef.current.entries()) {

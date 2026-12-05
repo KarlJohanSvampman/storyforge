@@ -99,7 +99,7 @@ export function buildSynchronizationReport(channels: ChannelCapture[]): Synchron
       clock_id: channel.mapping.clock_id,
       sample_count: times.length,
       first_scene_timestamp_ms: times[0] ?? null,
-      last_scene_timestamp_ms: times.at(-1) ?? null,
+      last_scene_timestamp_ms: times.length ? times[times.length - 1] : null,
       median_interval_ms: median(intervals),
       gaps,
     } satisfies ChannelSyncReport;

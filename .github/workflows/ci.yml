@@ -2,7 +2,6 @@ name: CI
 
 on:
   pull_request:
-    branches: [main]
   push:
     branches: [main]
   workflow_dispatch:
@@ -100,6 +99,10 @@ jobs:
       - name: Run performance channel synchronization tests
         working-directory: frontend
         run: node --experimental-strip-types --test tests/performanceSync.test.mjs
+
+      - name: Run camera performance track tests
+        working-directory: frontend
+        run: npm run test:camera-track
 
       - name: Build frontend
         working-directory: frontend

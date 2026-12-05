@@ -8,7 +8,8 @@
     "build": "tsc -b && vite build",
     "preview": "vite preview --host 0.0.0.0",
     "test:motion": "node --experimental-strip-types --test tests/humanoidMotion.test.mjs",
-    "test:capture-sync": "node --experimental-strip-types --test tests/captureSynchronization.test.mjs"
+    "test:capture-sync": "node --experimental-strip-types --test tests/captureSynchronization.test.mjs",
+    "test:camera-track": "node --experimental-strip-types --test tests/cameraTrack.test.mjs"
   },
   "dependencies": {
     "@vitejs/plugin-react": "^4.4.1",
