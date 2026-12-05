@@ -1667,7 +1667,7 @@ class CameraTrackKeyframe(BaseModel):
 
 
 class CameraTrackSave(BaseModel):
-    expected_revision: int = Field(ge=0)
+    expected_revision: int = Field(ge=0, strict=True)
     keyframes: list[CameraTrackKeyframe] = Field(max_length=500)
 
     @field_validator("keyframes")
