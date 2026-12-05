@@ -7,7 +7,8 @@ import ProductionVideoExport from "./ProductionVideoExport";
 import MotionCaptureSetup from "./MotionCaptureSetup";
 import FaceCapturePanel from "./FaceCapturePanel";
 import PerformanceComposer from "./PerformanceComposer";
-import type { CameraPoseSnapshot } from "./cameraTrack";
+import type { CameraKeyframe, CameraPoseSnapshot } from "./cameraTrack";
+import CameraTrackEditor from "./CameraTrackEditor";
 
 type SceneOption = { id: string; title: string };
 type Member = { id: string; user_id: string | null; display_name: string | null; email: string | null; role: string; status: string };
@@ -73,6 +74,7 @@ export default function ProductionStudio({ projectId, phase, scenes, members, cu
   const cameraSnapshotReadyRef = useRef(false);
   const cameraClockAnchorRef = useRef<{ runId: string; sourceTimestampMs: number; sceneTimestampMs: number } | null>(null);
   const [cameraSnapshotReady, setCameraSnapshotReady] = useState(false);
+  const [cameraTrackOverride, setCameraTrackOverride] = useState<{ takeId: string; keyframes: CameraKeyframe[] } | null>(null);
   const [replayData, setReplayData] = useState<ReplayData | null>(null);
   const [playheadMs, setPlayheadMs] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
@@ -489,7 +491,7 @@ export default function ProductionStudio({ projectId, phase, scenes, members, cu
       <section className="production-panel production-runtime-panel">
         <div className="casting-panel-heading"><div><div className="section-kicker">LIVE SET</div><h3>{selectedRun?.scene_title || "Select a scene run"}</h3></div><Camera size={17} /></div>
         {selectedRun ? <>
-          <ThreeSceneViewport castMembers={selectedRun.cast_members} productionAssets={productionAssets} sceneLocationId={selectedRun.location_id} sceneTitle={selectedRun.scene_title} cameraPreset={cameraPreset} replayEvents={selectedTake?.scene_run_id === selectedRun.id ? (selectedTake.status === "recording" ? selectedTake.events : replayData?.events || selectedTake.events) : []} playheadMs={playheadMs} onCameraSnapshot={captureCameraSnapshot} />
+          <ThreeSceneViewport castMembers={selectedRun.cast_members} productionAssets={productionAssets} sceneLocationId={selectedRun.location_id} sceneTitle={selectedRun.scene_title} cameraPreset={cameraPreset} replayEvents={selectedTake?.scene_run_id === selectedRun.id ? (selectedTake.status === "recording" ? selectedTake.events : replayData?.events || selectedTake.events) : []} playheadMs={playheadMs} onCameraSnapshot={captureCameraSnapshot} cameraTrackOverride={cameraTrackOverride?.takeId === selectedTake?.id ? cameraTrackOverride.keyframes : undefined} />
           <label className="production-camera-select">Virtual camera<select value={cameraPreset} disabled={selectedRun.status !== "running"} onChange={event => changeCamera(event.target.value as CameraPreset)}>
             <option value="wide">Wide master</option><option value="close">Close-up</option><option value="overhead">Overhead</option><option value="reverse">Reverse angle</option>
           </select></label>
@@ -571,6 +573,15 @@ export default function ProductionStudio({ projectId, phase, scenes, members, cu
               <div className="replay-event-strip">{replayData.events.map(event => <button key={event.id} type="button" className={playheadMs >= event.timestamp_ms ? "active" : ""} onClick={() => { setIsPlaying(false); setPlayheadMs(event.timestamp_ms); }}><small>{event.timestamp_ms} ms</small><strong>{event.event_type}</strong></button>)}</div>
               <p className="muted-note">Recorded position, rotation, scale and camera preset events are reconstructed where payloads contain supported values. This is event playback, not a deterministic physics or skeletal-animation replay.</p>
             </div>
+            {selectedTake && ["finalized", "selected"].includes(selectedTake.status) && <CameraTrackEditor
+              projectId={projectId}
+              takeId={selectedTake.id}
+              durationMs={selectedTake.duration_ms ?? replayData.duration_ms}
+              playheadMs={playheadMs}
+              editable={writable}
+              onSeek={timestamp => { setIsPlaying(false); setPlayheadMs(timestamp); }}
+              onTrackChange={keyframes => setCameraTrackOverride({ takeId: selectedTake.id, keyframes })}
+            />}
             <div className="replay-annotations">
               <div className="section-kicker">DIRECTOR NOTES</div>
               <form className="production-inline-form" onSubmit={async event => {
