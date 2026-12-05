@@ -1632,7 +1632,7 @@ class PerformanceTakeRead(BaseModel):
 
 
 class CameraTrackKeyframe(BaseModel):
-    timestamp_ms: int = Field(ge=0)
+    timestamp_ms: int = Field(ge=0, strict=True)
     position: tuple[float, float, float]
     target: tuple[float, float, float]
     rotation_euler: tuple[float, float, float]
