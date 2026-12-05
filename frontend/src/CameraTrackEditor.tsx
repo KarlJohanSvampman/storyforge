@@ -112,6 +112,7 @@ export default function CameraTrackEditor({
     };
     const next = sortCameraKeyframes([...keyframes, frame]);
     applyDraft(next, next.findIndex(item => item.timestamp_ms === uniqueTimestamp));
+    onSeek(uniqueTimestamp);
     setError("");
   }
 
@@ -134,6 +135,7 @@ export default function CameraTrackEditor({
     const sorted = sortCameraKeyframes(next);
     const nextIndex = sorted.findIndex(frame => frame.timestamp_ms === timestamp);
     applyDraft(sorted, nextIndex);
+    onSeek(timestamp);
     setError("");
   }
 
