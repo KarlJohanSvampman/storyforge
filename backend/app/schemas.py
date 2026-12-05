@@ -1540,14 +1540,40 @@ class CaptureClockAnchor(BaseModel):
     scene_timestamp_ms: float = Field(ge=0, allow_inf_nan=False)
 
 
+class CaptureClockQuality(BaseModel):
+    """Measured quality of the source-to-scene clock synchronization."""
+
+    offset_ms: float | None = Field(default=None, allow_inf_nan=False)
+    drift_ppm: float | None = Field(default=None, allow_inf_nan=False)
+    jitter_ms: float | None = Field(default=None, ge=0, allow_inf_nan=False)
+    uncertainty_ms: float | None = Field(default=None, ge=0, allow_inf_nan=False)
+    round_trip_ms: float | None = Field(default=None, ge=0, allow_inf_nan=False)
+    rms_residual_ms: float | None = Field(default=None, ge=0, allow_inf_nan=False)
+    max_residual_ms: float | None = Field(default=None, ge=0, allow_inf_nan=False)
+    sample_count: int | None = Field(default=None, ge=1, le=100000)
+    measured_at: datetime | None = None
+
+    @model_validator(mode="after")
+    def require_quality_measurement(self):
+        if all(getattr(self, name) is None for name in (
+            "offset_ms", "drift_ppm", "jitter_ms", "uncertainty_ms",
+            "round_trip_ms", "rms_residual_ms", "max_residual_ms", "sample_count",
+            "measured_at",
+        )):
+            raise ValueError("Clock quality must contain at least one measurement.")
+        return self
+
+
 class CaptureChannelEnvelope(BaseModel):
     channel: Literal["body", "face", "voice", "camera"]
     source: str = Field(min_length=1, max_length=120)
     device: dict = Field(default_factory=dict)
+    device_capabilities: dict = Field(default_factory=dict)
     clock_id: str = Field(min_length=1, max_length=120)
     anchors: list[CaptureClockAnchor] = Field(min_length=1, max_length=100)
     expected_interval_ms: float = Field(gt=0, le=60000, allow_inf_nan=False)
     calibration_snapshot: dict = Field(default_factory=dict)
+    clock_quality: CaptureClockQuality | None = None
     capture_started_at: datetime | None = None
     capture_ended_at: datetime | None = None
 

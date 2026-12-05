@@ -26,6 +26,47 @@ def test_performance_take_records_ordered_replayable_events() -> None:
     assert take["status"] == "recording"
     assert take["take_number"] == 1
 
+    capture_metadata = {
+        "schema_version": 1,
+        "clock_id": f"scene-run:{run['id']}",
+        "channels": [{
+            "channel": "body",
+            "source": "quest-headset",
+            "device": {"model": "Quest", "firmware": "1.2.3"},
+            "device_capabilities": {
+                "tracking_modes": ["inside_out", "hand_tracking"],
+                "sensors": ["head", "left_hand", "right_hand"],
+                "max_sample_rate_hz": 90,
+            },
+            "clock_id": f"scene-run:{run['id']}",
+            "anchors": [
+                {"source_timestamp_ms": 1000, "scene_timestamp_ms": 5000},
+                {"source_timestamp_ms": 2000, "scene_timestamp_ms": 6000},
+            ],
+            "expected_interval_ms": 11.1,
+            "calibration_snapshot": {
+                "profile_id": "quest-body-v2",
+                "actor_zone": "zone-a",
+                "origin": [0, 0, 0],
+            },
+            "clock_quality": {
+                "offset_ms": 1.25,
+                "drift_ppm": -2.4,
+                "jitter_ms": 0.35,
+                "uncertainty_ms": 0.8,
+                "rms_residual_ms": 0.22,
+                "max_residual_ms": 0.51,
+                "sample_count": 24,
+            },
+        }],
+    }
+    metadata_response = client.put(
+        f"/api/projects/{project_id}/takes/{take['id']}/capture-metadata",
+        json=capture_metadata,
+    )
+    assert metadata_response.status_code == 200, metadata_response.text
+    assert metadata_response.json()["capture_metadata"]["channels"][0]["device_capabilities"]["max_sample_rate_hz"] == 90
+
     events = client.post(
         f"/api/projects/{project_id}/takes/{take['id']}/events",
         json=[
@@ -44,10 +85,19 @@ def test_performance_take_records_ordered_replayable_events() -> None:
     assert finalized.status_code == 200
     assert finalized.json()["status"] == "finalized"
     assert finalized.json()["duration_ms"] == 300
+    assert finalized.json()["capture_metadata"]["channels"][0]["calibration_snapshot"]["profile_id"] == "quest-body-v2"
+    assert finalized.json()["capture_metadata"]["channels"][0]["clock_quality"]["rms_residual_ms"] == 0.22
+
+    metadata_after_finalize = client.put(
+        f"/api/projects/{project_id}/takes/{take['id']}/capture-metadata",
+        json=capture_metadata,
+    )
+    assert metadata_after_finalize.status_code == 409
 
     replay = client.get(f"/api/projects/{project_id}/takes/{take['id']}")
     assert replay.status_code == 200
     assert len(replay.json()["events"]) == 3
+    assert replay.json()["capture_metadata"] == capture_metadata
 
 
 def test_performance_event_sequence_and_finalized_immutability() -> None:
