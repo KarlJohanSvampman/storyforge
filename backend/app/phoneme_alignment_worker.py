@@ -67,6 +67,8 @@ def _extract_phones(value):
                         entry.get("end", entry.get("xmax")),
                         entry.get("label", entry.get("phone", entry.get("phoneme", entry.get("text")))),
                     )
+        unique = {(p["phoneme"], p["start_ms"], p["end_ms"]): p for p in found}
+        return sorted(unique.values(), key=lambda p: (p["start_ms"], p["end_ms"]))
 
     # Also accept common aligner-adapter interval structures for forward compatibility.
     if not found:
