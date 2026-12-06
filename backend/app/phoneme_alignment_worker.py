@@ -5,7 +5,6 @@ import shutil
 import subprocess
 import tempfile
 import time
-import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -34,27 +33,58 @@ def _model(language: str) -> str:
 
 
 def _extract_phones(value):
-    """Normalize MFA JSON interval structures into millisecond phoneme marks."""
+    """Normalize MFA's JSON TextGrid tiers (and compatible interval objects)."""
     found = []
-    def visit(node):
-        if isinstance(node, dict):
-            label = node.get("label") or node.get("phone") or node.get("phoneme")
-            start = node.get("begin", node.get("start"))
-            end = node.get("end")
-            if label and isinstance(start, (int, float)) and isinstance(end, (int, float)) and end > start:
-                found.append({
-                    "phoneme": str(label),
-                    "start_ms": round(float(start) * 1000),
-                    "end_ms": round(float(end) * 1000),
-                })
-            for child in node.values():
-                if isinstance(child, (dict, list)):
-                    visit(child)
-        elif isinstance(node, list):
-            for child in node:
-                visit(child)
-    visit(value)
-    # MFA output may contain the same interval nested in parent and child objects.
+
+    def add(start, end, label):
+        if not isinstance(label, str) or not label.strip():
+            return
+        if not isinstance(start, (int, float)) or not isinstance(end, (int, float)) or end <= start:
+            return
+        found.append({
+            "phoneme": label.strip(),
+            "start_ms": round(float(start) * 1000),
+            "end_ms": round(float(end) * 1000),
+        })
+
+    # MFA's documented JSON exporter writes:
+    # {"tiers": {"phones": {"type": "interval", "entries": [[begin, end, label], ...]}}}
+    tiers = value.get("tiers") if isinstance(value, dict) else None
+    if isinstance(tiers, dict):
+        for tier_name, tier in tiers.items():
+            normalized_name = tier_name.rsplit(" - ", 1)[-1].strip().lower()
+            if normalized_name not in {"phone", "phones"} or not isinstance(tier, dict):
+                continue
+            entries = tier.get("entries", [])
+            if not isinstance(entries, list):
+                continue
+            for entry in entries:
+                if isinstance(entry, (list, tuple)) and len(entry) >= 3:
+                    add(entry[0], entry[1], entry[2])
+                elif isinstance(entry, dict):
+                    add(
+                        entry.get("begin", entry.get("start", entry.get("xmin"))),
+                        entry.get("end", entry.get("xmax")),
+                        entry.get("label", entry.get("phone", entry.get("phoneme", entry.get("text")))),
+                    )
+
+    # Also accept common aligner-adapter interval structures for forward compatibility.
+    if not found:
+        def visit(node):
+            if isinstance(node, dict):
+                label = node.get("label") or node.get("phone") or node.get("phoneme") or node.get("text")
+                start = node.get("begin", node.get("start", node.get("xmin")))
+                end = node.get("end", node.get("xmax"))
+                add(start, end, label)
+                for child in node.values():
+                    if isinstance(child, (dict, list)):
+                        visit(child)
+            elif isinstance(node, list):
+                for child in node:
+                    if isinstance(child, (dict, list)):
+                        visit(child)
+        visit(value)
+
     unique = {(p["phoneme"], p["start_ms"], p["end_ms"]): p for p in found}
     return sorted(unique.values(), key=lambda p: (p["start_ms"], p["end_ms"]))
 

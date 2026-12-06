@@ -2,7 +2,8 @@ FROM continuumio/miniconda3:24.11.1-0
 
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg && rm -rf /var/lib/apt/lists/*
-RUN conda install -y -c conda-forge montreal-forced-aligner && conda clean -afy
+# Keep the known MFA 3.4 HF-model CLI stable (align_one_hf + bundled language models).
+RUN conda install -y -c conda-forge "montreal-forced-aligner>=3.4,<4.0" && conda clean -afy
 WORKDIR /app
 COPY requirements.txt /app/requirements.txt
 RUN pip install --no-cache-dir -r requirements.txt
