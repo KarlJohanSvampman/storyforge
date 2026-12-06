@@ -26,16 +26,11 @@ def _safe_media_path(key: str) -> Path:
     return path
 
 
-def _model(language: str) -> tuple[str, str]:
+def _model(language: str) -> str:
+    # MFA 3.4+ Hugging Face model bundles include acoustic, dictionary and G2P data.
     if language == "sv":
-        return (
-            os.getenv("MFA_SWEDISH_DICTIONARY", "swedish"),
-            os.getenv("MFA_SWEDISH_ACOUSTIC_MODEL", "swedish"),
-        )
-    return (
-        os.getenv("MFA_ENGLISH_DICTIONARY", "english_us_arpa"),
-        os.getenv("MFA_ENGLISH_ACOUSTIC_MODEL", "english_us_arpa"),
-    )
+        return os.getenv("MFA_SWEDISH_MODEL", "MontrealCorpusTools/swedish_mfa")
+    return os.getenv("MFA_ENGLISH_MODEL", "MontrealCorpusTools/english_mfa")
 
 
 def _extract_phones(value):
@@ -68,7 +63,7 @@ def _align(job: PhonemeAlignmentJob) -> tuple[list[dict], str, str]:
     source = _safe_media_path(job.voice_storage_key)
     if not source.is_file():
         raise RuntimeError("The voice recording file is missing from production media storage.")
-    dictionary, acoustic = _model(job.language_code)
+    model_id = _model(job.language_code)
     mfa = shutil.which("mfa")
     ffmpeg = shutil.which("ffmpeg")
     if not mfa or not ffmpeg:
@@ -85,8 +80,8 @@ def _align(job: PhonemeAlignmentJob) -> tuple[list[dict], str, str]:
         )
         text.write_text(job.dialogue_text.strip(), encoding="utf-8")
         command = [
-            mfa, "align_one", str(audio), str(text), dictionary, acoustic,
-            str(output), "--output_format", "json", "--clean",
+            mfa, "align_one_hf", str(audio), str(text), model_id,
+            str(output), "--output_format", "json", "--use_g2p", "--clean",
         ]
         result = subprocess.run(command, capture_output=True, text=True, timeout=3600)
         if result.returncode:
@@ -97,7 +92,7 @@ def _align(job: PhonemeAlignmentJob) -> tuple[list[dict], str, str]:
         phones = _extract_phones(parsed)
         if not phones:
             raise RuntimeError("MFA output contained no timed phoneme intervals; check the selected language models and dictionary.")
-        return phones, "Montreal Forced Aligner", acoustic
+        return phones, "Montreal Forced Aligner", model_id
 
 
 def process_one() -> bool:

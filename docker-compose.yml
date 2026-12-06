@@ -50,10 +50,8 @@ services:
     environment:
       DATABASE_URL: postgresql+psycopg://storyforge:change-me-locally@db:5432/storyforge
       STORYFORGE_PRODUCTION_MEDIA_DIR: /app/storage/production-audio
-      MFA_ENGLISH_DICTIONARY: english_us_arpa
-      MFA_ENGLISH_ACOUSTIC_MODEL: english_us_arpa
-      MFA_SWEDISH_DICTIONARY: swedish
-      MFA_SWEDISH_ACOUSTIC_MODEL: swedish
+      MFA_ENGLISH_MODEL: MontrealCorpusTools/english_mfa
+      MFA_SWEDISH_MODEL: MontrealCorpusTools/swedish_mfa
     depends_on:
       db:
         condition: service_healthy
