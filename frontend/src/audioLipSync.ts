@@ -55,6 +55,22 @@ const VISEME_CHANNELS: Record<VisemeName, VisemeChannels> = {
   WQ: { jawOpen: 0.16, mouthPucker: 0.6, mouthFunnel: 0.55 },
 };
 
+/** Return the target mouth pose for one of the isolated sound-file labels used by the calibration library. */
+export function buildCalibrationVisemeChannels(label: string): VisemeChannels {
+  const stem = label.toLowerCase().replace(/\.[^.]+$/, "").split("__").pop() || label.toLowerCase();
+  const key = stem.replace(/\(\d+\)$/, "").replace(/[^a-z]/g, "");
+  let viseme: VisemeName = "REST";
+  if (["m","mm","p","pp","b","mbp"].includes(key)) viseme = "MBP";
+  else if (["f","ff","v","fv"].includes(key)) viseme = "FV";
+  else if (key === "th") viseme = "TH";
+  else if (["a","aa","aah","ahh","aww","arr","au"].includes(key)) viseme = "AA";
+  else if (["e","eh","ee","i","ih","aye","ay","err"].includes(key)) viseme = "EE";
+  else if (["o","oh","ohh","oy"].includes(key)) viseme = "OH";
+  else if (["u","oo","ooo","ewe","oww","qu","w"].includes(key)) viseme = "OO";
+  else if (["sh","shh","ch","jj"].includes(key)) viseme = "EE";
+  return { ...VISEME_CHANNELS[viseme] };
+}
+
 function graphemesToVisemes(text: string): VisemeName[] {
   const input = text.toLowerCase().replace(/[^a-z' ]/g, " ").replace(/\s+/g, " ").trim();
   const result: VisemeName[] = [];

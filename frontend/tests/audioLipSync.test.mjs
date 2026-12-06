@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildAmplitudeMouthTrack, buildDialogueVisemeTrack, buildPhonemeVisemeTrack, sampleMouthOpen, sampleVisemeChannels } from "../src/audioLipSync.ts";
+import { buildAmplitudeMouthTrack, buildCalibrationVisemeChannels, buildDialogueVisemeTrack, buildPhonemeVisemeTrack, sampleMouthOpen, sampleVisemeChannels } from "../src/audioLipSync.ts";
 
 test("audio amplitude produces a smooth jaw track and silence stays closed", () => {
   const sampleRate = 1000;
@@ -92,4 +92,14 @@ test("Swedish MFA IPA case-folding covers central vowels and labiodental approxi
   assert.ok(track[9].channels.mouthUpperUpLeft > 0.2);
   assert.ok(track[12].channels.mouthSmileLeft > 0.3);
   assert.ok(track[15].channels.mouthFunnel > 0.5);
+});
+
+test("isolated English calibration labels produce expected mouth poses", () => {
+  assert.ok(buildCalibrationVisemeChannels("193281__margo_heston__mm.wav").mouthPressLeft > 0.5);
+  assert.ok(buildCalibrationVisemeChannels("pp").mouthClose > 0.5);
+  assert.ok(buildCalibrationVisemeChannels("ff").mouthUpperUpLeft > 0.2);
+  assert.ok(buildCalibrationVisemeChannels("aah").jawOpen > 0.5);
+  assert.ok(buildCalibrationVisemeChannels("ee").mouthSmileLeft > 0.3);
+  assert.ok(buildCalibrationVisemeChannels("ooo").mouthPucker > 0.5);
+  assert.ok(buildCalibrationVisemeChannels("shh").mouthSmileLeft > 0.3);
 });
