@@ -1,0 +1,42 @@
+name: Phoneme aligner image
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "backend/Dockerfile.aligner"
+      - "backend/requirements.txt"
+      - "backend/app/phoneme_alignment_worker.py"
+      - ".github/workflows/phoneme-aligner.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "backend/Dockerfile.aligner"
+      - "backend/requirements.txt"
+      - "backend/app/phoneme_alignment_worker.py"
+      - ".github/workflows/phoneme-aligner.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: phoneme-aligner-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build and verify MFA worker image
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Build isolated phoneme aligner image
+        run: docker build --pull --progress=plain -f backend/Dockerfile.aligner -t storyforge-phoneme-aligner:ci backend
+
+      - name: Verify MFA version and Hugging Face alignment command
+        run: |
+          docker run --rm storyforge-phoneme-aligner:ci mfa version
+          docker run --rm storyforge-phoneme-aligner:ci mfa align_one_hf --help
