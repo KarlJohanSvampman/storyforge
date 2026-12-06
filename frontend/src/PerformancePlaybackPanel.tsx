@@ -106,6 +106,32 @@ export default function PerformancePlaybackPanel({projectId,composition,castMemb
  },[projectId,composition?.id,composition?.revision,composition?.dialogue_text,composition?.voice_duration_ms]);
 
  useEffect(()=>{
+  if(!composition||!alignment||!(alignment.status==="queued"||alignment.status==="processing"))return;
+  let alive=true;
+  const timer=window.setInterval(()=>{
+   fetch(`${endpoint(projectId)}/performance-compositions/${composition.id}/alignment`).then(r=>r.ok?r.json():null).then(job=>{
+    if(!alive||!job)return;
+    setAlignment(job);
+    if(job.status==="completed"&&Array.isArray(job.phonemes)&&job.phonemes.length)setSamples(current=>({...current,dialogueVisemes:buildPhonemeVisemeTrack(job.phonemes)}));
+    if(job.status==="failed")setError(job.error_message||"Phoneme alignment failed; estimated lip-sync remains available.");
+   }).catch(()=>undefined);
+  },2000);
+  return()=>{alive=false;window.clearInterval(timer)};
+ },[projectId,composition?.id,alignment?.status]);
+
+ async function requestAlignment(){
+  if(!composition)return;
+  setAligning(true);setError("");
+  try{
+   const response=await fetch(`${endpoint(projectId)}/performance-compositions/${composition.id}/alignment`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({language_code:language})});
+   const data=await response.json();
+   if(!response.ok)throw new Error(data.detail||`Alignment request failed (${response.status}).`);
+   setAlignment(data);
+  }catch(e){setError(e instanceof Error?e.message:"Could not start phoneme alignment.")}
+  finally{setAligning(false)}
+ }
+
+ useEffect(()=>{
   const element=host.current;if(!element)return;
   const scene=new THREE.Scene();scene.background=new THREE.Color(0x171d19);
   const camera=new THREE.PerspectiveCamera(36,1,.01,100);camera.position.set(0,1.35,3.8);camera.lookAt(0,1,0);cameraRef.current=camera;
