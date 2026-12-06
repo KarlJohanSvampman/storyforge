@@ -115,15 +115,17 @@ export function buildPhonemeVisemeTrack(phonemes: TimedPhoneme[], frameMs = 20):
   if (!ordered.length) return [];
   const last = ordered[ordered.length - 1].end_ms;
   const visemeFor = (phoneme: string): VisemeName => {
-    const p = phoneme.toUpperCase().replace(/[0-9]/g, "");
-    if (/^(P|B|M)$/.test(p)) return "MBP";
-    if (/^(F|V)$/.test(p)) return "FV";
-    if (/^(TH|DH)$/.test(p)) return "TH";
-    if (/^(AA|AE|AH|AO|AW|AY)$/.test(p)) return "AA";
-    if (/^(IY|IH|EY|EH|Y)$/.test(p)) return "EE";
-    if (/^(OW|OY)$/.test(p)) return "OH";
-    if (/^(UW|UH|W|R)$/.test(p)) return "OO";
-    if (/^(SIL|SP|PAUSE)$/.test(p)) return "sil";
+    const raw = phoneme.trim().replace(/[0-9]/g, "");
+    const p = raw.toUpperCase();
+    // MFA's English models use ARPABET-like symbols; Swedish MFA uses IPA.
+    if (/^(P|B|M|Mʲ)$/.test(p)) return "MBP";
+    if (/^(F|V|Fʲ|Vʲ)$/.test(p)) return "FV";
+    if (/^(TH|DH|Θ|Ð|T̪|D̪|T̪ʰ|D̪ʲ)$/.test(p)) return "TH";
+    if (/^(AA|AE|AH|AO|AW|AY|A|Aː|Ɑː|Æ|Ɛ|Ɛː|ɐ|ɜ|ɜː|Œ|Ɔ)$/.test(p)) return "AA";
+    if (/^(IY|IH|EY|EH|Y|I|Iː|Yː|E|Eː|ɪ|ʏ|J|Jː|Ç|ɕ|ʃ|ʒ)$/.test(p)) return "EE";
+    if (/^(OW|OY|O|Oː|Ɵ|Ø|Øː|Ө|Ɔː)$/.test(p)) return "OH";
+    if (/^(UW|UH|W|R|U|Uː|Ʊ|Ʉ|Ʉː|ɹ|ɻ|ɾ|ʋ|ɧ)$/.test(p)) return "OO";
+    if (/^(SIL|SP|PAUSE|SPN)$/.test(p)) return "sil";
     return "REST";
   };
   const result: VisemeMotionSample[] = [];
