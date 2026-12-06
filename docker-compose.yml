@@ -34,7 +34,10 @@ services:
       STORYFORGE_ASSET_DIR: /app/storage/assets
       STORYFORGE_CAPTURE_DIR: /app/storage/captures
     depends_on:
-    
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+
   phoneme-aligner:
     build:
       context: ./backend
@@ -57,10 +60,6 @@ services:
         condition: service_healthy
       backend:
         condition: service_started
-    restart: unless-stopped
-
-  db:
-        condition: service_healthy
     restart: unless-stopped
 
   audio-renderer:
