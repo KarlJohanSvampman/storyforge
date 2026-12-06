@@ -59,3 +59,20 @@ test("Swedish IPA phonemes map to shared viseme channels", () => {
   assert.ok(track[10].channels.mouthUpperUpLeft > 0.2);
   assert.ok(track[15].channels.mouthPucker > 0.5);
 });
+
+test("Swedish MFA inventory uses rounded and unrounded vowel visemes", () => {
+  const track = buildPhonemeVisemeTrack([
+    { phoneme: "pʰ", start_ms: 0, end_ms: 60 },
+    { phoneme: "iː", start_ms: 60, end_ms: 120 },
+    { phoneme: "yː", start_ms: 120, end_ms: 180 },
+    { phoneme: "ʉː", start_ms: 180, end_ms: 240 },
+    { phoneme: "øː", start_ms: 240, end_ms: 300 },
+    { phoneme: "a", start_ms: 300, end_ms: 360 },
+  ], 20);
+  assert.ok(track[0].channels.mouthPressLeft > 0.5);
+  assert.ok(track[3].channels.mouthSmileLeft > 0.3);
+  assert.ok(track[6].channels.mouthPucker > 0.5);
+  assert.ok(track[9].channels.mouthPucker > 0.5);
+  assert.ok(track[12].channels.mouthFunnel > 0.5);
+  assert.ok(track[15].channels.jawOpen > 0.5);
+});
