@@ -45,3 +45,17 @@ test("aligned phoneme marks map to distinct viseme mouth shapes", () => {
   assert.ok(track[18].channels.mouthPucker > 0.5);
   assert.throws(() => buildPhonemeVisemeTrack([{ phoneme: "AA", start_ms: 10, end_ms: 5 }]), /valid positive durations/);
 });
+
+
+test("Swedish IPA phonemes map to shared viseme channels", () => {
+  const track = buildPhonemeVisemeTrack([
+    { phoneme: "m", start_ms: 0, end_ms: 80 },
+    { phoneme: "a", start_ms: 80, end_ms: 180 },
+    { phoneme: "f", start_ms: 180, end_ms: 260 },
+    { phoneme: "uː", start_ms: 260, end_ms: 360 },
+  ], 20);
+  assert.ok(track[0].channels.mouthPressLeft > 0.5);
+  assert.ok(track[5].channels.jawOpen > 0.5);
+  assert.ok(track[10].channels.mouthUpperUpLeft > 0.2);
+  assert.ok(track[15].channels.mouthPucker > 0.5);
+});
