@@ -34,7 +34,34 @@ services:
       STORYFORGE_ASSET_DIR: /app/storage/assets
       STORYFORGE_CAPTURE_DIR: /app/storage/captures
     depends_on:
+    
+  phoneme-aligner:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile.aligner
+    container_name: storyforge-phoneme-aligner
+    command:
+      - sh
+      - -c
+      - python -m app.phoneme_alignment_worker
+    volumes:
+      - ./backend:/app
+      - storyforge_production_media:/app/storage/production-audio:ro
+    environment:
+      DATABASE_URL: postgresql+psycopg://storyforge:change-me-locally@db:5432/storyforge
+      STORYFORGE_PRODUCTION_MEDIA_DIR: /app/storage/production-audio
+      MFA_ENGLISH_DICTIONARY: english_us_arpa
+      MFA_ENGLISH_ACOUSTIC_MODEL: english_us_arpa
+      MFA_SWEDISH_DICTIONARY: swedish
+      MFA_SWEDISH_ACOUSTIC_MODEL: swedish
+    depends_on:
       db:
+        condition: service_healthy
+      backend:
+        condition: service_started
+    restart: unless-stopped
+
+  db:
         condition: service_healthy
     restart: unless-stopped
 

@@ -1512,3 +1512,33 @@ class PublishedRelease(Base):
     manifest_json: Mapped[dict] = mapped_column(JSON, nullable=False)
     published_by_user_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("users.id", ondelete="RESTRICT"), nullable=False)
     published_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+
+
+class PhonemeAlignmentJob(Base):
+    """Durable, immutable-input job for aligning a voice recording to screenplay dialogue."""
+    __tablename__ = "phoneme_alignment_jobs"
+    __table_args__ = (
+        CheckConstraint("language_code IN ('en', 'sv')", name="ck_phoneme_alignment_language"),
+        CheckConstraint("status IN ('queued', 'processing', 'completed', 'failed')", name="ck_phoneme_alignment_status"),
+        Index("ix_phoneme_alignment_jobs_project_created", "project_id", "created_at"),
+        Index("ix_phoneme_alignment_jobs_status_created", "status", "created_at"),
+        Index("ix_phoneme_alignment_jobs_composition", "composition_id", "created_at"),
+    )
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    project_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("projects.id", ondelete="CASCADE"), nullable=False)
+    composition_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    composition_revision_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("performance_composition_revisions.id", ondelete="CASCADE"), nullable=False)
+    voice_asset_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("production_media_assets.id", ondelete="RESTRICT"), nullable=False)
+    voice_storage_key: Mapped[str] = mapped_column(String(500), nullable=False)
+    dialogue_text: Mapped[str] = mapped_column(Text, nullable=False)
+    language_code: Mapped[str] = mapped_column(String(2), default="en", nullable=False)
+    status: Mapped[str] = mapped_column(String(20), default="queued", nullable=False)
+    phonemes: Mapped[list | None] = mapped_column(JSON, nullable=True)
+    aligner_name: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    model_name: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    error_message: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    created_by_user_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("users.id", ondelete="RESTRICT"), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

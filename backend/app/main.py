@@ -21,6 +21,7 @@ from .production_assets import router as production_assets_router
 from .rig_profiles import router as rig_profiles_router
 from .facial_performance import router as facial_performance_router
 from .performance_composition import router as performance_composition_router
+from .phoneme_alignment import router as phoneme_alignment_router
 from .publications import router as publications_router
 from .public_release import router as public_release_router
 from .release_credits import router as release_credits_router
@@ -56,6 +57,7 @@ app.include_router(production_assets_router)
 app.include_router(rig_profiles_router)
 app.include_router(facial_performance_router)
 app.include_router(performance_composition_router)
+app.include_router(phoneme_alignment_router)
 app.include_router(publications_router)
 app.include_router(public_release_router)
 app.include_router(release_credits_router)
