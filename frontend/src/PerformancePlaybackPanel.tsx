@@ -6,7 +6,7 @@ import type { SceneCastMember, SceneProductionAsset } from "./productionScene";
 import type { CanonicalSkeleton, Vec3 } from "./canonicalSkeleton";
 import type { FacialPerformanceSample } from "./facialPerformance";
 import { sampleCombinedPerformance, type BodyPlaybackSample } from "./performancePlayback";
-import { buildAmplitudeMouthTrack, buildDialogueVisemeTrack, sampleMouthOpen, sampleVisemeChannels, type MouthMotionSample, type VisemeMotionSample } from "./audioLipSync";
+import { buildAmplitudeMouthTrack, buildDialogueVisemeTrack, buildPhonemeVisemeTrack, sampleMouthOpen, sampleVisemeChannels, type MouthMotionSample, type VisemeMotionSample, type TimedPhoneme } from "./audioLipSync";
 import { applyFootLocks, detectFootContacts, separateRootMotion, type FootContactFrame } from "./humanoidMotion";
 import { HumanoidRetargeter } from "./humanoidRetargeter";
 import { detectHumanoidRigProfile } from "./humanoidRigProfiles";
@@ -19,6 +19,7 @@ type Composition = {
 };
 type Props={projectId:string;composition:Composition|null;castMember:SceneCastMember|null;productionAssets:SceneProductionAsset[]};
 type FacialMesh={mesh:THREE.Mesh;dictionary:Record<string,number>};
+type AlignmentJob={id:string;status:"queued"|"processing"|"completed"|"failed";language_code:"en"|"sv";phonemes:TimedPhoneme[];error_message?:string};
 type LoadedData={body:BodyPlaybackSample[];bodyContacts:FootContactFrame[];rootOrigin:Vec3;face:FacialPerformanceSample[];voiceMouth:MouthMotionSample[];dialogueVisemes:VisemeMotionSample[]};
 const endpoint=(projectId:string)=>`/api/projects/${projectId}`;
 
@@ -80,7 +81,7 @@ function nearestContactIndex(samples:BodyPlaybackSample[],timeMs:number):number{
 
 export default function PerformancePlaybackPanel({projectId,composition,castMember,productionAssets}:Props){
  const host=useRef<HTMLDivElement>(null),modelRef=useRef<THREE.Object3D|null>(null),cameraRef=useRef<THREE.PerspectiveCamera|null>(null),bodyRigRef=useRef<HumanoidRetargeter|null>(null),faceMeshesRef=useRef<FacialMesh[]>([]),faceProfileRef=useRef<FacialRigProfile>(createFacialRigProfile()),voiceRef=useRef<HTMLAudioElement|null>(null);
- const [samples,setSamples]=useState<LoadedData>({body:[],bodyContacts:[],rootOrigin:{x:0,y:0,z:0},face:[],voiceMouth:[],dialogueVisemes:[]}),[time,setTime]=useState(0),[playing,setPlaying]=useState(false),[rate,setRate]=useState(1),[busy,setBusy]=useState(false),[error,setError]=useState(""),[modelStatus,setModelStatus]=useState(""),[loop,setLoop]=useState(false);
+ const [samples,setSamples]=useState<LoadedData>({body:[],bodyContacts:[],rootOrigin:{x:0,y:0,z:0},face:[],voiceMouth:[],dialogueVisemes:[]}),[time,setTime]=useState(0),[playing,setPlaying]=useState(false),[rate,setRate]=useState(1),[busy,setBusy]=useState(false),[error,setError]=useState(""),[modelStatus,setModelStatus]=useState(""),[loop,setLoop]=useState(false),[language,setLanguage]=useState<"en"|"sv">("en"),[alignment,setAlignment]=useState<AlignmentJob|null>(null),[aligning,setAligning]=useState(false);
  const duration=Math.max(0,(composition?.timeline_end_ms??0)-(composition?.timeline_start_ms??0));
  const sceneTime=(composition?.timeline_start_ms??0)+time;
  const asset=useMemo(()=>productionAssets.find(a=>a.target_type==="character"&&a.target_id===castMember?.character_id),[productionAssets,castMember?.character_id]);
@@ -97,7 +98,7 @@ export default function PerformancePlaybackPanel({projectId,composition,castMemb
     const bodyContacts=detectFootContacts(body.map(sample=>({timestampMs:sample.timestamp_ms,pose:sample.skeleton})));
     const firstPelvis=body[0]?.skeleton.joints.pelvis;
     const rootOrigin=firstPelvis?{...firstPelvis}:{x:0,y:0,z:0};
-    setSamples({body,bodyContacts,rootOrigin,face,voiceMouth,dialogueVisemes:composition.dialogue_text&&composition.voice_duration_ms?buildDialogueVisemeTrack(composition.dialogue_text,composition.voice_duration_ms):[]});
+    setAlignment(latestAlignment||null);const aligned=latestAlignment?.status==="completed"&&Array.isArray(latestAlignment.phonemes)&&latestAlignment.phonemes.length>0;setSamples({body,bodyContacts,rootOrigin,face,voiceMouth,dialogueVisemes:aligned?buildPhonemeVisemeTrack(latestAlignment.phonemes):composition.dialogue_text&&composition.voice_duration_ms?buildDialogueVisemeTrack(composition.dialogue_text,composition.voice_duration_ms):[]});
    })
    .catch(e=>{if(alive)setError(e instanceof Error?e.message:"Could not load performance samples.")})
    .finally(()=>{if(alive)setBusy(false)});
@@ -232,7 +233,7 @@ export default function PerformancePlaybackPanel({projectId,composition,castMemb
 
  function seek(value:number){setPlaying(false);setTime(Math.max(0,Math.min(duration,value)))}
  return <section className="performance-playback-panel">
-  <div className="performance-playback-heading"><div><strong>Combined character playback</strong><span>{composition?composition.label:"Choose a saved composition"}</span></div><span className="muted-note">{busy?"Loading takes…":`${samples.body.length} body · ${samples.face.length} facial samples${samples.dialogueVisemes.length?" · dialogue-guided visemes (estimated)":samples.voiceMouth.length?" · audio jaw fallback":""}`}</span></div>
+  <div className="performance-playback-heading"><div><strong>Combined character playback</strong><span>{composition?composition.label:"Choose a saved composition"}</span></div><span className="muted-note">{busy?"Loading takes…":`${samples.body.length} body · ${samples.face.length} facial samples${samples.dialogueVisemes.length?(alignment?.status==="completed"?" · aligned phoneme visemes":" · dialogue-guided visemes (estimated)"):samples.voiceMouth.length?" · audio jaw fallback":""}`}</span></div>
   <div className="performance-playback-stage" ref={host}><span>{modelStatus||(!asset?"Bind a character GLB asset to preview this performance.":"Loading character…")}</span></div>
   <div className="performance-playback-controls">
    <button type="button" className="secondary-button" disabled={!composition||busy||(!samples.body.length&&!samples.face.length&&!samples.voiceMouth.length)} onClick={togglePlayback}>{playing?<Pause size={13}/>:<Play size={13}/>} {playing?"Pause":"Play"}</button>
@@ -242,6 +243,7 @@ export default function PerformancePlaybackPanel({projectId,composition,castMemb
    <span>{Math.round(sceneTime)} ms / {Math.round(composition?.timeline_end_ms??0)} ms</span>
   </div>
   <input className="performance-playback-scrubber" aria-label="Performance timeline" type="range" min={0} max={Math.max(1,duration)} step={10} value={Math.min(time,duration)} disabled={!composition||busy} onChange={e=>seek(Number(e.target.value))}/>
+  {composition?.voice_asset_id&&composition.dialogue_text&&<div className="performance-alignment-controls"><label>Dialogue language<select value={language} onChange={e=>setLanguage(e.target.value as "en"|"sv")}><option value="en">English (default)</option><option value="sv">Swedish</option></select></label><button type="button" className="secondary-button" disabled={aligning||alignment?.status==="queued"||alignment?.status==="processing"} onClick={requestAlignment}>{aligning?"Starting…":alignment?.status==="queued"||alignment?.status==="processing"?`Aligning (${alignment.status})`:alignment?.status==="completed"?"Re-align phonemes":"Align dialogue to voice"}</button><span className="muted-note">{alignment?.status==="completed"?`MFA · ${alignment.language_code.toUpperCase()} · ${alignment.phonemes.length} phonemes`:alignment?.status==="failed"?"Alignment failed · using estimated visemes":alignment?.status||"Estimated visemes until aligned"}</span></div>}
   {error&&<p className="error-note">{error}</p>}
  </section>;
 }
