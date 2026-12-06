@@ -119,12 +119,12 @@ export function buildPhonemeVisemeTrack(phonemes: TimedPhoneme[], frameMs = 20):
     const p = raw.toUpperCase();
     // MFA English uses ARPABET; the Swedish model uses the IPA inventory in its model card.
     if (/^(P|Pʰ|B|M|Mʲ)$/.test(p)) return "MBP";
-    if (/^(F|V|Fʲ|Vʲ)$/.test(p)) return "FV";
+    if (/^(F|V|Fʲ|Vʲ|Ʋ)$/.test(p)) return "FV";
     if (/^(TH|DH|Θ|Ð|T̪|D̪|T̪ʰ|D̪ʲ)$/.test(p)) return "TH";
-    if (/^(AA|AE|AH|AO|AW|AY|A|Aː|Ɑː|Æ|Ɛ|Ɛː|ɐ|ɜ|ɜː)$/.test(p)) return "AA";
-    if (/^(IY|IH|EY|EH|I|Iː|E|Eː|ɪ|J|Jː|Ç|ɕ|ʃ|ʒ|S̪|S̪ː|S̪ʲ|S̪ʰ|S̪ː)$/.test(p)) return "EE";
-    if (/^(OW|OY|O|Oː|Ɵ|Ø|Øː|Ө|Ɔː|Œ)$/.test(p)) return "OH";
-    if (/^(UW|UH|W|U|Uː|Ʊ|Ʉ|Ʉː|ʉː|ɵ|ʊ|Yː|ʏ|ʋ)$/.test(p)) return "OO";
+    if (/^(AA|AE|AH|AO|AW|AY|A|Aː|Ɑː|Æ|Ɛ|Ɛː|Ɐ|Ɜ|ɜː)$/.test(p)) return "AA";
+    if (/^(IY|IH|EY|EH|I|Iː|E|Eː|ɪ|Ɪ|J|Jː|Ç|ɕ|ʃ|ʒ|S̪|S̪ː|S̪ʲ|S̪ʰ|Ʂ)$/.test(p)) return "EE";
+    if (/^(OW|OY|O|Oː|Ɵ|Ø|Øː|Ө|Ɔ|Ɔː|Œ)$/.test(p)) return "OH";
+    if (/^(UW|UH|W|U|Uː|Ʊ|Ʊː|Ʉ|Ʉː|ʉː|ɵ|ʊ|Yː|ʏ)$/.test(p)) return "OO";
     if (/^(SIL|SP|PAUSE|SPN)$/.test(p)) return "sil";
     return "REST";
   };

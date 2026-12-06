@@ -76,3 +76,20 @@ test("Swedish MFA inventory uses rounded and unrounded vowel visemes", () => {
   assert.ok(track[12].channels.mouthFunnel > 0.5);
   assert.ok(track[15].channels.jawOpen > 0.5);
 });
+
+test("Swedish MFA IPA case-folding covers central vowels and labiodental approximants", () => {
+  const track = buildPhonemeVisemeTrack([
+    { phoneme: "ɪ", start_ms: 0, end_ms: 60 },
+    { phoneme: "ɐ", start_ms: 60, end_ms: 120 },
+    { phoneme: "ɜ", start_ms: 120, end_ms: 180 },
+    { phoneme: "ʋ", start_ms: 180, end_ms: 240 },
+    { phoneme: "ʂ", start_ms: 240, end_ms: 300 },
+    { phoneme: "ɔ", start_ms: 300, end_ms: 360 },
+  ], 20);
+  assert.ok(track[0].channels.mouthSmileLeft > 0.3);
+  assert.ok(track[3].channels.jawOpen > 0.5);
+  assert.ok(track[6].channels.jawOpen > 0.5);
+  assert.ok(track[9].channels.mouthUpperUpLeft > 0.2);
+  assert.ok(track[12].channels.mouthSmileLeft > 0.3);
+  assert.ok(track[15].channels.mouthFunnel > 0.5);
+});
