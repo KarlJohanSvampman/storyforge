@@ -103,3 +103,17 @@ test("isolated English calibration labels produce expected mouth poses", () => {
   assert.ok(buildCalibrationVisemeChannels("ooo").mouthPucker > 0.5);
   assert.ok(buildCalibrationVisemeChannels("shh").mouthSmileLeft > 0.3);
 });
+
+test("all supplied English isolated sound labels have explicit calibration poses", () => {
+  const cases = [
+    ["aah", "jawOpen"], ["eh", "mouthSmileLeft"], ["ee", "mouthSmileLeft"],
+    ["d", "tongueOut"], ["aye", "mouthSmileLeft"], ["ff", "mouthUpperUpLeft"],
+    ["ewe", "mouthPucker"], ["ss", "mouthStretchLeft"], ["tt", "tongueOut"],
+    ["qu", "mouthPucker"], ["rr", "mouthPucker"], ["jj", "mouthSmileLeft"],
+    ["ih", "mouthSmileLeft"], ["ay", "mouthSmileLeft"], ["aww", "jawOpen"], ["ahh", "jawOpen"],
+  ];
+  for (const [label, channel] of cases) {
+    const pose = buildCalibrationVisemeChannels(`193000__margo_heston__${label}.wav`);
+    assert.ok((pose[channel] ?? 0) > 0, `${label} should activate ${channel}`);
+  }
+});

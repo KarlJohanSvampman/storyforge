@@ -59,6 +59,11 @@ const VISEME_CHANNELS: Record<VisemeName, VisemeChannels> = {
 export function buildCalibrationVisemeChannels(label: string): VisemeChannels {
   const stem = label.toLowerCase().replace(/\.[^.]+$/, "").split("__").pop() || label.toLowerCase();
   const key = stem.replace(/\(\d+\)$/, "").replace(/[^a-z]/g, "");
+  // Stop consonants and sibilants have no single ARKit viseme, so use small,
+  // explicit tongue/teeth poses rather than treating them as vowels.
+  if (["d","t","tt"].includes(key)) return { jawOpen: 0.1, tongueOut: 0.18 };
+  if (["s","ss","z"].includes(key)) return { jawOpen: 0.04, mouthStretchLeft: 0.16, mouthStretchRight: 0.16 };
+  if (["r","rr"].includes(key)) return { jawOpen: 0.12, mouthPucker: 0.16, mouthFunnel: 0.08 };
   let viseme: VisemeName = "REST";
   if (["m","mm","p","pp","b","mbp"].includes(key)) viseme = "MBP";
   else if (["f","ff","v","fv"].includes(key)) viseme = "FV";
