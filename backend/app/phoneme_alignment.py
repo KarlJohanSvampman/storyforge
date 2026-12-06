@@ -91,12 +91,13 @@ def latest_alignment(
     user: CurrentUser,
 ):
     _access(db, project_id, user.id)
-    _latest(db, project_id, composition_id)
+    revision, _ = _latest(db, project_id, composition_id)
     job = db.scalar(
         select(PhonemeAlignmentJob)
         .where(
             PhonemeAlignmentJob.project_id == project_id,
             PhonemeAlignmentJob.composition_id == composition_id,
+            PhonemeAlignmentJob.composition_revision_id == revision.id,
         )
         .order_by(PhonemeAlignmentJob.created_at.desc())
         .limit(1)
