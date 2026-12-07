@@ -1,4 +1,4 @@
-"""Isolated MFA worker. Requires language models installed in its container."""
+"""Isolated English MFA worker for screenplay-to-voice phoneme alignment."""
 import json
 import os
 import shutil
@@ -26,10 +26,29 @@ def _safe_media_path(key: str) -> Path:
 
 
 def _model(language: str) -> str:
-    # MFA 3.4+ Hugging Face model bundles include acoustic, dictionary and G2P data.
-    if language == "sv":
-        return os.getenv("MFA_SWEDISH_MODEL", "MontrealCorpusTools/swedish_mfa")
+    if language != "en":
+        raise ValueError(f"Unsupported phoneme alignment language: {language}")
+    # MFA 3.4+ Hugging Face bundles include the acoustic model, dictionary and G2P.
     return os.getenv("MFA_ENGLISH_MODEL", "MontrealCorpusTools/english_mfa")
+
+
+def _alignment_command(mfa: str, audio: Path, text: Path, model: str, output: Path) -> list[str]:
+    """Build a command using options documented for MFA 3.4+ align_one_hf."""
+    return [
+        mfa, "align_one_hf", str(audio), str(text), model, str(output),
+        "--output_format", "json", "--use_g2p", "--num_jobs", "1",
+    ]
+
+
+def _run(command: list[str], *, timeout: int, label: str) -> subprocess.CompletedProcess:
+    try:
+        result = subprocess.run(command, capture_output=True, text=True, timeout=timeout)
+    except subprocess.TimeoutExpired as exc:
+        raise RuntimeError(f"{label} timed out after {timeout} seconds.") from exc
+    if result.returncode:
+        detail = (result.stderr or result.stdout or f"exit code {result.returncode}").strip()
+        raise RuntimeError(f"{label} failed: {detail[-4000:]}")
+    return result
 
 
 def _extract_phones(value):
@@ -105,19 +124,15 @@ def _align(job: PhonemeAlignmentJob) -> tuple[list[dict], str, str]:
         audio = work / "voice.wav"
         text = work / "dialogue.txt"
         output = work / "alignment.json"
-        subprocess.run(
+        _run(
             [ffmpeg, "-hide_banner", "-loglevel", "error", "-nostdin", "-y", "-i", str(source),
              "-vn", "-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le", str(audio)],
-            check=True, capture_output=True, text=True, timeout=600,
+            timeout=600,
+            label="Voice audio conversion",
         )
         text.write_text(job.dialogue_text.strip(), encoding="utf-8")
-        command = [
-            mfa, "align_one_hf", str(audio), str(text), model_id,
-            str(output), "--output_format", "json", "--use_g2p", "--clean",
-        ]
-        result = subprocess.run(command, capture_output=True, text=True, timeout=3600)
-        if result.returncode:
-            raise RuntimeError((result.stderr or result.stdout or "MFA alignment failed.")[-4000:])
+        command = _alignment_command(mfa, audio, text, model_id, output)
+        _run(command, timeout=3600, label="Montreal Forced Aligner")
         if not output.is_file():
             raise RuntimeError("MFA completed without producing its JSON alignment.")
         parsed = json.loads(output.read_text(encoding="utf-8"))
@@ -146,6 +161,8 @@ def process_one() -> bool:
     try:
         with SessionLocal() as db:
             job = db.get(PhonemeAlignmentJob, job_id)
+            if job is None:
+                return True
             phones, aligner, model = _align(job)
             job.phonemes = phones
             job.aligner_name = aligner

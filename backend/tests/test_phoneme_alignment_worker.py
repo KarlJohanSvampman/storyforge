@@ -65,3 +65,32 @@ def test_extracts_generic_interval_objects_and_deduplicates():
 
 def test_empty_or_invalid_mfa_intervals_are_ignored():
     assert _extract_phones({"tiers": {"phones": {"entries": [["x", 1, "M"], [0.2, 0.2, "AA"], [0, 1, ""]]}}}) == []
+
+
+from pathlib import Path
+from app.phoneme_alignment_worker import _alignment_command, _model
+
+
+def test_alignment_command_uses_supported_hf_options_and_single_worker():
+    command = _alignment_command(
+        "mfa", Path("/tmp/voice.wav"), Path("/tmp/dialogue.txt"),
+        "MontrealCorpusTools/english_mfa", Path("/tmp/alignment.json"),
+    )
+
+    assert command[:6] == [
+        "mfa", "align_one_hf", "/tmp/voice.wav", "/tmp/dialogue.txt",
+        "MontrealCorpusTools/english_mfa", "/tmp/alignment.json",
+    ]
+    assert command[6:] == ["--output_format", "json", "--use_g2p", "--num_jobs", "1"]
+    assert "--clean" not in command
+
+
+def test_english_model_is_configurable(monkeypatch):
+    monkeypatch.setenv("MFA_ENGLISH_MODEL", "example/english-model")
+    assert _model("en") == "example/english-model"
+
+
+def test_non_english_models_are_not_advertised():
+    import pytest
+    with pytest.raises(ValueError, match="Unsupported"):
+        _model("sv")

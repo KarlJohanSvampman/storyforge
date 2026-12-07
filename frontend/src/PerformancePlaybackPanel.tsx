@@ -81,7 +81,7 @@ function nearestContactIndex(samples:BodyPlaybackSample[],timeMs:number):number{
 
 export default function PerformancePlaybackPanel({projectId,composition,castMember,productionAssets}:Props){
  const host=useRef<HTMLDivElement>(null),modelRef=useRef<THREE.Object3D|null>(null),cameraRef=useRef<THREE.PerspectiveCamera|null>(null),bodyRigRef=useRef<HumanoidRetargeter|null>(null),faceMeshesRef=useRef<FacialMesh[]>([]),faceProfileRef=useRef<FacialRigProfile>(createFacialRigProfile()),voiceRef=useRef<HTMLAudioElement|null>(null);
- const [samples,setSamples]=useState<LoadedData>({body:[],bodyContacts:[],rootOrigin:{x:0,y:0,z:0},face:[],voiceMouth:[],dialogueVisemes:[]}),[time,setTime]=useState(0),[playing,setPlaying]=useState(false),[rate,setRate]=useState(1),[busy,setBusy]=useState(false),[error,setError]=useState(""),[modelStatus,setModelStatus]=useState(""),[loop,setLoop]=useState(false),[language,setLanguage]=useState<"en"|"sv">("en"),[alignment,setAlignment]=useState<AlignmentJob|null>(null),[aligning,setAligning]=useState(false);
+ const [samples,setSamples]=useState<LoadedData>({body:[],bodyContacts:[],rootOrigin:{x:0,y:0,z:0},face:[],voiceMouth:[],dialogueVisemes:[]}),[time,setTime]=useState(0),[playing,setPlaying]=useState(false),[rate,setRate]=useState(1),[busy,setBusy]=useState(false),[error,setError]=useState(""),[modelStatus,setModelStatus]=useState(""),[loop,setLoop]=useState(false),[alignment,setAlignment]=useState<AlignmentJob|null>(null),[aligning,setAligning]=useState(false);
  const duration=Math.max(0,(composition?.timeline_end_ms??0)-(composition?.timeline_start_ms??0));
  const sceneTime=(composition?.timeline_start_ms??0)+time;
  const asset=useMemo(()=>productionAssets.find(a=>a.target_type==="character"&&a.target_id===castMember?.character_id),[productionAssets,castMember?.character_id]);
@@ -123,7 +123,7 @@ export default function PerformancePlaybackPanel({projectId,composition,castMemb
   if(!composition)return;
   setAligning(true);setError("");
   try{
-   const response=await fetch(`${endpoint(projectId)}/performance-compositions/${composition.id}/alignment`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({language_code:language})});
+   const response=await fetch(`${endpoint(projectId)}/performance-compositions/${composition.id}/alignment`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({language_code:"en"})});
    const data=await response.json();
    if(!response.ok)throw new Error(data.detail||`Alignment request failed (${response.status}).`);
    setAlignment(data);
@@ -269,7 +269,7 @@ export default function PerformancePlaybackPanel({projectId,composition,castMemb
    <span>{Math.round(sceneTime)} ms / {Math.round(composition?.timeline_end_ms??0)} ms</span>
   </div>
   <input className="performance-playback-scrubber" aria-label="Performance timeline" type="range" min={0} max={Math.max(1,duration)} step={10} value={Math.min(time,duration)} disabled={!composition||busy} onChange={e=>seek(Number(e.target.value))}/>
-  {composition?.voice_asset_id&&composition.dialogue_text&&<div className="performance-alignment-controls"><label>Dialogue language<select value={language} onChange={e=>setLanguage(e.target.value as "en"|"sv")}><option value="en">English (default)</option><option value="sv">Swedish</option></select></label><button type="button" className="secondary-button" disabled={aligning||alignment?.status==="queued"||alignment?.status==="processing"} onClick={requestAlignment}>{aligning?"Starting…":alignment?.status==="queued"||alignment?.status==="processing"?`Aligning (${alignment.status})`:alignment?.status==="completed"?"Re-align phonemes":"Align dialogue to voice"}</button><span className="muted-note">{alignment?.status==="completed"?`MFA · ${alignment.language_code.toUpperCase()} · ${alignment.phonemes.length} phonemes`:alignment?.status==="failed"?"Alignment failed · using estimated visemes":alignment?.status||"Estimated visemes until aligned"}</span></div>}
+  {composition?.voice_asset_id&&composition.dialogue_text&&<div className="performance-alignment-controls"><span className="muted-note">Language · English</span><button type="button" className="secondary-button" disabled={aligning||alignment?.status==="queued"||alignment?.status==="processing"} onClick={requestAlignment}>{aligning?"Starting…":alignment?.status==="queued"||alignment?.status==="processing"?`Aligning (${alignment.status})`:alignment?.status==="completed"?"Re-align phonemes":"Align dialogue to voice"}</button><span className="muted-note">{alignment?.status==="completed"?`MFA · English · ${alignment.phonemes.length} phonemes`:alignment?.status==="failed"?"Alignment failed · using estimated visemes":alignment?.status||"Estimated visemes until aligned"}</span></div>}
   {error&&<p className="error-note">{error}</p>}
  </section>;
 }

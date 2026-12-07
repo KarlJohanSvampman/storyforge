@@ -1,15 +1,12 @@
-"""Queued, language-aware phoneme alignment for performance dialogue."""
+"""Queued, English phoneme alignment for performance dialogue."""
 import uuid
-from datetime import datetime
-from typing import Literal
 
 from fastapi import APIRouter, HTTPException, status
 from pydantic import BaseModel
 from sqlalchemy import select
-from sqlalchemy.orm import Session
 
 from .models import (
-    PerformanceCompositionRevision, PhonemeAlignmentJob, ProductionMediaAsset,
+    PhonemeAlignmentJob, ProductionMediaAsset,
     SceneScriptElement,
 )
 from .projects import CurrentUser, DbSession
@@ -19,7 +16,7 @@ router = APIRouter(tags=["phoneme alignment"])
 
 
 class AlignmentRequest(BaseModel):
-    language_code: Literal["en", "sv"] = "en"
+    language_code: str = "en"
 
 
 def _serialize(job: PhonemeAlignmentJob) -> dict:
@@ -50,6 +47,8 @@ def create_alignment(
     db: DbSession,
     user: CurrentUser,
 ):
+    if payload.language_code != "en":
+        raise HTTPException(status_code=422, detail="Only English phoneme alignment is currently supported.")
     _access(db, project_id, user.id, write=True)
     revision, _ = _latest(db, project_id, composition_id)
     if revision.voice_asset_id is None:
