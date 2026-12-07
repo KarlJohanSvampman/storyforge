@@ -159,10 +159,47 @@ export function buildPhonemeVisemeTrack(phonemes: TimedPhoneme[], frameMs = 20):
     if (/^(Y|J)$/.test(p)) return { jawOpen: 0.12, mouthSmileLeft: 0.18, mouthSmileRight: 0.18 };
     return { ...VISEME_CHANNELS.REST };
   };
+  const transitionMs = 32;
+  const releaseMs = 72;
+  const silence = { ...VISEME_CHANNELS.sil };
+  const poseFor = (item: TimedPhoneme | undefined): VisemeChannels =>
+    item ? channelsForPhoneme(item.phoneme) : silence;
+  const mix = (from: VisemeChannels, to: VisemeChannels, amount: number): VisemeChannels => {
+    const t = Math.max(0, Math.min(1, amount));
+    const eased = t * t * (3 - 2 * t);
+    const channels: Record<string, number> = {};
+    for (const key of new Set([...Object.keys(from), ...Object.keys(to)])) {
+      channels[key] = ((from as Record<string, number>)[key] || 0) * (1 - eased)
+        + ((to as Record<string, number>)[key] || 0) * eased;
+    }
+    return channels;
+  };
   const result: VisemeMotionSample[] = [];
-  for (let time = 0; time <= last; time += frameMs) {
-    const active = ordered.find(item => time >= item.start_ms && time < item.end_ms);
-    result.push({ timestamp_ms: time, channels: active ? channelsForPhoneme(active.phoneme) : { ...VISEME_CHANNELS.sil } });
+  // Include a short release tail so the final mouth pose always returns to rest.
+  for (let time = 0; time <= last + releaseMs; time += frameMs) {
+    let index = ordered.findIndex(item => time >= item.start_ms && time < item.end_ms);
+    const active = index >= 0 ? ordered[index] : undefined;
+    let channels = poseFor(active);
+    if (active && index > 0) {
+      const previous = ordered[index - 1];
+      const boundary = active.start_ms;
+      if (previous.end_ms <= boundary && time >= boundary - transitionMs && time <= boundary + transitionMs) {
+        channels = mix(poseFor(previous), channels, (time - (boundary - transitionMs)) / (transitionMs * 2));
+      }
+    }
+    if (active && index < ordered.length - 1) {
+      const next = ordered[index + 1];
+      const boundary = active.end_ms;
+      if (next.start_ms >= boundary && time >= boundary - transitionMs && time <= boundary + transitionMs) {
+        channels = mix(channels, poseFor(next), (time - (boundary - transitionMs)) / (transitionMs * 2));
+      }
+    }
+    if (active && index === ordered.length - 1 && time > active.end_ms - transitionMs) {
+      channels = mix(channels, silence, (time - (active.end_ms - transitionMs)) / (transitionMs + releaseMs));
+    } else if (!active && time > last - transitionMs) {
+      channels = mix(poseFor(ordered[ordered.length - 1]), silence, (time - (last - transitionMs)) / (transitionMs + releaseMs));
+    }
+    result.push({ timestamp_ms: time, channels });
   }
   return result;
 }
