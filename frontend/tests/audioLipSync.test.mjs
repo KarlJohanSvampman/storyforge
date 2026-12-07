@@ -148,3 +148,26 @@ test("English MFA diphthongs and silence use stable viseme classes", () => {
   assert.ok(track[4].channels.mouthFunnel > 0, "AW should use a rounded opening pose");
   assert.ok(track[8].channels.mouthClose > 0, "SP should resolve to silence");
 });
+
+
+test("aligned phonemes coarticulate smoothly across boundaries and release to silence", () => {
+  const track = buildPhonemeVisemeTrack([
+    { phoneme: "M", start_ms: 0, end_ms: 100 },
+    { phoneme: "AA1", start_ms: 100, end_ms: 220 },
+    { phoneme: "F", start_ms: 220, end_ms: 300 },
+  ], 10);
+
+  const beforeBoundary = sampleVisemeChannels(track, 80);
+  const atBoundary = sampleVisemeChannels(track, 100);
+  const afterBoundary = sampleVisemeChannels(track, 120);
+  assert.ok(beforeBoundary.mouthPressLeft > atBoundary.mouthPressLeft);
+  assert.ok(atBoundary.mouthPressLeft > afterBoundary.mouthPressLeft);
+  assert.ok(atBoundary.jawOpen > 0.02 && atBoundary.jawOpen < 0.82,
+    "the boundary should blend the closing and opening poses");
+
+  const finalPose = sampleVisemeChannels(track, 300);
+  const releasedPose = sampleVisemeChannels(track, 380);
+  assert.ok(finalPose.mouthUpperUpLeft > 0);
+  assert.ok((releasedPose.jawOpen ?? 0) <= 0.03);
+  assert.ok((releasedPose.mouthUpperUpLeft ?? 0) < 0.01);
+});
