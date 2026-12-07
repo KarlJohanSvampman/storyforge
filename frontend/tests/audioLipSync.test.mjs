@@ -171,3 +171,16 @@ test("aligned phonemes coarticulate smoothly across boundaries and release to si
   assert.ok((releasedPose.jawOpen ?? 0) <= 0.03);
   assert.ok((releasedPose.mouthUpperUpLeft ?? 0) < 0.01);
 });
+
+
+test("English lexical stress changes vowel jaw emphasis without changing its viseme", () => {
+  const track = buildPhonemeVisemeTrack([
+    { phoneme: "AE1", start_ms: 0, end_ms: 100 },
+    { phoneme: "AE0", start_ms: 120, end_ms: 220 },
+  ], 10);
+  const primary = sampleVisemeChannels(track, 50);
+  const unstressed = sampleVisemeChannels(track, 170);
+  assert.ok(primary.jawOpen > unstressed.jawOpen);
+  assert.ok(primary.mouthLowerDownLeft > 0);
+  assert.equal(primary.mouthLowerDownLeft, unstressed.mouthLowerDownLeft);
+});
