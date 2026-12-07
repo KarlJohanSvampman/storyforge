@@ -117,3 +117,34 @@ test("all supplied English isolated sound labels have explicit calibration poses
     assert.ok((pose[channel] ?? 0) > 0, `${label} should activate ${channel}`);
   }
 });
+
+
+test("English MFA consonant inventory maps non-vowel phonemes to useful mouth poses", () => {
+  const track = buildPhonemeVisemeTrack([
+    { phoneme: "K", start_ms: 0, end_ms: 60 },
+    { phoneme: "SH", start_ms: 60, end_ms: 120 },
+    { phoneme: "T", start_ms: 120, end_ms: 180 },
+    { phoneme: "R", start_ms: 180, end_ms: 240 },
+    { phoneme: "ER0", start_ms: 240, end_ms: 300 },
+    { phoneme: "NG", start_ms: 300, end_ms: 360 },
+  ], 20);
+
+  assert.ok(track[0].channels.jawOpen > 0, "velar consonants should not collapse to REST");
+  assert.ok(track[3].channels.mouthStretchLeft > 0, "sibilants should use a visible narrow-mouth pose");
+  assert.ok(track[6].channels.tongueOut > 0, "alveolar consonants should use the available tongue cue");
+  assert.ok(track[9].channels.mouthPucker > 0, "R should use a rounded/retracted mouth pose");
+  assert.ok(track[12].channels.mouthPucker > 0, "ER should use the rhotic mouth pose");
+  assert.ok(track[15].channels.jawOpen > 0, "nasal/velar consonants should retain a subtle articulation pose");
+});
+
+test("English MFA diphthongs and silence use stable viseme classes", () => {
+  const track = buildPhonemeVisemeTrack([
+    { phoneme: "AY1", start_ms: 0, end_ms: 80 },
+    { phoneme: "AW1", start_ms: 80, end_ms: 160 },
+    { phoneme: "SP", start_ms: 160, end_ms: 240 },
+  ], 20);
+
+  assert.ok(track[0].channels.mouthSmileLeft > 0, "AY should begin with a front-vowel pose");
+  assert.ok(track[4].channels.mouthFunnel > 0, "AW should use a rounded opening pose");
+  assert.ok(track[8].channels.mouthClose > 0, "SP should resolve to silence");
+});
