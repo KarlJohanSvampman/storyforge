@@ -246,7 +246,12 @@ export default function PerformancePlaybackPanel({projectId,composition,castMemb
   const dialogueVisemes=sampleVisemeChannels(samples.dialogueVisemes,voiceTime);
   for(const item of faceMeshesRef.current)if(item.mesh.morphTargetInfluences){
    if(frame.face)applyFacialChannelsToMorphTargets(frame.face.channels,faceProfileRef.current,item.dictionary,item.mesh.morphTargetInfluences);
-   const mouthChannels={...dialogueVisemes,jawOpen:Math.max(frame.face?.channels.jawOpen||0,audioJaw,dialogueVisemes.jawOpen||0)};
+   // Aligned visemes are the primary source for jaw shape. Audio amplitude is
+   // only a fallback; mixing it into MBP closures can visibly force the jaw open.
+   const jawOpen=dialogueVisemes.jawOpen!==undefined
+    ? dialogueVisemes.jawOpen
+    : Math.max(frame.face?.channels.jawOpen||0,audioJaw);
+   const mouthChannels={...dialogueVisemes,jawOpen};
    for(const [channel,value] of Object.entries(mouthChannels)){
     const target=faceProfileRef.current.mappings[channel as keyof typeof faceProfileRef.current.mappings];
     const index=target?item.dictionary[target]:undefined;
