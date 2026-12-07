@@ -136,28 +136,37 @@ export function buildPhonemeVisemeTrack(phonemes: TimedPhoneme[], frameMs = 20):
   if (!ordered.length) return [];
   const last = ordered[ordered.length - 1].end_ms;
   const channelsForPhoneme = (phoneme: string): VisemeChannels => {
-    // MFA's English model emits ARPABET labels, often with lexical stress digits.
-    // Keep consonant classes distinct where the available facial channels allow it.
-    const p = phoneme.trim().replace(/[0-9]/g, "").toUpperCase();
-    if (/^(SIL|SP|PAUSE|SPN|#)$/.test(p)) return { ...VISEME_CHANNELS.sil };
-    if (/^(P|B|M|Pʰ|Mʲ)$/.test(p)) return { ...VISEME_CHANNELS.MBP };
-    if (/^(F|V|Fʲ|Vʲ|Ʋ)$/.test(p)) return { ...VISEME_CHANNELS.FV };
-    if (/^(TH|DH|Θ|Ð|T̪|D̪|T̪ʰ|D̪ʲ)$/.test(p)) return { ...VISEME_CHANNELS.TH };
+    // MFA's English model appends lexical stress to vowel labels: 1=primary,
+    // 2=secondary, 0=unstressed. Preserve it as a subtle articulation cue.
+    const label = phoneme.trim().toUpperCase();
+    const stressMatch = label.match(/([012])$/);
+    const stress = stressMatch ? Number(stressMatch[1]) : null;
+    const p = label.replace(/[0-9]/g, "");
+    const finish = (pose: VisemeChannels): VisemeChannels => {
+      const isVowel = /^(AA|AE|AH|AX|IX|A|Aː|Ɑː|Æ|Ɛ|Ɛː|Ɐ|Ɜ|ɜː|ɐ|AO|AW|OW|OY|O|Oː|Ɵ|Ø|Øː|Ө|Ɔ|Ɔː|Œ|AY|EY|EH|IY|IH|I|Iː|E|Eː|ɪ|Ɪ|UW|UH|U|Uː|Ʊ|Ʊː|Ʉ|Ʉː|ʉː|ɵ|ʊ|Yː|ʏ|ER|AXR)$/.test(p);
+      if (!isVowel || stress === null || pose.jawOpen === undefined) return pose;
+      const multiplier = stress === 1 ? 1.1 : stress === 2 ? 1.04 : 0.86;
+      return { ...pose, jawOpen: Math.min(0.9, pose.jawOpen * multiplier) };
+    };
+    if (/^(SIL|SP|PAUSE|SPN|#)$/.test(p)) return finish({ ...VISEME_CHANNELS.sil });
+    if (/^(P|B|M|Pʰ|Mʲ)$/.test(p)) return finish({ ...VISEME_CHANNELS.MBP });
+    if (/^(F|V|Fʲ|Vʲ|Ʋ)$/.test(p)) return finish({ ...VISEME_CHANNELS.FV });
+    if (/^(TH|DH|Θ|Ð|T̪|D̪|T̪ʰ|D̪ʲ)$/.test(p)) return finish({ ...VISEME_CHANNELS.TH });
 
     // English vowel groups. Diphthongs use their visually dominant opening shape;
     // their following glide is represented by the next aligned phoneme when present.
-    if (/^(AA|AE|AH|AX|IX|A|Aː|Ɑː|Æ|Ɛ|Ɛː|Ɐ|Ɜ|ɜː|ɐ)$/.test(p)) return { ...VISEME_CHANNELS.AA };
-    if (/^(AO|AW|OW|OY|O|Oː|Ɵ|Ø|Øː|Ө|Ɔ|Ɔː|Œ)$/.test(p)) return { ...VISEME_CHANNELS.OH };
+    if (/^(AA|AE|AH|AX|IX|A|Aː|Ɑː|Æ|Ɛ|Ɛː|Ɐ|Ɜ|ɜː|ɐ)$/.test(p)) return finish({ ...VISEME_CHANNELS.AA });
+    if (/^(AO|AW|OW|OY|O|Oː|Ɵ|Ø|Øː|Ө|Ɔ|Ɔː|Œ)$/.test(p)) return finish({ ...VISEME_CHANNELS.OH });
     if (/^(AY|EY|EH|IY|IH|I|Iː|E|Eː|ɪ|Ɪ|J|Jː|Ç|ɕ|ʃ|ʒ|S|Z|SH|ZH|CH|JH|S̪|S̪ː|S̪ʲ|S̪ʰ|Ʂ)$/.test(p)) {
-      return { ...VISEME_CHANNELS.EE };
+      return finish({ ...VISEME_CHANNELS.EE });
     }
-    if (/^(UW|UH|U|Uː|Ʊ|Ʊː|Ʉ|Ʉː|ʉː|ɵ|ʊ|Yː|ʏ)$/.test(p)) return { ...VISEME_CHANNELS.OO };
-    if (/^(W|WH)$/.test(p)) return { ...VISEME_CHANNELS.WQ };
-    if (/^(R|ER|AXR|ɹ|ɻ|ɾ)$/.test(p)) return { jawOpen: 0.12, mouthPucker: 0.2, mouthFunnel: 0.08 };
-    if (/^(T|D|N|L|ɫ|ɬ|ɮ)$/.test(p)) return { jawOpen: 0.08, tongueOut: 0.14 };
-    if (/^(K|G|NG|HH|H|ŋ|x|ɣ)$/.test(p)) return { jawOpen: 0.12 };
-    if (/^(Y|J)$/.test(p)) return { jawOpen: 0.12, mouthSmileLeft: 0.18, mouthSmileRight: 0.18 };
-    return { ...VISEME_CHANNELS.REST };
+    if (/^(UW|UH|U|Uː|Ʊ|Ʊː|Ʉ|Ʉː|ʉː|ɵ|ʊ|Yː|ʏ)$/.test(p)) return finish({ ...VISEME_CHANNELS.OO });
+    if (/^(W|WH)$/.test(p)) return finish({ ...VISEME_CHANNELS.WQ });
+    if (/^(R|ER|AXR|ɹ|ɻ|ɾ)$/.test(p)) return finish({ jawOpen: 0.12, mouthPucker: 0.2, mouthFunnel: 0.08 });
+    if (/^(T|D|N|L|ɫ|ɬ|ɮ)$/.test(p)) return finish({ jawOpen: 0.08, tongueOut: 0.14 });
+    if (/^(K|G|NG|HH|H|ŋ|x|ɣ)$/.test(p)) return finish({ jawOpen: 0.12 });
+    if (/^(Y|J)$/.test(p)) return finish({ jawOpen: 0.12, mouthSmileLeft: 0.18, mouthSmileRight: 0.18 });
+return finish({ ...VISEME_CHANNELS.REST });
   };
   const transitionMs = 32;
   const releaseMs = 72;
