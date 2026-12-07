@@ -146,14 +146,14 @@ export function buildPhonemeVisemeTrack(phonemes: TimedPhoneme[], frameMs = 20):
 
     // English vowel groups. Diphthongs use their visually dominant opening shape;
     // their following glide is represented by the next aligned phoneme when present.
-    if (/^(AA|AE|AH|A|Aː|Ɑː|Æ|Ɛ|Ɛː|Ɐ|Ɜ|ɜː|ɐ)$/.test(p)) return { ...VISEME_CHANNELS.AA };
+    if (/^(AA|AE|AH|AX|IX|A|Aː|Ɑː|Æ|Ɛ|Ɛː|Ɐ|Ɜ|ɜː|ɐ)$/.test(p)) return { ...VISEME_CHANNELS.AA };
     if (/^(AO|AW|OW|OY|O|Oː|Ɵ|Ø|Øː|Ө|Ɔ|Ɔː|Œ)$/.test(p)) return { ...VISEME_CHANNELS.OH };
     if (/^(AY|EY|EH|IY|IH|I|Iː|E|Eː|ɪ|Ɪ|J|Jː|Ç|ɕ|ʃ|ʒ|S|Z|SH|ZH|CH|JH|S̪|S̪ː|S̪ʲ|S̪ʰ|Ʂ)$/.test(p)) {
       return { ...VISEME_CHANNELS.EE };
     }
     if (/^(UW|UH|U|Uː|Ʊ|Ʊː|Ʉ|Ʉː|ʉː|ɵ|ʊ|Yː|ʏ)$/.test(p)) return { ...VISEME_CHANNELS.OO };
     if (/^(W|WH)$/.test(p)) return { ...VISEME_CHANNELS.WQ };
-    if (/^(R|ER|ɹ|ɻ|ɾ)$/.test(p)) return { jawOpen: 0.12, mouthPucker: 0.2, mouthFunnel: 0.08 };
+    if (/^(R|ER|AXR|ɹ|ɻ|ɾ)$/.test(p)) return { jawOpen: 0.12, mouthPucker: 0.2, mouthFunnel: 0.08 };
     if (/^(T|D|N|L|ɫ|ɬ|ɮ)$/.test(p)) return { jawOpen: 0.08, tongueOut: 0.14 };
     if (/^(K|G|NG|HH|H|ŋ|x|ɣ)$/.test(p)) return { jawOpen: 0.12 };
     if (/^(Y|J)$/.test(p)) return { jawOpen: 0.12, mouthSmileLeft: 0.18, mouthSmileRight: 0.18 };
