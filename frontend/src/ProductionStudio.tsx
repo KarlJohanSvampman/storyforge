@@ -6,6 +6,7 @@ import AudioTimeline from "./AudioTimeline";
 import ProductionVideoExport from "./ProductionVideoExport";
 import MotionCaptureSetup from "./MotionCaptureSetup";
 import FaceCapturePanel from "./FaceCapturePanel";
+import BodyMotionTestPanel from "./BodyMotionTestPanel";
 import PerformanceComposer from "./PerformanceComposer";
 import type { CameraKeyframe, CameraPoseSnapshot } from "./cameraTrack";
 import CameraTrackEditor from "./CameraTrackEditor";
@@ -511,6 +512,8 @@ export default function ProductionStudio({ projectId, phase, scenes, members, cu
     </div>
 
     {selectedRun && <MotionCaptureSetup projectId={projectId} sceneRunId={selectedRun.id} castMembers={selectedRun.cast_members} productionAssets={productionAssets} />}
+
+    {selectedRun && <BodyMotionTestPanel castMembers={selectedRun.cast_members} productionAssets={productionAssets} />}
 
     {selectedRun && <FaceCapturePanel projectId={projectId} sceneRunId={selectedRun.id} castMembers={selectedRun.cast_members} productionAssets={productionAssets} />}
 
