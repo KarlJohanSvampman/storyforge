@@ -135,24 +135,34 @@ export function buildPhonemeVisemeTrack(phonemes: TimedPhoneme[], frameMs = 20):
   for (const item of ordered) if (!Number.isFinite(item.start_ms) || !Number.isFinite(item.end_ms) || item.start_ms < 0 || item.end_ms <= item.start_ms) throw new RangeError("Phoneme intervals must have valid positive durations.");
   if (!ordered.length) return [];
   const last = ordered[ordered.length - 1].end_ms;
-  const visemeFor = (phoneme: string): VisemeName => {
-    const raw = phoneme.trim().replace(/[0-9]/g, "");
-    const p = raw.toUpperCase();
-    // MFA English uses ARPABET; the Swedish model uses the IPA inventory in its model card.
-    if (/^(P|Pʰ|B|M|Mʲ)$/.test(p)) return "MBP";
-    if (/^(F|V|Fʲ|Vʲ|Ʋ)$/.test(p)) return "FV";
-    if (/^(TH|DH|Θ|Ð|T̪|D̪|T̪ʰ|D̪ʲ)$/.test(p)) return "TH";
-    if (/^(AA|AE|AH|AO|AW|AY|A|Aː|Ɑː|Æ|Ɛ|Ɛː|Ɐ|Ɜ|ɜː)$/.test(p)) return "AA";
-    if (/^(IY|IH|EY|EH|I|Iː|E|Eː|ɪ|Ɪ|J|Jː|Ç|ɕ|ʃ|ʒ|S̪|S̪ː|S̪ʲ|S̪ʰ|Ʂ)$/.test(p)) return "EE";
-    if (/^(OW|OY|O|Oː|Ɵ|Ø|Øː|Ө|Ɔ|Ɔː|Œ)$/.test(p)) return "OH";
-    if (/^(UW|UH|W|U|Uː|Ʊ|Ʊː|Ʉ|Ʉː|ʉː|ɵ|ʊ|Yː|ʏ)$/.test(p)) return "OO";
-    if (/^(SIL|SP|PAUSE|SPN)$/.test(p)) return "sil";
-    return "REST";
+  const channelsForPhoneme = (phoneme: string): VisemeChannels => {
+    // MFA's English model emits ARPABET labels, often with lexical stress digits.
+    // Keep consonant classes distinct where the available facial channels allow it.
+    const p = phoneme.trim().replace(/[0-9]/g, "").toUpperCase();
+    if (/^(SIL|SP|PAUSE|SPN|#)$/.test(p)) return { ...VISEME_CHANNELS.sil };
+    if (/^(P|B|M|Pʰ|Mʲ)$/.test(p)) return { ...VISEME_CHANNELS.MBP };
+    if (/^(F|V|Fʲ|Vʲ|Ʋ)$/.test(p)) return { ...VISEME_CHANNELS.FV };
+    if (/^(TH|DH|Θ|Ð|T̪|D̪|T̪ʰ|D̪ʲ)$/.test(p)) return { ...VISEME_CHANNELS.TH };
+
+    // English vowel groups. Diphthongs use their visually dominant opening shape;
+    // their following glide is represented by the next aligned phoneme when present.
+    if (/^(AA|AE|AH|A|Aː|Ɑː|Æ|Ɛ|Ɛː|Ɐ|Ɜ|ɜː|ɐ)$/.test(p)) return { ...VISEME_CHANNELS.AA };
+    if (/^(AO|AW|OW|OY|O|Oː|Ɵ|Ø|Øː|Ө|Ɔ|Ɔː|Œ)$/.test(p)) return { ...VISEME_CHANNELS.OH };
+    if (/^(AY|EY|EH|IY|IH|I|Iː|E|Eː|ɪ|Ɪ|J|Jː|Ç|ɕ|ʃ|ʒ|S|Z|SH|ZH|CH|JH|S̪|S̪ː|S̪ʲ|S̪ʰ|Ʂ)$/.test(p)) {
+      return { ...VISEME_CHANNELS.EE };
+    }
+    if (/^(UW|UH|U|Uː|Ʊ|Ʊː|Ʉ|Ʉː|ʉː|ɵ|ʊ|Yː|ʏ)$/.test(p)) return { ...VISEME_CHANNELS.OO };
+    if (/^(W|WH)$/.test(p)) return { ...VISEME_CHANNELS.WQ };
+    if (/^(R|ER|ɹ|ɻ|ɾ)$/.test(p)) return { jawOpen: 0.12, mouthPucker: 0.2, mouthFunnel: 0.08 };
+    if (/^(T|D|N|L|ɫ|ɬ|ɮ)$/.test(p)) return { jawOpen: 0.08, tongueOut: 0.14 };
+    if (/^(K|G|NG|HH|H|ŋ|x|ɣ)$/.test(p)) return { jawOpen: 0.12 };
+    if (/^(Y|J)$/.test(p)) return { jawOpen: 0.12, mouthSmileLeft: 0.18, mouthSmileRight: 0.18 };
+    return { ...VISEME_CHANNELS.REST };
   };
   const result: VisemeMotionSample[] = [];
   for (let time = 0; time <= last; time += frameMs) {
     const active = ordered.find(item => time >= item.start_ms && time < item.end_ms);
-    result.push({ timestamp_ms: time, channels: { ...VISEME_CHANNELS[active ? visemeFor(active.phoneme) : "sil"] } });
+    result.push({ timestamp_ms: time, channels: active ? channelsForPhoneme(active.phoneme) : { ...VISEME_CHANNELS.sil } });
   }
   return result;
 }
