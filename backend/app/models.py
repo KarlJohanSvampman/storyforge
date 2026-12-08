@@ -1086,6 +1086,7 @@ class EditSequenceItem(Base):
         CheckConstraint("item_order >= 1", name="ck_edit_sequence_items_order"),
         CheckConstraint("in_ms >= 0 AND out_ms > in_ms", name="ck_edit_sequence_items_trim"),
         CheckConstraint("transition IN ('cut', 'fade', 'dissolve')", name="ck_edit_sequence_items_transition"),
+        CheckConstraint("(take_id IS NOT NULL AND ai_production_job_id IS NULL) OR (take_id IS NULL AND ai_production_job_id IS NOT NULL)", name="ck_edit_sequence_items_exactly_one_source"),
     )
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
     sequence_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("edit_sequences.id", ondelete="CASCADE"), nullable=False, index=True)
