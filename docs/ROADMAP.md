@@ -154,6 +154,14 @@ See [docs/MOTION_CAPTURE_ARCHITECTURE.md](MOTION_CAPTURE_ARCHITECTURE.md) for ca
 - [x] Preserve title cards, subtitle styling, clip trims and transitions in revision-locked render snapshots.
 - [ ] Verify profile loudness and visual output on representative real-world footage; complete local browser and Docker-worker regression testing.
 
+### M2.4.12 — Final master preview & quality control
+- [x] Add an authenticated, on-demand QC report for completed Final Cut masters without mutating immutable render manifests.
+- [x] Verify MP4 readability, SHA-256 integrity, resolution, frame rate, runtime, audio stream and source-media availability/integrity.
+- [x] Scan for black segments and frozen frames; report integrated loudness/peak against the selected delivery profile.
+- [x] Validate subtitle cue timing and flag overlaps/out-of-range cues.
+- [x] Add in-app master preview, technical check results and a browser-persisted pre-publication manual review checklist.
+- [ ] Run backend integration tests, frontend build and Docker-worker QC against representative masters; verify FFmpeg log parsing across supported container versions.
+
 ## M3 — Editing and finished-film workflow
 - [x] Select takes and arrange non-destructive scene clips in an editable sequence.
 - [x] Support source trims, clip reordering, cut/fade/dissolve transitions, title overlays, effect metadata, and audio cues.

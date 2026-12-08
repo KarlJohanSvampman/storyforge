@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Download, Film, LoaderCircle, RefreshCw } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Download, Film, LoaderCircle, RefreshCw, ShieldCheck, XCircle } from "lucide-react";
 
 type VideoRenderJob = {
   id: string;
@@ -14,6 +14,15 @@ type VideoRenderJob = {
   download_url: string | null;
   preview_url: string | null;
   created_at: string;
+};
+
+type QualityCheck = { key: string; label: string; status: "pass" | "warning" | "fail"; detail: string; value?: unknown };
+type QualityReport = {
+  status: "passed" | "review" | "failed";
+  scanned_at?: string;
+  master?: { sha256: string; size_bytes: number; duration_ms: number; width: number; height: number; frame_rate: number };
+  checks: QualityCheck[];
+  summary?: { passed: number; warnings: number; failed: number };
 };
 
 type Props = {
@@ -49,6 +58,17 @@ export default function FinalCutRenderer({
   const [subtitleBoxOpacity, setSubtitleBoxOpacity] = useState(0.72);
   const [subtitleTextColor, setSubtitleTextColor] = useState("#ffffff");
   const [deliveryProfile, setDeliveryProfile] = useState<"web_streaming" | "broadcast" | "archive" | "social">("web_streaming");
+  const [qualityReport, setQualityReport] = useState<QualityReport | null>(null);
+  const [qcBusy, setQcBusy] = useState(false);
+  const [manualReview, setManualReview] = useState<string[]>([]);
+  const manualReviewItems = [
+    "Watch the complete master, including opening and closing cards.",
+    "Review black/frozen-frame flags and confirm any intentional stills or fades.",
+    "Check subtitle wording, timing, legibility and safe placement.",
+    "Listen to the complete mix and verify dialogue/music balance.",
+    "Confirm credits, media rights and required approvals.",
+    "Confirm delivery profile, resolution, frame rate and final filename.",
+  ];
   const onCompletedRef = useRef(onCompleted);
   const notifiedJobsRef = useRef(new Set<string>());
   useEffect(() => { onCompletedRef.current = onCompleted; }, [onCompleted]);
@@ -80,6 +100,14 @@ export default function FinalCutRenderer({
   }, [projectId, sequenceId]);
 
   const activeJob = jobs.find(job => job.id === activeJobId) || null;
+  useEffect(() => { setQualityReport(null); }, [activeJobId]);
+  useEffect(() => {
+    if (!activeJobId) { setManualReview([]); return; }
+    try {
+      const stored = JSON.parse(localStorage.getItem(`storyforge-final-qc:${activeJobId}`) || "[]");
+      setManualReview(Array.isArray(stored) ? stored.filter((item): item is string => typeof item === "string") : []);
+    } catch { setManualReview([]); }
+  }, [activeJobId]);
   const isProcessing = jobs.some(job => job.status === "queued" || job.status === "running");
 
   useEffect(() => {
@@ -109,6 +137,22 @@ export default function FinalCutRenderer({
     void poll();
     return () => { alive = false; window.clearInterval(timer); };
   }, [isProcessing, projectId, sequenceId]);
+
+  async function runQualityControl() {
+    if (!activeJob || activeJob.status !== "completed") return;
+    setQcBusy(true);
+    setError("");
+    try {
+      const report = await api<QualityReport>(
+        `/api/projects/${projectId}/video-renders/${activeJob.id}/quality-control`,
+      );
+      setQualityReport(report);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not inspect the final master.");
+    } finally {
+      setQcBusy(false);
+    }
+  }
 
   async function renderFinalCut() {
     setBusy(true);
@@ -199,6 +243,46 @@ export default function FinalCutRenderer({
       {activeJob.status === "completed" && <>
         <video controls preload="metadata" src={activeJob.preview_url || undefined} />
         <p>{activeJob.width}×{activeJob.height} · {((activeJob.duration_ms || 0) / 1000).toFixed(1)} s · {((activeJob.output_size_bytes || 0) / 1024 / 1024).toFixed(1)} MiB</p>
+        <div className="final-cut-qc-actions">
+          <button type="button" className="secondary-button" disabled={qcBusy} onClick={() => void runQualityControl()}>
+            {qcBusy ? <LoaderCircle size={13} className="spin" /> : <ShieldCheck size={13} />}
+            {qcBusy ? "Inspecting master…" : qualityReport ? "Run QC again" : "Run final quality control"}
+          </button>
+          {qualityReport && <span className={`final-cut-qc-status final-cut-qc-${qualityReport.status}`}>
+            {qualityReport.status === "passed" ? <CheckCircle2 size={14} /> : qualityReport.status === "review" ? <AlertTriangle size={14} /> : <XCircle size={14} />}
+            {qualityReport.status === "passed" ? "QC passed" : qualityReport.status === "review" ? "Review required" : "QC failed"}
+          </span>}
+        </div>
+        {qualityReport && <div className="final-cut-qc-report">
+          <div className="final-cut-qc-summary">
+            <span>{qualityReport.summary?.passed ?? 0} passed</span>
+            <span>{qualityReport.summary?.warnings ?? 0} warnings</span>
+            <span>{qualityReport.summary?.failed ?? 0} failed</span>
+          </div>
+          {qualityReport.checks.map(check => <div className={`final-cut-qc-check final-cut-qc-check-${check.status}`} key={check.key}>
+            {check.status === "pass" ? <CheckCircle2 size={14} /> : check.status === "warning" ? <AlertTriangle size={14} /> : <XCircle size={14} />}
+            <div><strong>{check.label}</strong><p>{check.detail}</p></div>
+          </div>)}
+          <p className="muted-note">QC is an automated technical review. Inspect flagged black/frozen sections and confirm creative intent before publication.</p>
+        </div>
+        <div className="final-cut-manual-review">
+          <strong>Pre-publication review</strong>
+          {manualReviewItems.map(item => <label key={item}>
+            <input type="checkbox" checked={manualReview.includes(item)} onChange={event => {
+              const next = event.target.checked ? [...manualReview, item] : manualReview.filter(value => value !== item);
+              setManualReview(next);
+              localStorage.setItem(`storyforge-final-qc:${activeJob.id}`, JSON.stringify(next));
+            }} />
+            <span>{item}</span>
+          </label>)}
+          <p className={qualityReport.status === "failed" ? "production-error" : "muted-note"}>
+            {qualityReport.status === "failed"
+              ? "Publication review blocked: resolve failed technical checks and run QC again."
+              : manualReviewItems.every(item => manualReview.includes(item))
+                ? "Manual review checklist complete. Confirm all QC warnings are resolved or intentionally accepted before publication."
+                : `${manualReviewItems.length - manualReviewItems.filter(item => manualReview.includes(item)).length} manual review item(s) remaining.`}
+          </p>
+        </div>}
         {activeJob.download_url && <a className="secondary-button" href={activeJob.download_url}>
           <Download size={13} /> Download MP4 master
         </a>}
