@@ -73,7 +73,7 @@ test("Swedish MFA inventory uses rounded and unrounded vowel visemes", () => {
   assert.ok(track[4].channels.mouthSmileLeft > 0.3);
   assert.ok(track[6].channels.mouthPucker > 0.5);
   assert.ok(track[9].channels.mouthPucker > 0.5);
-  assert.ok(track[12].channels.mouthFunnel > 0.5);
+  assert.ok(track[13].channels.mouthFunnel > 0.5);
   assert.ok(track[15].channels.jawOpen > 0.5);
 });
 
