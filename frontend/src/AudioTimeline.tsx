@@ -461,11 +461,29 @@ export default function AudioTimeline({ projectId, sequenceId, editable, videoDu
                 {tracks.filter(row => row.id !== track.id && (row.role === "dialogue" || row.role === "voiceover")).map(row => <option key={row.id} value={row.id}>{row.name} ({row.role})</option>)}
               </select>
             </label>
-            {track.ducking?.enabled && <label>Compression ratio
-              <input type="number" min="1" max="20" step="0.5" value={track.ducking.ratio} disabled={busy}
-                onChange={event => setTracks(rows => rows.map(row => row.id === track.id && row.ducking ? { ...row, ducking: { ...row.ducking, ratio: Number(event.target.value) } } : row))}
-                onBlur={event => updateTrack(track, { ducking: { ...track.ducking!, ratio: Number(event.currentTarget.value) } })} />
-            </label>}
+            {track.ducking?.enabled && <>
+              <label>Threshold dB
+                <input type="number" min="-60" max="0" step="1" value={track.ducking.threshold_db} disabled={busy}
+                  onChange={event => setTracks(rows => rows.map(row => row.id === track.id && row.ducking ? { ...row, ducking: { ...row.ducking, threshold_db: Number(event.target.value) } } : row))}
+                  onBlur={event => updateTrack(track, { ducking: { ...track.ducking!, threshold_db: Number(event.currentTarget.value) } })} />
+              </label>
+              <label>Ratio
+                <input type="number" min="1" max="20" step="0.5" value={track.ducking.ratio} disabled={busy}
+                  onChange={event => setTracks(rows => rows.map(row => row.id === track.id && row.ducking ? { ...row, ducking: { ...row.ducking, ratio: Number(event.target.value) } } : row))}
+                  onBlur={event => updateTrack(track, { ducking: { ...track.ducking!, ratio: Number(event.currentTarget.value) } })} />
+              </label>
+              <label>Attack ms
+                <input type="number" min="1" max="500" step="1" value={track.ducking.attack_ms} disabled={busy}
+                  onChange={event => setTracks(rows => rows.map(row => row.id === track.id && row.ducking ? { ...row, ducking: { ...row.ducking, attack_ms: Number(event.target.value) } } : row))}
+                  onBlur={event => updateTrack(track, { ducking: { ...track.ducking!, attack_ms: Number(event.currentTarget.value) } })} />
+              </label>
+              <label>Release ms
+                <input type="number" min="10" max="5000" step="10" value={track.ducking.release_ms} disabled={busy}
+                  onChange={event => setTracks(rows => rows.map(row => row.id === track.id && row.ducking ? { ...row, ducking: { ...row.ducking, release_ms: Number(event.target.value) } } : row))}
+                  onBlur={event => updateTrack(track, { ducking: { ...track.ducking!, release_ms: Number(event.currentTarget.value) } })} />
+              </label>
+            </>}
+            {track.ducking && !track.ducking.enabled && <button type="button" className="quiet-button" disabled={busy} onClick={() => updateTrack(track, { ducking: { ...track.ducking!, enabled: true } })}>Enable ducking</button>}
             {track.ducking?.enabled && <button type="button" className="quiet-button" disabled={busy} onClick={() => updateTrack(track, { ducking: { ...track.ducking!, enabled: false } })}>Disable ducking</button>}
           </div>}
         </div>}
