@@ -45,11 +45,17 @@ def _build_snapshot(db: Session, project: Project, sequence_id: uuid.UUID) -> di
         AudioTrack.sequence_id == sequence_id,
     ).order_by(AudioTrack.track_order, AudioTrack.created_at)).all()
     has_solo = any(track.solo for track in tracks)
+    ducking_source_ids = {
+        str((track.ducking or {}).get("source_track_id"))
+        for track in tracks
+        if track.role == "music" and track.ducking and track.ducking.get("enabled", True)
+    }
     snapshot_tracks = []
     duration_ms = 0
     clip_count = 0
     for track in tracks:
-        if track.muted or (has_solo and not track.solo):
+        sidechain_only = str(track.id) in ducking_source_ids and (track.muted or (has_solo and not track.solo))
+        if (track.muted and not sidechain_only) or (has_solo and not track.solo and not sidechain_only):
             continue
         rows = db.execute(
             select(AudioClip, ProductionMediaAsset)
@@ -83,7 +89,7 @@ def _build_snapshot(db: Session, project: Project, sequence_id: uuid.UUID) -> di
                 "id": str(track.id), "name": track.name, "role": track.role,
                 "gain": track.gain, "pan": track.pan,
                 "gain_automation": track.gain_automation or [],
-                "ducking": track.ducking, "clips": clips,
+                "ducking": track.ducking, "sidechain_only": sidechain_only, "clips": clips,
             })
     if clip_count == 0:
         raise HTTPException(status_code=409, detail="Add at least one audible clip to an unmuted audio track before rendering.")
