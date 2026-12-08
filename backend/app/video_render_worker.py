@@ -167,7 +167,7 @@ def _effect_filters(effects: dict) -> list[str]:
     tint = effects.get("tint")
     if isinstance(tint, (int, float)) and not isinstance(tint, bool):
         amount = max(-1.0, min(1.0, float(tint)))
-        filters.append(f"colorbalance=gs={amount * 0.14:.4f}:ms={amount * 0.08:.4f}")
+        filters.append(f"colorbalance=gs={amount * 0.14:.4f}:gm={amount * 0.08:.4f}")
     sharpen = effects.get("sharpen")
     if isinstance(sharpen, (int, float)) and not isinstance(sharpen, bool) and sharpen > 0:
         amount = max(0.0, min(2.0, float(sharpen)))
