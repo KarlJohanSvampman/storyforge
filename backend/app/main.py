@@ -19,6 +19,7 @@ from .audio_render import router as audio_render_router
 from .video_render import router as video_render_router
 from .production_assets import router as production_assets_router
 from .character_visual_profiles import router as character_visual_profiles_router
+from .ai_production import router as ai_production_router
 from .rig_profiles import router as rig_profiles_router
 from .facial_performance import router as facial_performance_router
 from .performance_composition import router as performance_composition_router
@@ -56,6 +57,7 @@ app.include_router(audio_render_router)
 app.include_router(video_render_router)
 app.include_router(production_assets_router)
 app.include_router(character_visual_profiles_router)
+app.include_router(ai_production_router)
 app.include_router(rig_profiles_router)
 app.include_router(facial_performance_router)
 app.include_router(performance_composition_router)
