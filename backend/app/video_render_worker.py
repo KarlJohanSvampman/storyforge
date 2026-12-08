@@ -265,7 +265,7 @@ def _render_final_cut_manifest(manifest: dict, work_dir: Path, output_path: Path
         speaker = str(cue.get("speaker") or "").strip()
         if not text_value or end_ms <= start_ms:
             continue
-        caption = f"{speaker}:\\n{text_value}" if speaker else text_value
+        caption = f"{speaker}:\n{text_value}" if speaker else text_value
         caption_path = work_dir / f"subtitle-{cue_index:05d}.txt"
         caption_path.write_text(caption[:4000], encoding="utf-8")
         next_label = f"sub{cue_index}"
