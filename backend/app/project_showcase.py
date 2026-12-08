@@ -381,6 +381,7 @@ def report_public_project_review(
     db.flush()
     report_count = db.scalar(select(func.count(ShowcaseReviewReport.id)).where(
         ShowcaseReviewReport.review_id == review.id,
+        ShowcaseReviewReport.status == "open",
     )) or 0
     if report_count >= 3:
         review.status = "hidden"
