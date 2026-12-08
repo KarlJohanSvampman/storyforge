@@ -42,6 +42,8 @@ export default function FinalCutRenderer({
   const [activeJobId, setActiveJobId] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [resolution, setResolution] = useState<"720p" | "1080p" | "1440p" | "4k">("1080p");
+  const [frameRate, setFrameRate] = useState<24 | 25 | 30 | 48 | 50 | 60>(24);
   const onCompletedRef = useRef(onCompleted);
   const notifiedJobsRef = useRef(new Set<string>());
   useEffect(() => { onCompletedRef.current = onCompleted; }, [onCompleted]);
@@ -109,7 +111,7 @@ export default function FinalCutRenderer({
     try {
       const job = await api<VideoRenderJob>(
         `/api/projects/${projectId}/edit-sequences/${sequenceId}/final-cut-renders`,
-        { method: "POST" },
+        { method: "POST", body: JSON.stringify({ resolution, frame_rate: frameRate }) },
       );
       setJobs(current => [job, ...current]);
       setActiveJobId(job.id);
@@ -130,6 +132,21 @@ export default function FinalCutRenderer({
       It does not rebuild or capture the 3D previs scene.
     </p>
     {error && <p className="production-error">{error}</p>}
+    <div className="final-cut-export-settings">
+      <label>Export resolution
+        <select value={resolution} disabled={!editable || busy || isProcessing} onChange={event => setResolution(event.target.value as typeof resolution)}>
+          <option value="720p">HD · 1280 × 720</option>
+          <option value="1080p">Full HD · 1920 × 1080</option>
+          <option value="1440p">QHD · 2560 × 1440</option>
+          <option value="4k">4K UHD · 3840 × 2160</option>
+        </select>
+      </label>
+      <label>Frame rate
+        <select value={frameRate} disabled={!editable || busy || isProcessing} onChange={event => setFrameRate(Number(event.target.value) as typeof frameRate)}>
+          {[24, 25, 30, 48, 50, 60].map(rate => <option key={rate} value={rate}>{rate} FPS</option>)}
+        </select>
+      </label>
+    </div>
     <div className="final-cut-render-actions">
       <button type="button" className="primary-button"
         disabled={!editable || itemCount === 0 || busy || isProcessing}
