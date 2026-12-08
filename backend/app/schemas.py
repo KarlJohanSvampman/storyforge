@@ -2055,6 +2055,7 @@ class FinalCutRenderCreate(BaseModel):
     subtitle_position: Literal["bottom", "middle", "top"] = "bottom"
     subtitle_box_opacity: float = Field(default=0.72, ge=0, le=1)
     subtitle_text_color: str = Field(default="#ffffff", pattern=r"^#[0-9a-fA-F]{6}$")
+    delivery_profile: Literal["web_streaming", "broadcast", "archive", "social"] = "web_streaming"
 
 
 class VideoRenderJobRead(BaseModel):
