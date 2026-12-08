@@ -31,6 +31,7 @@ type PositionedClip = {
 };
 
 type SubtitleCue = { id: string; start_ms: number; end_ms: number; speaker: string; text: string };
+type TitleCard = { id: string; start_ms: number; end_ms: number; kind: string; title: string; subtitle: string; style: string; background_color: string; text_color: string };
 type Props = {
   projectId: string;
   sequenceId: string;
@@ -101,6 +102,8 @@ export default function FinalCutTimeline({ projectId, sequenceId, items, sources
   const [isPlaying, setIsPlaying] = useState(false);
   const [selectedClipId, setSelectedClipId] = useState("");
   const [subtitles, setSubtitles] = useState<SubtitleCue[]>([]);
+  const [titleCards, setTitleCards] = useState<TitleCard[]>([]);
+  const activeTitleCard = titleCards.find(card => playheadMs >= card.start_ms && playheadMs < card.end_ms) || null;
   const orderedItems = useMemo(() => [...items].sort((a, b) => a.item_order - b.item_order), [items]);
   const positioned = useMemo<PositionedClip[]>(() => {
     let cursor = 0;
@@ -150,6 +153,31 @@ export default function FinalCutTimeline({ projectId, sequenceId, items, sources
   const activeClip = positioned.find(clip =>
     clip.item.id === selectedClipId && playheadMs >= clip.start_ms && playheadMs < clip.end_ms,
   ) || positioned[safeIndex] || null;
+
+  useEffect(() => {
+    let alive = true;
+    const loadTitleCards = async () => {
+      try {
+        const response = await fetch(`/api/projects/${projectId}/edit-sequences/${sequenceId}/title-cards`, { credentials: "same-origin" });
+        if (!response.ok) throw new Error("Could not load title cards.");
+        const rows = await response.json() as TitleCard[];
+        if (alive) setTitleCards(rows);
+      } catch {
+        if (alive) setTitleCards([]);
+      }
+    };
+    const handleTitleUpdate = (event: Event) => {
+      const detail = (event as CustomEvent<{ sequenceId: string }>).detail;
+      if (detail?.sequenceId === sequenceId) void loadTitleCards();
+    };
+    setTitleCards([]);
+    void loadTitleCards();
+    window.addEventListener("storyforge:title-cards-updated", handleTitleUpdate);
+    return () => {
+      alive = false;
+      window.removeEventListener("storyforge:title-cards-updated", handleTitleUpdate);
+    };
+  }, [projectId, sequenceId]);
 
   useEffect(() => {
     setIsPlaying(false);
@@ -241,6 +269,11 @@ export default function FinalCutTimeline({ projectId, sequenceId, items, sources
       {activeSubtitle && <div className="final-cut-live-subtitle">
         {activeSubtitle.speaker && <strong>{activeSubtitle.speaker}</strong>}
         <span>{activeSubtitle.text}</span>
+      </div>}
+      {activeTitleCard && <div className={`final-cut-live-title-card style-${activeTitleCard.style}`}
+        style={{ background: activeTitleCard.background_color, color: activeTitleCard.text_color }}>
+        <strong>{activeTitleCard.title}</strong>
+        {activeTitleCard.subtitle && <span>{activeTitleCard.subtitle}</span>}
       </div>}
       <div className="final-cut-monitor-caption">
         <strong>{activeClip?.source?.title || "No clip selected"}</strong>
