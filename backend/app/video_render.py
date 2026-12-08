@@ -10,7 +10,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from .audio import _project_access, _safe_path, _sequence_or_404
-from .models import AIProductionJob, AudioClip, AudioTrack, CastMemberInstance, EditSequence, EditSequenceItem, PerformanceEvent, PerformanceTake, ProductionAsset, ProductionAssetBinding, ProductionMediaAsset, ProductionVideoAsset, SceneRun, StoryboardScene, VideoRenderJob
+from .models import AIProductionJob, AudioClip, AudioTrack, CastMemberInstance, EditSequence, EditSequenceItem, PerformanceEvent, PerformanceTake, ProductionAsset, ProductionAssetBinding, ProductionMediaAsset, ProductionVideoAsset, SceneRun, StoryboardScene, SubtitleCue, VideoRenderJob
 from .projects import CurrentUser, DbSession, _membership, _project_or_404
 from .schemas import FinalCutRenderCreate, ProductionVideoAssetRead, VideoRenderJobRead
 
@@ -423,6 +423,13 @@ def create_final_cut_render(
     total_duration_ms = cursor_ms
     if total_duration_ms <= 0 or total_duration_ms > MAX_VIDEO_DURATION_MS:
         raise HTTPException(status_code=422, detail="Final Cut duration must be between 1 ms and 8 hours.")
+    subtitle_rows = db.scalars(select(SubtitleCue).where(
+        SubtitleCue.sequence_id == sequence.id,
+    ).order_by(SubtitleCue.start_ms, SubtitleCue.cue_order)).all()
+    subtitles = [
+        {"start_ms": row.start_ms, "end_ms": row.end_ms, "speaker": row.speaker, "text": row.text}
+        for row in subtitle_rows
+    ]
     options = payload or FinalCutRenderCreate()
     dimensions = {
         "720p": (1280, 720), "1080p": (1920, 1080),
@@ -435,7 +442,7 @@ def create_final_cut_render(
         "sequence_revision": sequence.revision_number, "title": sequence.name,
         "resolution": options.resolution, "width": width, "height": height, "fps": options.frame_rate,
         "duration_ms": total_duration_ms, "audio_duration_ms": audio_duration_ms,
-        "clips": clips, "audio_tracks": audio_tracks,
+        "clips": clips, "audio_tracks": audio_tracks, "subtitles": subtitles,
     }
     job = VideoRenderJob(
         project_id=project.id, sequence_id=sequence.id,
