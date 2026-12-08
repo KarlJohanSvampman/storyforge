@@ -12,9 +12,12 @@ type AudioClip = {
   source_out_ms: number; timeline_start_ms: number; gain: number;
   fade_in_ms: number; fade_out_ms: number;
 };
+type AudioAutomationKeyframe = { time_ms: number; gain: number };
+type AudioDucking = { enabled: boolean; source_track_id: string; threshold_db: number; ratio: number; attack_ms: number; release_ms: number };
 type AudioTrack = {
   id: string; name: string; role: "dialogue" | "music" | "effects" | "ambience" | "voiceover";
-  track_order: number; gain: number; pan: number; muted: boolean; solo: boolean; clips: AudioClip[];
+  track_order: number; gain: number; pan: number; muted: boolean; solo: boolean;
+  gain_automation: AudioAutomationKeyframe[]; ducking: AudioDucking | null; clips: AudioClip[];
 };
 type AudioRenderJob = { id: string; status: "queued" | "running" | "completed" | "failed"; sequence_revision: number; duration_ms: number | null; output_size_bytes: number | null; output_sha256: string | null; error_message: string; download_url: string | null; created_at: string; completed_at: string | null };
 type Props = { projectId: string; sequenceId: string; editable: boolean; videoDurationMs: number };
@@ -389,6 +392,57 @@ export default function AudioTimeline({ projectId, sequenceId, editable, videoDu
             <button type="button" className={track.solo ? "audio-toggle active" : "audio-toggle"} title="Solo track" onClick={() => updateTrack(track, { solo: !track.solo })}><Volume2 size={13} /></button>
           </div>}
         </div>
+        {editable && <div className="audio-mix-automation">
+          <label>Gain automation (timeline ms / linear gain)
+            <textarea
+              rows={Math.min(5, Math.max(2, track.gain_automation.length + 1))}
+              defaultValue={JSON.stringify(track.gain_automation || [], null, 2)}
+              key={track.id + ":" + JSON.stringify(track.gain_automation || [])}
+              spellCheck={false}
+              aria-label={track.name + " gain automation JSON"}
+              onBlur={event => {
+                try {
+                  const parsed = JSON.parse(event.currentTarget.value);
+                  if (!Array.isArray(parsed) || parsed.length > 200 || parsed.some(point => !Number.isInteger(point.time_ms) || point.time_ms < 0 || typeof point.gain !== "number" || point.gain < 0 || point.gain > 2)) {
+                    throw new Error("Use up to 200 keyframes with non-negative integer time_ms and gain between 0 and 2.");
+                  }
+                  void updateTrack(track, { gain_automation: parsed });
+                } catch (err) {
+                  setError(err instanceof Error ? err.message : "Invalid gain automation JSON.");
+                }
+              }}
+            />
+          </label>
+          {track.gain_automation?.length > 0 && <small>{track.gain_automation.length} keyframes · interpolated between points</small>}
+          {track.role === "music" && <div className="audio-ducking-controls">
+            <label>Dialogue ducking source
+              <select
+                value={track.ducking?.source_track_id || ""}
+                disabled={busy}
+                onChange={event => {
+                  const source = tracks.find(row => row.id === event.target.value);
+                  if (!source) return;
+                  void updateTrack(track, { ducking: {
+                    enabled: true, source_track_id: source.id,
+                    threshold_db: track.ducking?.threshold_db ?? -24,
+                    ratio: track.ducking?.ratio ?? 4,
+                    attack_ms: track.ducking?.attack_ms ?? 20,
+                    release_ms: track.ducking?.release_ms ?? 250,
+                  }});
+                }}
+              >
+                <option value="">No ducking</option>
+                {tracks.filter(row => row.id !== track.id && (row.role === "dialogue" || row.role === "voiceover")).map(row => <option key={row.id} value={row.id}>{row.name} ({row.role})</option>)}
+              </select>
+            </label>
+            {track.ducking?.enabled && <label>Compression ratio
+              <input type="number" min="1" max="20" step="0.5" value={track.ducking.ratio} disabled={busy}
+                onChange={event => setTracks(rows => rows.map(row => row.id === track.id && row.ducking ? { ...row, ducking: { ...row.ducking, ratio: Number(event.target.value) } } : row))}
+                onBlur={event => updateTrack(track, { ducking: { ...track.ducking!, ratio: Number(event.currentTarget.value) } })} />
+            </label>}
+            {track.ducking?.enabled && <button type="button" className="quiet-button" disabled={busy} onClick={() => updateTrack(track, { ducking: { ...track.ducking!, enabled: false } })}>Disable ducking</button>}
+          </div>}
+        </div>}
         <div className="audio-clip-list">
           {track.clips.map(clip => <div className="audio-clip-row" key={clip.id}>
             <span>{clip.asset_title}</span><small>Source {clip.source_in_ms}–{clip.source_out_ms} ms</small>
@@ -413,6 +467,6 @@ export default function AudioTimeline({ projectId, sequenceId, editable, videoDu
       </article>)}
       {tracks.length === 0 && <p className="muted-note">Create a dialogue, music, effects, ambience or voiceover track.</p>}
     </div>
-    <p className="muted-note">Mix preview schedules source audio against the sequence millisecond clock, applying track gain, pan, mute/solo and clip fades. It is a browser preview; final mastered audio rendering is not yet available.</p>
+    <p className="muted-note">Mix preview schedules source audio against the sequence millisecond clock, applying track gain, pan, mute/solo and clip fades. Offline WAV rendering applies gain automation and dialogue-triggered music ducking from the same immutable mix snapshot.</p>
   </section>;
 }
