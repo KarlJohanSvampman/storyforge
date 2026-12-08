@@ -1,7 +1,7 @@
 # AI Production Bridge
 
-**Status:** Foundation in progress  
-**Current increment:** M2.4.1 — Persistent character identity and reference registry
+**Status:** AI production bridge and Final Cut workflow implemented; professional audio automation in progress  
+**Current increment:** M2.4.9 — Professional audio automation and dialogue ducking
 
 StoryForge is the production controller. A separate AI video server will generate photorealistic footage from immutable shot packages, then return generated revisions for review and editorial use. StoryForge's 3D scene, manikins, animation, camera and audio remain production guides and editable source material.
 
