@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { ImagePlus, Save, UserRound, Video } from "lucide-react";
 
-type Character = { id: string; name: string; status: string };
+type Character = { id: string; name: string; status: string; visual_description?: string };
 type ReferenceRole = "identity_portrait" | "turnaround" | "expression" | "wardrobe" | "movement" | "approved_render" | "previous_shot" | "voice_sample" | "other";
 type ReferenceAsset = {
   id: string; label: string; reference_role: ReferenceRole; media_type: "image" | "video" | "audio";
@@ -58,7 +58,7 @@ export default function CharacterVisualIdentityPanel({ projectId, characters, ca
   const [assets, setAssets] = useState<ReferenceAsset[]>([]);
   const [selectedAssetIds, setSelectedAssetIds] = useState<string[]>([]);
   const [appearance, setAppearance] = useState({
-    age_appearance: "", skin: "", hair_colour: "", hair_style: "", eyes: "",
+    overall_description: "", age_appearance: "", skin: "", hair_colour: "", hair_style: "", eyes: "",
     face: "", body_build: "", height: "", distinguishing_features: "",
   });
   const [wardrobe, setWardrobe] = useState({ default_outfit: "", continuity_rules: "" });
@@ -97,6 +97,7 @@ export default function CharacterVisualIdentityPanel({ projectId, characters, ca
       const v = saved?.voice_json || {};
       const p = saved?.performance_json || {};
       setAppearance({
+        overall_description: valueOf(a, "overall_description") || activeCharacters.find(character => character.id === characterId)?.visual_description || "",
         age_appearance: valueOf(a, "age_appearance"), skin: valueOf(a, "skin"),
         hair_colour: valueOf(a, "hair_colour"), hair_style: valueOf(a, "hair_style"),
         eyes: valueOf(a, "eyes"), face: valueOf(a, "face"), body_build: valueOf(a, "body_build"),
@@ -113,7 +114,7 @@ export default function CharacterVisualIdentityPanel({ projectId, characters, ca
       if (alive) setError(err instanceof Error ? err.message : "Could not load character identity.");
     }).finally(() => { if (alive) setLoading(false); });
     return () => { alive = false; };
-  }, [projectId, characterId]);
+  }, [projectId, characterId, activeCharacters]);
 
   async function uploadReference() {
     if (!characterId || !file || !referenceLabel.trim()) return;
@@ -193,6 +194,7 @@ export default function CharacterVisualIdentityPanel({ projectId, characters, ca
           <section>
             <h4>Appearance identity</h4>
             <div className="casting-form">
+              <label className="character-identity-wide">Overall visual description<textarea rows={3} value={appearance.overall_description} onChange={event => updateAppearance("overall_description", event.target.value)} disabled={!canManage} placeholder="Preserve the existing character design description and refine it here." /></label>
               <label>Age appearance<input value={appearance.age_appearance} onChange={event => updateAppearance("age_appearance", event.target.value)} disabled={!canManage} placeholder="e.g. early thirties" /></label>
               <label>Skin<input value={appearance.skin} onChange={event => updateAppearance("skin", event.target.value)} disabled={!canManage} /></label>
               <label>Hair colour<input value={appearance.hair_colour} onChange={event => updateAppearance("hair_colour", event.target.value)} disabled={!canManage} /></label>
