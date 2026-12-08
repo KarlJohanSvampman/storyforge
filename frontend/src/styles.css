@@ -1397,3 +1397,71 @@ a { color: inherit; text-decoration: none; }
   background: var(--panel, #17191d);
   color: var(--text, #eee);
 }
+
+
+.subtitle-timeline {
+  margin: 1rem 0;
+  padding: 1rem;
+  border: 1px solid var(--panel-border, rgba(255,255,255,.14));
+  border-radius: 12px;
+  background: var(--panel-subtle, rgba(255,255,255,.035));
+}
+.subtitle-import-row { display: flex; gap: .55rem; margin: .7rem 0; }
+.subtitle-import-row input[type="file"] { display: none; }
+.subtitle-cue-form, .subtitle-cue-fields {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: .55rem;
+}
+.subtitle-cue-form {
+  margin: .75rem 0;
+  padding: .75rem;
+  border: 1px solid var(--panel-border, rgba(255,255,255,.1));
+  border-radius: 8px;
+}
+.subtitle-cue-form label, .subtitle-cue-fields label {
+  display: grid;
+  gap: .25rem;
+  min-width: 90px;
+  color: var(--muted, #a5a5a5);
+  font-size: .75rem;
+}
+.subtitle-cue-form input, .subtitle-cue-fields input {
+  width: 100%;
+  min-width: 0;
+  min-height: 34px;
+  padding: .35rem .45rem;
+  border: 1px solid var(--panel-border, rgba(255,255,255,.16));
+  border-radius: 5px;
+  background: var(--panel, #17191d);
+  color: var(--text, #eee);
+}
+.subtitle-text-field { flex: 1 1 240px; }
+.subtitle-cue-list { display: grid; gap: .5rem; margin-top: .75rem; }
+.subtitle-cue-row {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr);
+  gap: .55rem;
+  padding: .6rem;
+  border: 1px solid var(--panel-border, rgba(255,255,255,.1));
+  border-radius: 7px;
+  background: rgba(0,0,0,.1);
+}
+.subtitle-cue-index {
+  display: grid;
+  width: 26px;
+  height: 26px;
+  place-items: center;
+  border-radius: 5px;
+  background: rgba(255,255,255,.08);
+  font-size: .72rem;
+}
+.subtitle-cue-fields { width: 100%; }
+.subtitle-cue-fields label { flex: 1 1 100px; }
+.subtitle-cue-fields .subtitle-text-field { flex: 3 1 240px; }
+.subtitle-cue-row p { margin: .3rem 0 0; line-height: 1.4; }
+.subtitle-cue-row small { color: var(--muted, #a5a5a5); font-size: .72rem; }
+@media (max-width: 640px) {
+  .subtitle-cue-form label, .subtitle-cue-fields label { flex: 1 1 100%; }
+}
