@@ -38,7 +38,7 @@ type Take = {
   events: TakeEvent[];
 };
 type EditItem = { id: string; take_id: string | null; ai_production_job_id?: string | null; production_video_asset_id?: string | null; scene_id: string | null; item_order: number; in_ms: number; out_ms: number; transition: string; title_overlay: string; effects: Record<string, unknown>; audio_cue: string };
-type RenderedVideoSource = { id: string; source_type: "ai_generated_video" | "production_video_asset"; package_id?: string; shot_key?: string; title: string; filename: string; duration_ms: number | null; width: number | null; height: number | null; provider_name: string | null; model_name: string | null; download_url: string };
+type RenderedVideoSource = { id: string; source_type: "ai_generated_video" | "production_video_asset"; package_id?: string; shot_key?: string; title: string; filename: string; duration_ms: number | null; width: number | null; height: number | null; provider_name: string | null; model_name: string | null; download_url: string; preview_url: string };
 type EditItemDraft = { in_ms: string; out_ms: string; transition: "cut" | "fade" | "dissolve"; title_overlay: string; effects: string; audio_cue: string };
 type EditSequence = { id: string; name: string; sequence_type: "production" | "final_cut"; status: string; revision_number: number; items: EditItem[] };
 type Lease = { id: string; lease_token: string; expires_at: string; authority_epoch: number };
