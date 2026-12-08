@@ -13,10 +13,11 @@ from sqlalchemy.orm import Session
 from .audio import _safe_path
 from .models import (
     CastingAssignment, Project, ProjectCharacter, ProjectCreditConsent, ProjectShowcaseProfile,
-    ProductionVideoAsset, ShowcaseRating, ShowcaseReview, User, VideoRenderJob,
+    ProductionVideoAsset, ShowcaseRating, ShowcaseReview, ShowcaseReviewReport, User, VideoRenderJob,
 )
 from .projects import CurrentUser, DbSession, _membership
-from .schemas import ShowcaseProfileUpdate, ShowcaseRatingUpsert, ShowcaseReviewUpsert
+from .schemas import (ShowcaseProfileUpdate, ShowcaseRatingUpsert, ShowcaseReviewModerationUpdate,
+    ShowcaseReviewReportCreate, ShowcaseReviewUpsert)
 
 router = APIRouter(tags=["project showcase"])
 
@@ -352,3 +353,107 @@ def upsert_public_project_review(slug: str, payload: ShowcaseReviewUpsert, db: D
         review.status = "visible"
     db.commit()
     return {"saved": True, "subject_type": payload.subject_type}
+
+
+@router.post("/api/public/projects/{slug}/reviews/{review_id}/reports", status_code=201)
+def report_public_project_review(
+    slug: str, review_id: uuid.UUID, payload: ShowcaseReviewReportCreate,
+    db: DbSession, user: CurrentUser,
+):
+    profile = _profile_by_slug(db, slug)
+    review = db.scalar(select(ShowcaseReview).where(
+        ShowcaseReview.id == review_id,
+        ShowcaseReview.profile_id == profile.id,
+    ).with_for_update())
+    if review is None or review.status != "visible":
+        raise HTTPException(status_code=404, detail="Review not found.")
+    if review.user_id == user.id:
+        raise HTTPException(status_code=409, detail="You cannot report your own review.")
+    existing = db.scalar(select(ShowcaseReviewReport).where(
+        ShowcaseReviewReport.review_id == review.id,
+        ShowcaseReviewReport.reporter_user_id == user.id,
+    ))
+    if existing is not None:
+        raise HTTPException(status_code=409, detail="You have already reported this review.")
+    db.add(ShowcaseReviewReport(
+        review_id=review.id, reporter_user_id=user.id, reason=payload.reason,
+    ))
+    db.flush()
+    report_count = db.scalar(select(func.count(ShowcaseReviewReport.id)).where(
+        ShowcaseReviewReport.review_id == review.id,
+        ShowcaseReviewReport.status == "open",
+    )) or 0
+    if report_count >= 3:
+        review.status = "hidden"
+    db.commit()
+    return {"reported": True, "review_hidden": review.status == "hidden"}
+
+
+@router.get("/api/projects/{project_id}/showcase/reports")
+def list_project_showcase_review_reports(
+    project_id: uuid.UUID, db: DbSession, user: CurrentUser,
+):
+    project = db.get(Project, project_id)
+    if project is None:
+        raise HTTPException(status_code=404, detail="Project not found.")
+    membership = _membership(db, project_id, user.id)
+    if membership.role != "owner":
+        raise HTTPException(status_code=403, detail="Only the project owner can moderate showcase reviews.")
+    profile = db.scalar(select(ProjectShowcaseProfile).where(
+        ProjectShowcaseProfile.project_id == project_id,
+    ))
+    if profile is None:
+        return {"reviews": []}
+    rows = db.execute(
+        select(ShowcaseReview, User.display_name)
+        .join(User, User.id == ShowcaseReview.user_id)
+        .where(ShowcaseReview.profile_id == profile.id)
+        .order_by(ShowcaseReview.updated_at.desc())
+        .limit(200)
+    ).all()
+    reviews = []
+    for review, author_name in rows:
+        reports = db.scalars(select(ShowcaseReviewReport).where(
+            ShowcaseReviewReport.review_id == review.id,
+        ).order_by(ShowcaseReviewReport.created_at.asc())).all()
+        if not reports and review.status == "visible":
+            continue
+        reviews.append({
+            "id": str(review.id), "subject_type": review.subject_type,
+            "subject_key": review.subject_key, "body": review.body,
+            "author_name": author_name, "status": review.status,
+            "reports": [{"reason": item.reason, "status": item.status,
+                "created_at": item.created_at.isoformat() if item.created_at else None}
+                for item in reports],
+        })
+    return {"reviews": reviews}
+
+
+@router.put("/api/projects/{project_id}/showcase/reviews/{review_id}/moderation")
+def moderate_project_showcase_review(
+    project_id: uuid.UUID, review_id: uuid.UUID,
+    payload: ShowcaseReviewModerationUpdate, db: DbSession, user: CurrentUser,
+):
+    project = db.get(Project, project_id)
+    if project is None:
+        raise HTTPException(status_code=404, detail="Project not found.")
+    membership = _membership(db, project_id, user.id)
+    if membership.role != "owner":
+        raise HTTPException(status_code=403, detail="Only the project owner can moderate showcase reviews.")
+    profile = db.scalar(select(ProjectShowcaseProfile).where(
+        ProjectShowcaseProfile.project_id == project_id,
+    ))
+    if profile is None:
+        raise HTTPException(status_code=404, detail="Project showcase not found.")
+    review = db.scalar(select(ShowcaseReview).where(
+        ShowcaseReview.id == review_id, ShowcaseReview.profile_id == profile.id,
+    ).with_for_update())
+    if review is None:
+        raise HTTPException(status_code=404, detail="Review not found.")
+    review.status = payload.status
+    db.query(ShowcaseReviewReport).filter(
+        ShowcaseReviewReport.review_id == review.id,
+        ShowcaseReviewReport.status == "open",
+    ).update({"status": "resolved"}, synchronize_session=False)
+    db.commit()
+    return {"id": str(review.id), "status": review.status, "reports_resolved": True}

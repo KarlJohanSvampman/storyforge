@@ -57,6 +57,17 @@ function AudienceFeedback({ slug, subjectType, trailerId, title }: {
     finally { setBusy(false); }
   }
 
+  async function reportReview(reviewId: string) {
+    setBusy(true); setNotice("");
+    try {
+      await jsonRequest(`/api/public/projects/${encodeURIComponent(slug)}/reviews/${reviewId}/reports`, {
+        method: "POST", body: JSON.stringify({ reason: "Inappropriate, abusive or misleading content" }),
+      });
+      await refresh(); setNotice("Thanks. Your report has been recorded for the project owner to review.");
+    } catch (error) { setNotice(error instanceof Error ? error.message : "Could not report this review."); }
+    finally { setBusy(false); }
+  }
+
   return <section style={{ marginTop: 28, padding: 22, background: "#17171c", borderRadius: 10 }}>
     <div style={{ color: "#c9a77b", fontSize: 11, letterSpacing: ".16em" }}>AUDIENCE FEEDBACK</div>
     <h3 style={{ margin: "8px 0" }}>{title}</h3>
@@ -79,6 +90,7 @@ function AudienceFeedback({ slug, subjectType, trailerId, title }: {
           <strong>{review.author_name}</strong><span>{review.created_at ? new Date(review.created_at).toLocaleDateString() : ""}</span>
         </div>
         <p style={{ lineHeight: 1.65, whiteSpace: "pre-wrap" }}>{review.body}</p>
+        <button type="button" disabled={busy} onClick={() => reportReview(review.id)} style={{ border: 0, background: "transparent", color: "#a9a6a0", padding: 0, fontSize: 12, cursor: "pointer" }}>Report review</button>
       </article>)}
       {feedback && feedback.reviews.length === 0 && <p style={{ color: "#99958e", fontSize: 13 }}>No reviews yet.</p>}
     </div>

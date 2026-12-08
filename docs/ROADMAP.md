@@ -234,7 +234,8 @@ See [docs/MOTION_CAPTURE_ARCHITECTURE.md](MOTION_CAPTURE_ARCHITECTURE.md) for ca
 - [x] Select screenshot frames by source video and timecode, with optional captions; serve generated stills only from selected project-owned media.
 - [x] Render opt-in contributor, cast and production credits on the idea profile.
 - [x] Keep idea scores/reviews separate from each individual trailer's scores/reviews.
-- [ ] Add review reporting/moderation, anti-brigading controls and abuse-rate limits for idea/trailer feedback.
+- [x] Add unique user reports, automatic hiding after three distinct unresolved reports, and project-owner review moderation for idea/trailer feedback.
+- [ ] Add stronger rate limits, account-reputation weighting, appeals, staff escalation and moderation audit history.
 - [ ] Add public-profile analytics, poster/hero-image selection and richer gallery search facets.
 - [ ] Complete local migration, API permission, FFmpeg frame extraction, browser and Docker regression verification.
 
@@ -252,8 +253,10 @@ See [docs/MOTION_CAPTURE_ARCHITECTURE.md](MOTION_CAPTURE_ARCHITECTURE.md) for ca
 - [x] Add one-report-per-user safeguards and automatically hide a review after three distinct reports, retaining report records.
 - [x] Add public discovery filters for genre, category, and creator.
 - [x] Add recent, popular (rating count), and top-rated sorting with paginated results.
-- [x] Add an idea-first project gallery alongside finished release discovery.\n- [ ] Add richer creator profiles and search facets.
-- [ ] Add moderation and anti-brigading safeguards.
+- [x] Add an idea-first project gallery alongside finished release discovery.
+- [ ] Add richer creator profiles and search facets.
+- [x] Add baseline project-showcase review reporting and owner moderation.
+- [ ] Add stronger anti-brigading safeguards, abuse rate limits and public-review staff escalation.
 
 ## M6 — Actor profiles and production economics
 - [ ] Allow any user to create one or more actor personas, whether or not they create content.
