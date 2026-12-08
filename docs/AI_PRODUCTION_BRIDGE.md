@@ -263,3 +263,17 @@ The worker:
 Each completed master is stored as a new immutable production video asset and linked to its exact Final Cut revision. The master is available in render history and can be downloaded or previewed. Final Cut masters are deliberately excluded from the ordinary rendered-scene source pool to prevent accidentally adding a sequence's own output back into itself.
 
 The browser UI queues the server render, polls its status, previews the finished master and offers an MP4 download. A later edit revision and render creates another master without replacing earlier exports. The server worker must be running with FFmpeg and FFprobe installed, and must share the configured production media storage with the API.
+
+
+### Final Cut editing monitor and export settings
+
+The Final Cut workspace includes a visual timeline with source-frame thumbnails, clip duration blocks, a global playhead, scrubbing, and a single-source playback monitor. The monitor previews the selected rendered source clip at the corresponding source time. It is an editorial preview rather than a real-time composite: titles, effects and transitions are applied by the server when the final master is rendered.
+
+Final master export settings can be selected per render:
+- 720p (1280×720)
+- 1080p (1920×1080)
+- 1440p (2560×1440)
+- 4K UHD (3840×2160)
+- 24, 25, 30, 48, 50 or 60 FPS
+
+The selected resolution and frame rate are captured in the immutable render manifest, so changing export settings or editing the sequence does not alter previous masters.
