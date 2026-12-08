@@ -5,7 +5,7 @@ from fastapi import APIRouter, HTTPException, status
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from .models import AIProductionJob, AIProductionShotPackage, AudioClip, AudioTrack, EditExport, EditSequence, EditSequenceItem, PerformanceTake, ProductionMediaAsset, Project, SceneRun, StoryboardScene
+from .models import AIProductionJob, AIProductionShotPackage, AudioClip, AudioTrack, EditExport, EditSequence, EditSequenceItem, PerformanceTake, ProductionMediaAsset, ProductionVideoAsset, Project, SceneRun, StoryboardScene
 from .projects import CurrentUser, DbSession, _membership, _project_or_404
 from .schemas import (
     EditExportRead, EditSequenceCreate, EditSequenceItemCreate, EditSequenceItemRead,
@@ -40,7 +40,7 @@ def _read_sequence(db: Session, sequence: EditSequence) -> EditSequenceRead:
     ).order_by(EditSequenceItem.item_order)).all()
     return EditSequenceRead(
         id=sequence.id, project_id=sequence.project_id, name=sequence.name,
-        status=sequence.status, revision_number=sequence.revision_number,
+        sequence_type=sequence.sequence_type, status=sequence.status, revision_number=sequence.revision_number,
         created_by_user_id=sequence.created_by_user_id, created_at=sequence.created_at,
         updated_at=sequence.updated_at,
         items=[EditSequenceItemRead.model_validate(item, from_attributes=True) for item in items],
@@ -68,6 +68,18 @@ def list_approved_ai_editorial_sources(project_id: uuid.UUID, db: DbSession, use
             "width": row.output_width, "height": row.output_height,
             "provider_name": row.provider_name, "model_name": row.model_name,
             "download_url": f"/api/projects/{project_id}/ai-production/jobs/{row.id}/output",
+        })
+    assets = db.scalars(select(ProductionVideoAsset).where(
+        ProductionVideoAsset.project_id == project_id,
+        ProductionVideoAsset.status == "active",
+    ).order_by(ProductionVideoAsset.created_at.desc())).all()
+    for asset in assets:
+        result.append({
+            "id": str(asset.id), "source_type": "production_video_asset",
+            "title": asset.title, "filename": asset.original_filename,
+            "duration_ms": asset.duration_ms, "width": asset.width, "height": asset.height,
+            "provider_name": None, "model_name": None,
+            "download_url": f"/api/projects/{project_id}/production/videos/{asset.id}/download",
         })
     return result
 
@@ -108,12 +120,15 @@ def add_item(project_id: uuid.UUID, sequence_id: uuid.UUID, payload: EditSequenc
     sequence = _sequence(db, project_id, sequence_id)
     if sequence.status != "draft":
         raise HTTPException(status_code=409, detail="Only draft sequences can be edited.")
-    if bool(payload.take_id) == bool(payload.ai_production_job_id):
-        raise HTTPException(status_code=422, detail="A clip must reference exactly one selected take or approved AI-generated shot.")
+    if sum(bool(value) for value in (payload.take_id, payload.ai_production_job_id, payload.production_video_asset_id)) != 1:
+        raise HTTPException(status_code=422, detail="A clip must reference exactly one selected take or rendered video source.")
     if sequence.sequence_type == "final_cut" and payload.take_id is not None:
         raise HTTPException(status_code=422, detail="Final Cut sequences accept rendered, approved video clips only; performance takes and previs are not allowed.")
+    if sequence.sequence_type == "final_cut" and payload.production_video_asset_id is None and payload.ai_production_job_id is None:
+        raise HTTPException(status_code=422, detail="Final Cut sequences accept rendered video sources only.")
     take = None
     ai_job = None
+    video_asset = None
     scene_id = None
     source_duration_ms = None
     if payload.take_id:
@@ -125,7 +140,7 @@ def add_item(project_id: uuid.UUID, sequence_id: uuid.UUID, payload: EditSequenc
         source_duration_ms = take.duration_ms
         run = db.get(SceneRun, take.scene_run_id)
         scene_id = run.scene_id if run else None
-    else:
+    elif payload.ai_production_job_id:
         ai_job = db.scalar(select(AIProductionJob).where(
             AIProductionJob.id == payload.ai_production_job_id,
             AIProductionJob.project_id == project_id,
@@ -140,11 +155,20 @@ def add_item(project_id: uuid.UUID, sequence_id: uuid.UUID, payload: EditSequenc
             scene_id = uuid.UUID(str(scene_value)) if scene_value else None
         except ValueError:
             scene_id = None
+    else:
+        video_asset = db.scalar(select(ProductionVideoAsset).where(
+            ProductionVideoAsset.id == payload.production_video_asset_id,
+            ProductionVideoAsset.project_id == project_id,
+            ProductionVideoAsset.status == "active",
+        ))
+        if video_asset is None:
+            raise HTTPException(status_code=422, detail="Only active rendered video assets from this project can be added.")
+        source_duration_ms = video_asset.duration_ms
     if source_duration_ms is None or payload.in_ms >= payload.out_ms or payload.out_ms > source_duration_ms:
         raise HTTPException(status_code=422, detail="Clip source in/out points must be within the source video duration.")
     order = (db.scalar(select(func.max(EditSequenceItem.item_order)).where(EditSequenceItem.sequence_id == sequence.id)) or 0) + 1
     db.add(EditSequenceItem(
-        sequence_id=sequence.id, take_id=take.id if take else None, ai_production_job_id=ai_job.id if ai_job else None, scene_id=scene_id,
+        sequence_id=sequence.id, take_id=take.id if take else None, ai_production_job_id=ai_job.id if ai_job else None, production_video_asset_id=video_asset.id if video_asset else None, scene_id=scene_id,
         item_order=order, in_ms=payload.in_ms, out_ms=payload.out_ms,
         transition=payload.transition, title_overlay=payload.title_overlay,
         effects=payload.effects, audio_cue=payload.audio_cue,
@@ -173,11 +197,16 @@ def update_item(project_id: uuid.UUID, sequence_id: uuid.UUID, item_id: uuid.UUI
         source_duration_ms = take.duration_ms if take else None
         if take is None or take.status != "selected":
             raise HTTPException(status_code=409, detail="The selected source take is no longer available.")
-    else:
-        ai_job = db.get(AIProductionJob, item.ai_production_job_id) if item.ai_production_job_id else None
+    elif item.ai_production_job_id:
+        ai_job = db.get(AIProductionJob, item.ai_production_job_id)
         source_duration_ms = ai_job.output_duration_ms if ai_job and ai_job.status == "approved" else None
         if ai_job is None or not ai_job.output_storage_key:
             raise HTTPException(status_code=409, detail="The approved AI video source is no longer available.")
+    else:
+        video_asset = db.get(ProductionVideoAsset, item.production_video_asset_id) if item.production_video_asset_id else None
+        source_duration_ms = video_asset.duration_ms if video_asset and video_asset.status == "active" and video_asset.project_id == project_id else None
+        if source_duration_ms is None:
+            raise HTTPException(status_code=409, detail="The rendered video asset is no longer available.")
     if source_duration_ms is None or in_ms >= out_ms or out_ms > source_duration_ms:
         raise HTTPException(status_code=422, detail="Clip source in/out points must be within the source duration.")
     for key, value in values.items():
@@ -261,8 +290,8 @@ def export_sequence(project_id: uuid.UUID, sequence_id: uuid.UUID, db: DbSession
                 "scene_title": scene.title if scene else "Scene", "scene_run_id": str(run.id),
                 "take_id": str(take.id), "take_number": take.take_number, "take_title": take.title,
             }
-        else:
-            ai_job = db.get(AIProductionJob, item.ai_production_job_id) if item.ai_production_job_id else None
+        elif item.ai_production_job_id:
+            ai_job = db.get(AIProductionJob, item.ai_production_job_id)
             if ai_job is None or ai_job.project_id != project_id or ai_job.status != "approved" or not ai_job.output_storage_key:
                 raise HTTPException(status_code=409, detail="Every generated-video clip must reference an approved output in this project.")
             package = db.get(AIProductionShotPackage, ai_job.package_id)
@@ -276,6 +305,20 @@ def export_sequence(project_id: uuid.UUID, sequence_id: uuid.UUID, db: DbSession
                 "sha256": ai_job.output_sha256,
                 "download_url": f"/api/projects/{project_id}/ai-production/jobs/{ai_job.id}/output",
                 "source_duration_ms": ai_job.output_duration_ms,
+            }
+        else:
+            video_asset = db.get(ProductionVideoAsset, item.production_video_asset_id) if item.production_video_asset_id else None
+            if video_asset is None or video_asset.project_id != project_id or video_asset.status != "active":
+                raise HTTPException(status_code=409, detail="Every rendered-scene clip must reference an active video asset in this project.")
+            source = {
+                "source_type": "rendered_scene_video", "production_video_asset_id": str(video_asset.id),
+                "source_sequence_id": str(video_asset.sequence_id),
+                "source_sequence_revision": video_asset.sequence_revision,
+                "filename": video_asset.original_filename, "title": video_asset.title,
+                "content_type": video_asset.content_type, "sha256": video_asset.sha256,
+                "download_url": f"/api/projects/{project_id}/production/videos/{video_asset.id}/download",
+                "source_duration_ms": video_asset.duration_ms,
+                "width": video_asset.width, "height": video_asset.height,
             }
         clips.append({
             "order": item.item_order, **source,
