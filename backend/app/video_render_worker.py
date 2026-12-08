@@ -1,6 +1,7 @@
 import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import time
@@ -269,14 +270,72 @@ def _render_final_cut_manifest(manifest: dict, work_dir: Path, output_path: Path
         caption_path = work_dir / f"subtitle-{cue_index:05d}.txt"
         caption_path.write_text(caption[:4000], encoding="utf-8")
         next_label = f"sub{cue_index}"
-        font_size = max(22, min(64, int(height * 0.032)))
+        subtitle_style = manifest.get("subtitle_style") or {}
+        font_size = max(18, min(72, int(subtitle_style.get("font_size", max(22, min(64, int(height * 0.032)))))))
+        position = subtitle_style.get("position", "bottom")
+        y_position = {
+            "bottom": "h-text_h-56",
+            "middle": "(h-text_h)/2",
+            "top": "56",
+        }.get(position, "h-text_h-56")
+        opacity = max(0.0, min(1.0, float(subtitle_style.get("box_opacity", 0.72))))
+        text_color = str(subtitle_style.get("text_color", "#ffffff"))
+        if not re.fullmatch(r"#[0-9a-fA-F]{6}", text_color):
+            raise RuntimeError("Final Cut subtitle text color is invalid.")
         filters.append(
             f"[{subtitle_label}]drawtext=textfile='{_filter_path(caption_path)}':expansion=none:"
-            f"fontcolor=white:fontsize={font_size}:line_spacing=8:"
-            "box=1:boxcolor=black@0.72:boxborderw=14:"
-            f"x=(w-text_w)/2:y=h-text_h-56:enable='between(t,{start_ms / 1000:.6f},{end_ms / 1000:.6f})'[{next_label}]"
+            f"fontcolor=0x{text_color[1:]}:fontsize={font_size}:line_spacing=8:"
+            f"box=1:boxcolor=black@{opacity:.3f}:boxborderw=14:"
+            f"x=(w-text_w)/2:y={y_position}:enable='between(t,{start_ms / 1000:.6f},{end_ms / 1000:.6f})'[{next_label}]"
         )
         subtitle_label = next_label
+
+    title_cards = manifest.get("title_cards") or []
+    if not isinstance(title_cards, list):
+        raise RuntimeError("Final Cut title cards must be a list.")
+    for card_index, card in enumerate(title_cards):
+        if not isinstance(card, dict):
+            continue
+        start_ms = max(0, int(card.get("start_ms", 0)))
+        end_ms = min(duration_ms, int(card.get("end_ms", 0)))
+        title_text = str(card.get("title") or "").strip()
+        subtitle_text = str(card.get("subtitle") or "").strip()
+        if not title_text or end_ms <= start_ms:
+            continue
+        background = str(card.get("background_color", "#08090d"))
+        text_color = str(card.get("text_color", "#ffffff"))
+        if not re.fullmatch(r"#[0-9a-fA-F]{6}", background) or not re.fullmatch(r"#[0-9a-fA-F]{6}", text_color):
+            raise RuntimeError("Final Cut title card colors must be six-digit hexadecimal values.")
+        style = card.get("style", "cinematic")
+        if style not in ("cinematic", "minimal", "credits"):
+            raise RuntimeError("Final Cut title card style is invalid.")
+        title_path = work_dir / f"title-card-{card_index:04d}.txt"
+        title_path.write_text(title_text[:240], encoding="utf-8")
+        subtitle_path = work_dir / f"title-card-subtitle-{card_index:04d}.txt"
+        subtitle_path.write_text(subtitle_text[:500], encoding="utf-8")
+        title_size = max(28, min(112, int(height * (0.055 if style == "cinematic" else 0.042 if style == "minimal" else 0.032))))
+        subtitle_size = max(18, min(54, int(height * (0.026 if style != "credits" else 0.022))))
+        start = start_ms / 1000
+        end = end_ms / 1000
+        next_label = f"titlecard{card_index}"
+        filters.append(
+            f"[{subtitle_label}]drawbox=x=0:y=0:w=iw:h=ih:color=0x{background[1:]}@1:t=fill:"
+            f"enable='between(t,{start:.6f},{end:.6f})',"
+            f"drawtext=textfile='{_filter_path(title_path)}':expansion=none:"
+            f"fontcolor=0x{text_color[1:]}:fontsize={title_size}:"
+            f"x=(w-text_w)/2:y=(h-text_h)/2-24:"
+            f"enable='between(t,{start:.6f},{end:.6f})'[{next_label}]"
+        )
+        subtitle_label = next_label
+        if subtitle_text:
+            next_label = f"titlecardsub{card_index}"
+            filters.append(
+                f"[{subtitle_label}]drawtext=textfile='{_filter_path(subtitle_path)}':expansion=none:"
+                f"fontcolor=0x{text_color[1:]}:fontsize={subtitle_size}:"
+                f"x=(w-text_w)/2:y=(h-text_h)/2+{title_size}:"
+                f"enable='between(t,{start:.6f},{end:.6f})'[{next_label}]"
+            )
+            subtitle_label = next_label
     filters.append(f"[{subtitle_label}]trim=duration={duration_ms / 1000:.6f},setpts=PTS-STARTPTS[vout]")
 
     audio_labels = []
