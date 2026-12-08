@@ -190,6 +190,15 @@ def test_video_render_worker_persists_mp4_asset_and_authenticated_download(monke
     )
     assert subtitle_update.status_code == 200
     assert subtitle_update.json()["end_ms"] == 800
+    subtitle_import = client.post(
+        f"/api/projects/{project_id}/edit-sequences/{final_cut_id}/subtitles/import",
+        json=[
+            {"start_ms": 900, "end_ms": 1400, "speaker": "", "text": "The doors are closing."},
+            {"start_ms": 1500, "end_ms": 2100, "speaker": "Mara", "text": "Then let's go."},
+        ],
+    )
+    assert subtitle_import.status_code == 201, subtitle_import.text
+    assert len(subtitle_import.json()) == 2
 
     final_render = client.post(
         f"/api/projects/{project_id}/edit-sequences/{final_cut_id}/final-cut-renders",
@@ -205,6 +214,8 @@ def test_video_render_worker_persists_mp4_asset_and_authenticated_download(monke
         assert final_job.render_manifest["fps"] == 30
         assert final_job.render_manifest["subtitles"][0]["text"] == "We should get moving."
         assert final_job.render_manifest["subtitles"][0]["end_ms"] == 800
+        assert len(final_job.render_manifest["subtitles"]) == 3
+        assert final_job.render_manifest["subtitles"][1]["text"] == "The doors are closing."
         final_snapshot = {
             "project_id": str(final_job.project_id), "sequence_id": str(final_job.sequence_id),
             "sequence_revision": final_job.sequence_revision, "title": final_job.title,
