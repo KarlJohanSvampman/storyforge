@@ -284,3 +284,13 @@ The selected resolution and frame rate are captured in the immutable render mani
 Final Cut sequences now have a separate, editable subtitle track. Editors can create, revise and remove timed cues, add an optional speaker label, or import an `.srt` file in one bulk request. Subtitle cue changes increment the edit-sequence revision.
 
 The final-cut render request snapshots the complete subtitle cue list alongside the clips and audio mix. The FFmpeg worker burns the captions into the finished MP4 at their timeline timestamps. The original source footage remains untouched, and previous masters retain their original subtitle snapshot.
+
+
+## M2.4.9 — Professional audio automation
+
+The production audio timeline now supports two additional mix controls, stored on the audio track and captured into immutable render snapshots:
+
+- **Gain automation:** up to 200 ordered timeline keyframes per track, with linear interpolation between keyframes. Keyframes use absolute sequence time in milliseconds and linear gain from 0 to 2. Browser preview schedules the automation against the sequence clock; offline WAV rendering applies the same curve in FFmpeg.
+- **Dialogue-triggered music ducking:** a music track can use a dialogue or voiceover track as its sidechain source. Threshold, compression ratio, attack and release are configurable. The audio renderer applies sidechain compression to the music while retaining the dialogue track in the final mix. When a music track is soloed, its configured dialogue sidechain is retained as a sidechain-only input and is not mixed into the output a second time.
+
+API track reads and updates expose `gain_automation` and `ducking`. Validation requires strictly increasing keyframe times, bounded gains, and a dialogue/voiceover sidechain source from the same sequence. EDL exports and audio-render manifests snapshot both settings so later edits do not change previous renders.
