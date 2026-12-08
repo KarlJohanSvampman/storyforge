@@ -1760,7 +1760,8 @@ class EditSequenceCreate(BaseModel):
 
 
 class EditSequenceItemCreate(BaseModel):
-    take_id: uuid.UUID
+    take_id: uuid.UUID | None = None
+    ai_production_job_id: uuid.UUID | None = None
     in_ms: int = Field(default=0, ge=0)
     out_ms: int = Field(gt=0)
     transition: Literal["cut", "fade", "dissolve"] = "cut"
@@ -1785,8 +1786,9 @@ class EditSequenceReorder(BaseModel):
 class EditSequenceItemRead(BaseModel):
     id: uuid.UUID
     sequence_id: uuid.UUID
-    take_id: uuid.UUID
-    scene_id: uuid.UUID
+    take_id: uuid.UUID | None
+    ai_production_job_id: uuid.UUID | None = None
+    scene_id: uuid.UUID | None
     item_order: int
     in_ms: int
     out_ms: int
