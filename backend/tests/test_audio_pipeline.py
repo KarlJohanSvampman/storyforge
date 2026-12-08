@@ -145,3 +145,67 @@ def test_browser_webm_voice_recording_upload(monkeypatch, tmp_path):
     downloaded = client.get(asset["download_url"])
     assert downloaded.status_code == 200
     assert downloaded.content == b"webm-test-payload"
+
+
+
+def test_audio_track_automation_and_dialogue_ducking_validation():
+    project_id, sequence = _production_sequence("Audio automation and ducking")
+    base = f"/api/projects/{project_id}/edit-sequences/{sequence['id']}/audio-tracks"
+    dialogue = client.post(base, json={"name": "Dialogue", "role": "dialogue"})
+    assert dialogue.status_code == 201, dialogue.text
+    dialogue_track = dialogue.json()
+
+    music = client.post(
+        base,
+        json={
+            "name": "Score",
+            "role": "music",
+            "gain_automation": [
+                {"time_ms": 0, "gain": 0.7},
+                {"time_ms": 2500, "gain": 0.35},
+                {"time_ms": 5000, "gain": 0.8},
+            ],
+            "ducking": {
+                "enabled": True,
+                "source_track_id": dialogue_track["id"],
+                "threshold_db": -26,
+                "ratio": 5,
+                "attack_ms": 15,
+                "release_ms": 300,
+            },
+        },
+    )
+    assert music.status_code == 201, music.text
+    music_track = music.json()
+    assert music_track["gain_automation"] == [
+        {"time_ms": 0, "gain": 0.7},
+        {"time_ms": 2500, "gain": 0.35},
+        {"time_ms": 5000, "gain": 0.8},
+    ]
+    assert music_track["ducking"]["source_track_id"] == dialogue_track["id"]
+    assert music_track["ducking"]["ratio"] == 5
+
+    duplicate_times = client.patch(
+        f"{base}/{music_track['id']}",
+        json={"gain_automation": [{"time_ms": 1000, "gain": 0.5}, {"time_ms": 1000, "gain": 1.0}]},
+    )
+    assert duplicate_times.status_code == 422
+
+    invalid_source = client.patch(
+        f"{base}/{music_track['id']}",
+        json={"ducking": {
+            "enabled": True,
+            "source_track_id": music_track["id"],
+            "threshold_db": -24,
+            "ratio": 4,
+            "attack_ms": 20,
+            "release_ms": 250,
+        }},
+    )
+    assert invalid_source.status_code == 422
+
+    export = client.post(f"/api/projects/{project_id}/edit-sequences/{sequence['id']}/export")
+    assert export.status_code == 201, export.text
+    exported_music = next(row for row in export.json()["manifest"]["audio_tracks"] if row["id"] == music_track["id"])
+    assert exported_music["gain_automation"] == music_track["gain_automation"]
+    assert exported_music["ducking"]["source_track_id"] == dialogue_track["id"]
