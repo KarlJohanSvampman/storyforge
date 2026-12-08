@@ -198,6 +198,10 @@ def test_video_render_worker_persists_mp4_asset_and_authenticated_download(monke
     final_download = client.get(completed_final["download_url"])
     assert final_download.status_code == 200
     assert final_download.content[4:8] == b"ftyp"
+    preview = client.get(completed_final["preview_url"])
+    assert preview.status_code == 200
+    assert preview.headers["content-type"].startswith("video/mp4")
+    assert preview.headers.get("content-disposition", "").startswith("inline")
     with SessionLocal() as db:
         final_master_asset = db.query(ProductionVideoAsset).filter_by(render_job_id=final_job_data["id"]).one()
         final_master_asset_id = str(final_master_asset.id)
