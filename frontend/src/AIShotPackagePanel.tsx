@@ -9,7 +9,12 @@ type AudioAsset = { id: string; title: string; duration_ms: number | null; conte
 type ShotPackage = {
   id: string; shot_key: string; shot_order: number; revision: number; title: string;
   duration_ms: number; manifest_sha256: string; manifest_json: Record<string, any>;
-  created_at: string;
+  created_at: string; status?: string;
+};
+type AIJob = {
+  id: string; package_id: string; status: string; progress: number; attempt: number;
+  provider_name?: string | null; model_name?: string | null; error_message?: string;
+  output?: { filename: string; content_type: string; size_bytes: number; sha256: string; duration_ms: number; width: number; height: number; download_url: string } | null;
 };
 type Props = { projectId: string; sceneRunId: string; castMembers: CastMember[]; editable: boolean };
 
@@ -27,7 +32,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 
 export default function AIShotPackagePanel({ projectId, sceneRunId, castMembers, editable }: Props) {
   const root = `/api/projects/${projectId}`;
-  const [packages, setPackages] = useState<ShotPackage[]>([]);
+  const [packages, setPackages] = useState<ShotPackage[]>([]);\n  const [jobs, setJobs] = useState<AIJob[]>([]);
   const [references, setReferences] = useState<Reference[]>([]);
   const [videos, setVideos] = useState<VideoAsset[]>([]);
   const [productionAssets, setProductionAssets] = useState<ProductionAsset[]>([]);
@@ -63,14 +68,14 @@ export default function AIShotPackagePanel({ projectId, sceneRunId, castMembers,
     let alive = true;
     setLoading(true); setError(""); setSelectedPackage(null);
     Promise.all([
-      request<ShotPackage[]>(`${root}/scene-runs/${sceneRunId}/ai-shots`),
+      request<ShotPackage[]>(`${root}/scene-runs/${sceneRunId}/ai-shots`),\n      request<AIJob[]>(`${root}/ai-production/jobs`),
       Promise.all(castMembers.filter(member => member.character_id).map(member =>
         request<Reference[]>(`${root}/characters/${member.character_id}/references`)
       )),
       request<VideoAsset[]>(`${root}/production/videos`),
       request<ProductionAsset[]>(`${root}/production-assets`),
       request<AudioAsset[]>(`${root}/production/media`),
-    ]).then(([rows, refGroups, videoRows, assetRows, audioRows]) => {
+    ]).then(([rows, jobRows, refGroups, videoRows, assetRows, audioRows]) => {
       if (!alive) return;
       setPackages(rows);
       setReferences(refGroups.flat());
@@ -115,7 +120,38 @@ export default function AIShotPackagePanel({ projectId, sceneRunId, castMembers,
     } finally { setSaving(false); }
   }
 
-  function downloadManifest() {
+
+  async function queueSelectedPackage() {
+    if (!selectedPackage) return;
+    setSaving(true); setError(""); setNotice("");
+    try {
+      const job = await request<AIJob>(`${root}/ai-production/jobs`, {
+        method: "POST",
+        body: JSON.stringify({
+          package_id: selectedPackage.id,
+          idempotency_key: `shot-${selectedPackage.id}-${crypto.randomUUID()}`,
+        }),
+      });
+      setJobs(current => [job, ...current.filter(item => item.id !== job.id)]);
+      setNotice("Shot queued for the standalone AI generation worker.");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not queue this shot.");
+    } finally { setSaving(false); }
+  }
+
+  async function reviewJob(job: AIJob, decision: "approved" | "rejected") {
+    setSaving(true); setError(""); setNotice("");
+    try {
+      const updated = await request<AIJob>(`${root}/ai-production/jobs/${job.id}/review`, {
+        method: "POST", body: JSON.stringify({ decision, notes: "" }),
+      });
+      setJobs(current => current.map(item => item.id === updated.id ? updated : item));
+      setNotice(decision === "approved" ? "Generated footage approved and added to character continuity references." : "Generated footage rejected.");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not review generated footage.");
+    } finally { setSaving(false); }
+  }
+\n  function downloadManifest() {
     if (!selectedPackage) return;
     const blob = new Blob([JSON.stringify(selectedPackage.manifest_json, null, 2)], { type: "application/json" });
     const url = URL.createObjectURL(blob);
@@ -192,6 +228,29 @@ export default function AIShotPackagePanel({ projectId, sceneRunId, castMembers,
         <button type="button" className="secondary-button" onClick={downloadManifest}><Download size={12} /> Export package JSON</button>
       </div>
       {readiness?.warnings?.length ? <div className="ai-shot-warnings"><strong><AlertTriangle size={13} /> Inputs to improve before generation</strong><ul>{readiness.warnings.map((warning, index) => <li key={index}>{warning}</li>)}</ul></div> : <p className="form-success">All currently tracked production inputs are present.</p>}
+
+      {editable && <button type="button" className="primary-button ai-shot-queue-button" disabled={saving} onClick={queueSelectedPackage}>
+        <Film size={13} /> {saving ? "Queueing…" : "Send shot to AI generation queue"}
+      </button>}
+      <div className="ai-shot-jobs">
+        <div className="ai-shot-list-heading"><strong>Generation attempts</strong><button type="button" className="quiet-button" onClick={() => refresh().catch(err => setError(err.message))}><RefreshCw size={12} /> Refresh</button></div>
+        {jobs.filter(job => job.package_id === selectedPackage.id).length === 0 && <p className="muted-note">This shot has not been submitted to the AI server yet.</p>}
+        {jobs.filter(job => job.package_id === selectedPackage.id).map(job => <div className="ai-shot-job-card" key={job.id}>
+          <div className="ai-shot-job-heading"><strong>Attempt {job.attempt}</strong><span className={`production-status status-${job.status}`}>{job.status.replace(/_/g, " ")}</span></div>
+          <div className="ai-shot-job-progress"><span style={{ width: `${job.progress}%` }} /></div>
+          <small>{job.progress}%{job.provider_name ? ` · ${job.provider_name}` : ""}{job.model_name ? ` / ${job.model_name}` : ""}</small>
+          {job.error_message && <p className="form-error">{job.error_message}</p>}
+          {job.output && <>
+            <video className="ai-shot-generated-video" controls preload="metadata" src={`${root}/ai-production/jobs/${job.id}/output`} />
+            <small>{job.output.filename} · {job.output.width}×{job.output.height} · {Math.round(job.output.duration_ms / 1000)}s · {(job.output.size_bytes / (1024 * 1024)).toFixed(1)} MiB</small>
+            {job.status === "review" && editable && <div className="ai-shot-review-actions">
+              <button type="button" className="primary-button" disabled={saving} onClick={() => reviewJob(job, "approved")}>Approve footage</button>
+              <button type="button" className="secondary-button" disabled={saving} onClick={() => reviewJob(job, "rejected")}>Reject</button>
+            </div>}
+            {job.status === "approved" && <p className="form-success">Approved footage is now available as a character continuity reference.</p>}
+          </>}
+        </div>)}
+      </div>
       <details className="ai-shot-manifest-preview"><summary><Film size={13} /> Inspect complete shot manifest</summary><pre>{JSON.stringify(selectedPackage.manifest_json, null, 2)}</pre></details>
     </>}
   </section>;
