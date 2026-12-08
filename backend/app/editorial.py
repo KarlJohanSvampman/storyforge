@@ -61,7 +61,7 @@ def list_approved_ai_editorial_sources(project_id: uuid.UUID, db: DbSession, use
         manifest = package.manifest_json if package else {}
         shot = manifest.get("shot", {}) if isinstance(manifest, dict) else {}
         result.append({
-            "id": str(row.id), "package_id": str(row.package_id),
+            "id": str(row.id), "source_type": "ai_generated_video", "package_id": str(row.package_id),
             "shot_key": shot.get("key") or "AI-generated shot",
             "title": shot.get("title") or row.output_filename or "Generated shot",
             "filename": row.output_filename, "duration_ms": row.output_duration_ms,
