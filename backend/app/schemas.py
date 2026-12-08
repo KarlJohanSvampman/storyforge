@@ -2576,6 +2576,22 @@ class ShowcaseRatingUpsert(BaseModel):
     score: int = Field(ge=1, le=10)
 
 
+class ShowcaseReviewReportCreate(BaseModel):
+    reason: str = Field(min_length=3, max_length=500)
+
+    @field_validator("reason")
+    @classmethod
+    def clean_showcase_report_reason(cls, value: str) -> str:
+        cleaned = value.strip()
+        if len(cleaned) < 3:
+            raise ValueError("Please provide a short reason for the report.")
+        return cleaned
+
+
+class ShowcaseReviewModerationUpdate(BaseModel):
+    status: Literal["visible", "hidden"]
+
+
 class ShowcaseReviewUpsert(BaseModel):
     subject_type: Literal["idea", "trailer"] = "idea"
     trailer_asset_id: uuid.UUID | None = None
