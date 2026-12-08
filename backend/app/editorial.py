@@ -62,7 +62,7 @@ def list_approved_ai_editorial_sources(project_id: uuid.UUID, db: DbSession, use
         shot = manifest.get("shot", {}) if isinstance(manifest, dict) else {}
         result.append({
             "id": str(row.id), "package_id": str(row.package_id),
-            "shot_key": shot.get("shot_key") or "AI-generated shot",
+            "shot_key": shot.get("key") or "AI-generated shot",
             "title": shot.get("title") or row.output_filename or "Generated shot",
             "filename": row.output_filename, "duration_ms": row.output_duration_ms,
             "width": row.output_width, "height": row.output_height,
@@ -266,7 +266,7 @@ def export_sequence(project_id: uuid.UUID, sequence_id: uuid.UUID, db: DbSession
             shot = manifest_data.get("shot", {}) if isinstance(manifest_data, dict) else {}
             source = {
                 "source_type": "ai_generated_video", "ai_production_job_id": str(ai_job.id),
-                "shot_package_id": str(ai_job.package_id), "shot_key": shot.get("shot_key"),
+                "shot_package_id": str(ai_job.package_id), "shot_key": shot.get("key"),
                 "provider_name": ai_job.provider_name, "model_name": ai_job.model_name,
                 "filename": ai_job.output_filename, "content_type": ai_job.output_content_type,
                 "sha256": ai_job.output_sha256,
@@ -320,7 +320,7 @@ def export_sequence(project_id: uuid.UUID, sequence_id: uuid.UUID, db: DbSession
         })
     number = (db.scalar(select(func.max(EditExport.export_number)).where(EditExport.sequence_id == sequence.id)) or 0) + 1
     manifest = {
-        "format": "storyforge-edit-decision-list", "format_version": 2,
+        "format": "storyforge-edit-decision-list", "format_version": 3,
         "project": {"id": str(project.id), "title": project.title, "format": project.format, "category": project.category},
         "sequence": {"id": str(sequence.id), "name": sequence.name, "revision": sequence.revision_number},
         "timebase": {"unit": "milliseconds", "frame_rate": None},
