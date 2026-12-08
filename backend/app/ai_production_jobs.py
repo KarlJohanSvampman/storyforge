@@ -229,6 +229,21 @@ def enqueue_ai_production_job(project_id: uuid.UUID, payload: JobCreate, db: DbS
     return _read(row)
 
 
+@router.get("/api/projects/{project_id}/ai-production/jobs/{job_id}/preview")
+def preview_ai_production_output(project_id: uuid.UUID, job_id: uuid.UUID, db: DbSession, user: CurrentUser):
+    _project_access(db, project_id, user.id)
+    row = db.scalar(select(AIProductionJob).where(
+        AIProductionJob.id == job_id, AIProductionJob.project_id == project_id,
+    ))
+    if row is None or not row.output_storage_key or row.status not in ("review", "approved", "rejected"):
+        raise HTTPException(status_code=404, detail="Generated footage is not available.")
+    path = (_media_root() / row.output_storage_key).resolve()
+    root = _media_root().resolve()
+    if root not in path.parents or not path.is_file():
+        raise HTTPException(status_code=404, detail="Generated footage is missing from storage.")
+    return FileResponse(path, media_type=row.output_content_type, filename=row.output_filename, content_disposition_type="inline")
+
+
 @router.get("/api/projects/{project_id}/ai-production/jobs")
 def list_ai_production_jobs(project_id: uuid.UUID, db: DbSession, user: CurrentUser):
     _project_access(db, project_id, user.id)
