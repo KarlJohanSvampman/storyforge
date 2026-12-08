@@ -13,6 +13,7 @@ from .audio import _project_access, _safe_path, _sequence_or_404
 from .models import AIProductionJob, AudioClip, AudioTrack, CastMemberInstance, EditSequence, EditSequenceItem, PerformanceEvent, PerformanceTake, ProductionAsset, ProductionAssetBinding, ProductionMediaAsset, ProductionVideoAsset, SceneRun, StoryboardScene, SubtitleCue, TitleCard, VideoRenderJob
 from .projects import CurrentUser, DbSession, _membership, _project_or_404
 from .schemas import FinalCutRenderCreate, ProductionVideoAssetRead, TitleCardCreate, TitleCardRead, TitleCardUpdate, VideoRenderJobRead
+from .video_render_worker import run_quality_control
 
 router = APIRouter(tags=["production video"])
 
@@ -597,6 +598,20 @@ def list_video_renders(project_id: uuid.UUID, sequence_id: uuid.UUID, db: DbSess
         VideoRenderJob.sequence_id == sequence_id,
     ).order_by(VideoRenderJob.created_at.desc())).all()
     return [_job_read(job) for job in jobs]
+
+
+@router.get("/api/projects/{project_id}/video-renders/{job_id}/quality-control")
+def quality_control_video_render(project_id: uuid.UUID, job_id: uuid.UUID, db: DbSession, user: CurrentUser):
+    _project_or_404(db, project_id)
+    _membership(db, project_id, user.id)
+    job = _job_or_404(db, project_id, job_id)
+    if job.render_source != "final_cut":
+        raise HTTPException(status_code=409, detail="Quality control is currently available for Final Cut masters only.")
+    if job.status != "completed" or not job.output_storage_key:
+        raise HTTPException(status_code=409, detail="Quality control requires a completed Final Cut master.")
+    manifest = job.render_manifest if isinstance(job.render_manifest, dict) else {}
+    output_path = _safe_path(job.output_storage_key)
+    return run_quality_control(output_path, manifest, job.output_sha256)
 
 
 @router.get("/api/projects/{project_id}/production/videos", response_model=list[ProductionVideoAssetRead])
