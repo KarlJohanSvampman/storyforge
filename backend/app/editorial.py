@@ -125,6 +125,8 @@ def add_item(project_id: uuid.UUID, sequence_id: uuid.UUID, payload: EditSequenc
     sequence = _sequence(db, project_id, sequence_id)
     if sequence.status != "draft":
         raise HTTPException(status_code=409, detail="Only draft sequences can be edited.")
+    if sequence.sequence_type != "final_cut" and payload.transition not in ("cut", "fade", "dissolve"):
+        raise HTTPException(status_code=422, detail="Advanced transitions are available only in Final Cut sequences.")
     if sum(bool(value) for value in (payload.take_id, payload.ai_production_job_id, payload.production_video_asset_id)) != 1:
         raise HTTPException(status_code=422, detail="A clip must reference exactly one selected take or rendered video source.")
     if sequence.sequence_type == "final_cut" and payload.take_id is not None:
@@ -199,6 +201,8 @@ def update_item(project_id: uuid.UUID, sequence_id: uuid.UUID, item_id: uuid.UUI
     if item is None:
         raise HTTPException(status_code=404, detail="Edit clip not found.")
     values = payload.model_dump(exclude_unset=True)
+    if sequence.sequence_type != "final_cut" and values.get("transition", item.transition) not in ("cut", "fade", "dissolve"):
+        raise HTTPException(status_code=422, detail="Advanced transitions are available only in Final Cut sequences.")
     in_ms, out_ms = values.get("in_ms", item.in_ms), values.get("out_ms", item.out_ms)
     if item.take_id:
         take = db.get(PerformanceTake, item.take_id)
