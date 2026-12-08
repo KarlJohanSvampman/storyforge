@@ -446,7 +446,7 @@ def recover_stale_jobs(stale_after_hours: int = 12) -> int:
             .with_for_update(skip_locked=True)
         ).all()
         for job in stale:
-            if job.render_source in ("headless_animatic", "headless_3d") or (
+            if job.render_source in ("headless_animatic", "headless_3d", "final_cut") or (
                 job.input_storage_key and _safe_path(job.input_storage_key).is_file()
             ):
                 job.status = "queued"
