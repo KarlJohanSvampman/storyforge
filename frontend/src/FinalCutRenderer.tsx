@@ -48,6 +48,7 @@ export default function FinalCutRenderer({
   const [subtitlePosition, setSubtitlePosition] = useState<"bottom" | "middle" | "top">("bottom");
   const [subtitleBoxOpacity, setSubtitleBoxOpacity] = useState(0.72);
   const [subtitleTextColor, setSubtitleTextColor] = useState("#ffffff");
+  const [deliveryProfile, setDeliveryProfile] = useState<"web_streaming" | "broadcast" | "archive" | "social">("web_streaming");
   const onCompletedRef = useRef(onCompleted);
   const notifiedJobsRef = useRef(new Set<string>());
   useEffect(() => { onCompletedRef.current = onCompleted; }, [onCompleted]);
@@ -115,7 +116,7 @@ export default function FinalCutRenderer({
     try {
       const job = await api<VideoRenderJob>(
         `/api/projects/${projectId}/edit-sequences/${sequenceId}/final-cut-renders`,
-        { method: "POST", body: JSON.stringify({ resolution, frame_rate: frameRate, subtitle_font_size: subtitleFontSize, subtitle_position: subtitlePosition, subtitle_box_opacity: subtitleBoxOpacity, subtitle_text_color: subtitleTextColor }) },
+        { method: "POST", body: JSON.stringify({ resolution, frame_rate: frameRate, subtitle_font_size: subtitleFontSize, subtitle_position: subtitlePosition, subtitle_box_opacity: subtitleBoxOpacity, subtitle_text_color: subtitleTextColor, delivery_profile: deliveryProfile }) },
       );
       setJobs(current => [job, ...current]);
       setActiveJobId(job.id);
@@ -148,6 +149,16 @@ export default function FinalCutRenderer({
       <label>Frame rate
         <select value={frameRate} disabled={!editable || busy || isProcessing} onChange={event => setFrameRate(Number(event.target.value) as typeof frameRate)}>
           {[24, 25, 30, 48, 50, 60].map(rate => <option key={rate} value={rate}>{rate} FPS</option>)}
+        </select>
+      </label>
+    </div>
+    <div className="final-cut-export-settings">
+      <label>Delivery profile
+        <select value={deliveryProfile} disabled={!editable || busy || isProcessing} onChange={event => setDeliveryProfile(event.target.value as typeof deliveryProfile)}>
+          <option value="web_streaming">Web streaming · −16 LUFS · balanced size</option>
+          <option value="broadcast">Broadcast · −23 LUFS · conservative master</option>
+          <option value="archive">Archive · −18 LUFS · higher picture quality</option>
+          <option value="social">Social · −14 LUFS · mobile-forward</option>
         </select>
       </label>
     </div>
@@ -200,6 +211,6 @@ export default function FinalCutRenderer({
         {jobs.map(job => <option key={job.id} value={job.id}>Revision {job.sequence_revision} · {job.status} · {new Date(job.created_at).toLocaleString()}</option>)}
       </select>
     </label>}
-    <p className="muted-note">Each render is an immutable master tied to this exact edit revision. Changing the timeline and rendering again creates a new master; previous exports remain available.</p>
+    <p className="muted-note">Professional finishing applies an EBU-style integrated loudness pass with a −1.5 dBTP ceiling, profile-aware H.264 quality settings, and bounded per-clip grading controls (brightness, contrast, saturation, gamma, temperature, tint, sharpen and vignette). Each render is an immutable master tied to this exact edit revision; previous exports remain available.</p>
   </section>;
 }
