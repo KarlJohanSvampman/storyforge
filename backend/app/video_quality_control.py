@@ -152,7 +152,7 @@ def run_quality_control(output_path: Path, manifest: dict, expected_sha256: str 
 
     video_scan = subprocess.run(
         [ffmpeg, "-hide_banner", "-loglevel", "info", "-nostats", "-i", str(output_path),
-         "-map", "0:v:0", "-vf", "blackdetect=d=1.0:pix_th=0.10,freezedetect=n=-50dB:d=2.0",
+         "-map", "0:v:0", "-vf", "blackdetect=d=0.01:pix_th=0.10,freezedetect=n=-50dB:d=2.0",
          "-an", "-f", "null", "-"],
         capture_output=True, text=True, check=False, timeout=6 * 60 * 60,
     )
@@ -165,7 +165,7 @@ def run_quality_control(output_path: Path, manifest: dict, expected_sha256: str 
         freeze_events = len(re.findall(r"freeze_start:", log))
         scan_status = "warning" if black_events or freeze_events else "pass"
         add_check("picture_scan", "Black/frozen-frame scan", scan_status,
-                  f"Detected {black_events} black segment(s) of at least 1 s and {freeze_events} frozen segment(s) of at least 2 s. Review flagged sections; intentional fades or still shots may be valid.",
+                  f"Detected {black_events} black segment(s) of at least 0.01 s and {freeze_events} frozen segment(s) of at least 2 s. Review flagged sections; intentional fades or still shots may be valid.",
                   {"black_segments": black_events, "frozen_segments": freeze_events})
 
     if audio:
