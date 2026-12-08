@@ -1776,6 +1776,22 @@ class ShowcaseRating(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False)
 
 
+class ShowcaseReviewReport(Base):
+    """One report per user for an idea or trailer review."""
+    __tablename__ = "showcase_review_reports"
+    __table_args__ = (
+        UniqueConstraint("review_id", "reporter_user_id", name="uq_showcase_review_reports_review_reporter"),
+        CheckConstraint("status IN ('open', 'resolved')", name="ck_showcase_review_reports_status"),
+        Index("ix_showcase_review_reports_status_created", "status", "created_at"),
+    )
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    review_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("showcase_reviews.id", ondelete="CASCADE"), nullable=False, index=True)
+    reporter_user_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    reason: Mapped[str] = mapped_column(String(500), nullable=False)
+    status: Mapped[str] = mapped_column(String(20), default="open", nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+
 class ShowcaseReview(Base):
     """One separate idea or selected-trailer review per user."""
     __tablename__ = "showcase_reviews"
