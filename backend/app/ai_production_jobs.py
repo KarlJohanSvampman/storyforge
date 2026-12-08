@@ -18,7 +18,7 @@ from sqlalchemy.orm import Session
 from .audio import _media_root
 from .models import (
     AIProductionJob, AIProductionShotPackage, CharacterReferenceAsset,
-    FacialPerformanceChunk, PerformanceCaptureChunk, ProductionAsset,
+    FacialPerformanceChunk, FacialPerformanceTake, PerformanceCaptureChunk, PerformanceTake, ProductionAsset,
     ProductionMediaAsset, ProductionVideoAsset, ProjectCharacter, SceneRun,
     CastMemberInstance,
 )
@@ -162,12 +162,12 @@ def _worker_manifest(manifest: dict, job_id: uuid.UUID) -> dict:
 
 def _media_file(kind: str, resource_id: uuid.UUID, job: AIProductionJob, db: Session) -> tuple[Path, str, str]:
     if kind == "production_asset":
-        row = db.scalar(select(ProductionAsset).where(ProductionAsset.id == resource_id, ProductionAsset.project_id == job.project_id, ProductionAsset.status == "active"))
+        row = db.scalar(select(ProductionAsset).where(ProductionAsset.id == resource_id, ProductionAsset.project_id == job.project_id))
         root = Path(os.getenv("STORYFORGE_ASSET_DIR", "/app/storage/assets")).resolve()
         filename = row.original_filename if row else ""
         content_type = row.content_type if row else "application/octet-stream"
     elif kind == "character_reference":
-        row = db.scalar(select(CharacterReferenceAsset).where(CharacterReferenceAsset.id == resource_id, CharacterReferenceAsset.project_id == job.project_id, CharacterReferenceAsset.status == "active"))
+        row = db.scalar(select(CharacterReferenceAsset).where(CharacterReferenceAsset.id == resource_id, CharacterReferenceAsset.project_id == job.project_id))
         root = Path(os.getenv("STORYFORGE_ASSET_DIR", "/app/storage/assets")).resolve()
         filename = row.original_filename if row else ""
         content_type = row.content_type if row else "application/octet-stream"
@@ -195,7 +195,7 @@ def _media_file(kind: str, resource_id: uuid.UUID, job: AIProductionJob, db: Ses
             content_type = "application/octet-stream"
     elif kind in ("production_media_asset", "production_video_asset"):
         model = ProductionMediaAsset if kind == "production_media_asset" else ProductionVideoAsset
-        row = db.scalar(select(model).where(model.id == resource_id, model.project_id == job.project_id, model.status == "active"))
+        row = db.scalar(select(model).where(model.id == resource_id, model.project_id == job.project_id))
         root = _media_root()
         filename = row.original_filename if row else ""
         content_type = row.content_type if row else "application/octet-stream"
