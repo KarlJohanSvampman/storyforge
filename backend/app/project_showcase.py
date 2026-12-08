@@ -175,7 +175,7 @@ def list_public_project_showcases(
         "synopsis": profile.synopsis, "genre": project.genre, "category": project.category,
         "format": project.format, "profile_url": f"/projects/{profile.slug}",
         "trailer_count": len(profile.selected_trailer_ids or []),
-        "screenshot_count": len(profile.screenshots or []),
+        "screenshot_count": len(profile.screenshots or []),\n        "cover_image_url": f"/api/public/projects/{profile.slug}/screenshots/0" if profile.screenshots else None,
     } for profile, project in rows]
 
 
