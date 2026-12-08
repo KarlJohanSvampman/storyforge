@@ -2924,6 +2924,8 @@ function WorkspaceApp() {
 }
 
 function App() {
+  const projectProfileMatch = window.location.pathname.match(/^\/projects\/([^/]+)\/?$/);
+  if (projectProfileMatch) return <PublicProjectProfile slug={decodeURIComponent(projectProfileMatch[1])} />;
   if (window.location.pathname === "/discover" || window.location.pathname === "/discover/") return <PublicDiscovery />;
   const creatorMatch = window.location.pathname.match(/^\/creators\/([^/]+)\/?$/);
   if (creatorMatch) return <PublicCreator creatorName={decodeURIComponent(creatorMatch[1])} />;
