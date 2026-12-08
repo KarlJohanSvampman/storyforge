@@ -52,6 +52,10 @@ def _job_read(job: VideoRenderJob) -> VideoRenderJobRead:
             f"/api/projects/{job.project_id}/video-renders/{job.id}/download"
             if job.status == "completed" and job.output_storage_key else None
         ),
+        preview_url=(
+            f"/api/projects/{job.project_id}/video-renders/{job.id}/preview"
+            if job.status == "completed" and job.output_storage_key else None
+        ),
         created_by_user_id=job.created_by_user_id, created_at=job.created_at,
         started_at=job.started_at, completed_at=job.completed_at,
     )
@@ -496,4 +500,20 @@ def download_video_render(project_id: uuid.UUID, job_id: uuid.UUID, db: DbSessio
     return FileResponse(
         path, media_type="video/mp4",
         filename=f"storyforge-{job.id}.mp4", content_disposition_type="attachment",
+    )
+
+
+@router.get("/api/projects/{project_id}/video-renders/{job_id}/preview")
+def preview_video_render(project_id: uuid.UUID, job_id: uuid.UUID, db: DbSession, user: CurrentUser):
+    _project_or_404(db, project_id)
+    _membership(db, project_id, user.id)
+    job = _job_or_404(db, project_id, job_id)
+    if job.status != "completed" or not job.output_storage_key:
+        raise HTTPException(status_code=409, detail="The MP4 preview is not ready.")
+    path = _safe_path(job.output_storage_key)
+    if not path.is_file():
+        raise HTTPException(status_code=404, detail="Rendered MP4 file is missing from storage.")
+    return FileResponse(
+        path, media_type="video/mp4",
+        filename=f"storyforge-{job.id}.mp4", content_disposition_type="inline",
     )
