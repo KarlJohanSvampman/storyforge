@@ -68,6 +68,7 @@ def list_approved_ai_editorial_sources(project_id: uuid.UUID, db: DbSession, use
             "width": row.output_width, "height": row.output_height,
             "provider_name": row.provider_name, "model_name": row.model_name,
             "download_url": f"/api/projects/{project_id}/ai-production/jobs/{row.id}/output",
+            "preview_url": f"/api/projects/{project_id}/ai-production/jobs/{row.id}/preview",
         })
     assets = db.scalars(select(ProductionVideoAsset).join(
         EditSequence, EditSequence.id == ProductionVideoAsset.sequence_id,
@@ -83,6 +84,7 @@ def list_approved_ai_editorial_sources(project_id: uuid.UUID, db: DbSession, use
             "duration_ms": asset.duration_ms, "width": asset.width, "height": asset.height,
             "provider_name": None, "model_name": None,
             "download_url": f"/api/projects/{project_id}/production/videos/{asset.id}/download",
+            "preview_url": f"/api/projects/{project_id}/production/videos/{asset.id}/preview",
         })
     return result
 
