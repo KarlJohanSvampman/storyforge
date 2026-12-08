@@ -88,7 +88,7 @@ def _profile_settings(profile: ProjectShowcaseProfile, db: Session) -> dict:
     return {
         "project_id": str(profile.project_id), "slug": profile.slug, "visibility": profile.visibility,
         "tagline": profile.tagline, "synopsis": profile.synopsis,
-        "selected_trailer_ids": [str(item) for item in selected_ids], "trailers": trailers,
+        "selected_trailer_ids": [item["id"] for item in trailers], "trailers": trailers,
         "screenshots": profile.screenshots or [],
         "public_url": f"/projects/{profile.slug}" if profile.visibility != "private" else None,
         "project": {"title": project.title, "logline": project.logline, "genre": project.genre,
