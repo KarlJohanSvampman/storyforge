@@ -178,7 +178,8 @@ def test_ai_shot_package_versions_listing_and_project_boundaries(monkeypatch, tm
 
 
 def test_ai_shot_package_collects_synchronized_performance_and_audio_sources(monkeypatch, tmp_path):
-    monkeypatch.setenv("STORYFORGE_CAPTURE_DIR", str(tmp_path))
+    monkeypatch.setenv("STORYFORGE_CAPTURE_DIR", str(tmp_path / "captures"))
+    monkeypatch.setenv("STORYFORGE_PRODUCTION_MEDIA_DIR", str(tmp_path / "media"))
     project_id, scene_id, character_id, run_id = _production_run("AI shot package performance sources")
     run_response = client.get(f"/api/projects/{project_id}/scene-runs/{run_id}")
     assert run_response.status_code == 200
