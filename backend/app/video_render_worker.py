@@ -264,7 +264,7 @@ def _render_final_cut_manifest(manifest: dict, work_dir: Path, output_path: Path
         label = f"va{index}"
         audio_chain = [
             f"atrim=start={source_in / 1000:.6f}:duration={duration / 1000:.6f}",
-            "asetpts=PTS-STARTPTS", "aformat=sample_fmts=fltp:channel_layouts=stereo",
+            "asetpts=PTS-STARTPTS", "aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo",
         ]
         fade_in_ms = max(0, int(clip.get("transition_duration_ms", 0)))
         next_clip = clips[index + 1] if index + 1 < len(clips) else None
@@ -287,7 +287,7 @@ def _render_final_cut_manifest(manifest: dict, work_dir: Path, output_path: Path
         mix_index = len(clips)
         filters.append(
             f"[{mix_index}:a:0]atrim=duration={duration_ms / 1000:.6f},asetpts=PTS-STARTPTS,"
-            f"aformat=sample_fmts=fltp:channel_layouts=stereo[externalmix]"
+            f"aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo[externalmix]"
         )
         audio_labels.append("externalmix")
     if audio_labels:
