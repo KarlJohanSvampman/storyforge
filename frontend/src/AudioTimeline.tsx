@@ -320,7 +320,7 @@ export default function AudioTimeline({ projectId, sequenceId, editable, videoDu
             gain.gain.linearRampToValueAtTime(0, startTime + delay + fadeRemaining / 1000);
           }
         }
-        const timelineNow = playheadMs;
+        const timelineNow = Math.max(playheadMs, clip.timeline_start_ms);
         const timelineEnd = clip.timeline_start_ms + clipDuration;
         automationGain.gain.setValueAtTime(track.gain * automationGainAt(track, timelineNow), startTime + delay);
         for (const point of [...(track.gain_automation || [])].sort((a, b) => a.time_ms - b.time_ms)) {
