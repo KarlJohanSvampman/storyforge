@@ -129,7 +129,7 @@ export default function FinalCutTimeline({ items, sources }: Props) {
       if (video) { video.pause(); video.removeAttribute("src"); video.load(); }
       return;
     }
-    const sourceUrl = activeClip.source.download_url;
+    const sourceUrl = activeClip.source.preview_url;
     if (video.dataset.sourceUrl !== sourceUrl) {
       video.pause();
       video.dataset.sourceUrl = sourceUrl;
