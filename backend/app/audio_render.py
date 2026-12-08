@@ -81,7 +81,9 @@ def _build_snapshot(db: Session, project: Project, sequence_id: uuid.UUID) -> di
         if clips:
             snapshot_tracks.append({
                 "id": str(track.id), "name": track.name, "role": track.role,
-                "gain": track.gain, "pan": track.pan, "clips": clips,
+                "gain": track.gain, "pan": track.pan,
+                "gain_automation": track.gain_automation or [],
+                "ducking": track.ducking, "clips": clips,
             })
     if clip_count == 0:
         raise HTTPException(status_code=409, detail="Add at least one audible clip to an unmuted audio track before rendering.")
