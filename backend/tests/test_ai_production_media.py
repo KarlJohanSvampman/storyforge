@@ -92,11 +92,6 @@ def test_worker_gets_signed_pinned_media_and_can_upload_reviewable_video(monkeyp
     assert approved.status_code == 200, approved.text
     assert approved.json()["status"] == "approved"
 
-    activated = client.post(
-        f"/api/projects/{project_id}/production/activate",
-        json={"reason": "Approved AI footage is ready for editorial."},
-    )
-    assert activated.status_code == 200, activated.text
     sources = client.get(f"/api/projects/{project_id}/ai-production/editorial-sources")
     assert sources.status_code == 200, sources.text
     assert any(item["id"] == job_id and item["shot_key"] == "shot-01" for item in sources.json())
