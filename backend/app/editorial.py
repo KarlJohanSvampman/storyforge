@@ -507,6 +507,13 @@ def export_sequence(project_id: uuid.UUID, sequence_id: uuid.UUID, db: DbSession
             "track_order": track.track_order, "gain": track.gain, "pan": track.pan,
             "muted": track.muted, "solo": track.solo, "clips": audio_clips,
         })
+    subtitle_rows = db.scalars(select(SubtitleCue).where(
+        SubtitleCue.sequence_id == sequence.id,
+    ).order_by(SubtitleCue.start_ms, SubtitleCue.cue_order)).all()
+    subtitles = [
+        {"start_ms": row.start_ms, "end_ms": row.end_ms, "speaker": row.speaker, "text": row.text}
+        for row in subtitle_rows
+    ]
     number = (db.scalar(select(func.max(EditExport.export_number)).where(EditExport.sequence_id == sequence.id)) or 0) + 1
     manifest = {
          "format": "storyforge-edit-decision-list", "format_version": 4,
@@ -515,7 +522,7 @@ def export_sequence(project_id: uuid.UUID, sequence_id: uuid.UUID, db: DbSession
         "sequence": {"id": str(sequence.id), "name": sequence.name, "revision": sequence.revision_number},
         "timebase": {"unit": "milliseconds", "frame_rate": None},
         "duration_ms": max(cursor, audio_duration_ms), "video_duration_ms": cursor,
-        "audio_duration_ms": audio_duration_ms, "clips": clips, "audio_tracks": audio_tracks,
+        "audio_duration_ms": audio_duration_ms, "clips": clips, "audio_tracks": audio_tracks, "subtitles": subtitles,
         "audio_mix": {"sample_peak_normalization": False, "rendered": False, "note": "Audio sources and mix automation are referenced by this EDL; a final mixed audio file is not rendered."},
         "rendering": {"status": "manifest_only", "note": "This is an immutable edit decision list, not a rendered video file."},
         "exported_at": datetime.now(timezone.utc).isoformat(),
