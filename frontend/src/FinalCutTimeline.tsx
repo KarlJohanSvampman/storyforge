@@ -19,6 +19,7 @@ type VideoSource = {
   width: number | null;
   height: number | null;
   download_url: string;
+  preview_url: string;
 };
 type PositionedClip = {
   item: EditItem;
@@ -124,7 +125,7 @@ export default function FinalCutTimeline({ items, sources }: Props) {
 
   useEffect(() => {
     const video = videoRef.current;
-    if (!video || !activeClip?.source?.download_url) {
+    if (!video || !activeClip?.source?.preview_url) {
       if (video) { video.pause(); video.removeAttribute("src"); video.load(); }
       return;
     }
@@ -143,14 +144,14 @@ export default function FinalCutTimeline({ items, sources }: Props) {
     if (video.readyState >= 1) seekAndPlay();
     else video.addEventListener("loadedmetadata", seekAndPlay, { once: true });
     return () => video.removeEventListener("loadedmetadata", seekAndPlay);
-  }, [activeClip?.item.id, activeClip?.source?.download_url, activeClip?.start_ms, activeClip?.item.in_ms, playheadMs, isPlaying]);
+  }, [activeClip?.item.id, activeClip?.source?.preview_url, activeClip?.start_ms, activeClip?.item.in_ms, playheadMs, isPlaying]);
 
   function seekTo(value: number) {
     const next = Math.max(0, Math.min(durationMs, value));
     setPlayheadMs(next);
     const clip = positioned.find(row => next >= row.start_ms && next < row.end_ms) || positioned[positioned.length - 1];
     const video = videoRef.current;
-    if (clip && video && video.dataset.sourceUrl === clip.source?.download_url && video.readyState >= 1) {
+    if (clip && video && video.dataset.sourceUrl === clip.source?.preview_url && video.readyState >= 1) {
       video.currentTime = (clip.item.in_ms + Math.max(0, next - clip.start_ms)) / 1000;
     }
   }
@@ -170,7 +171,7 @@ export default function FinalCutTimeline({ items, sources }: Props) {
   }
 
   function togglePlayback() {
-    if (!activeClip?.source?.download_url || durationMs <= 0) return;
+    if (!activeClip?.source?.preview_url || durationMs <= 0) return;
     if (isPlaying) {
       videoRef.current?.pause();
       setIsPlaying(false);
@@ -217,7 +218,7 @@ export default function FinalCutTimeline({ items, sources }: Props) {
         title={`Clip ${index + 1}: ${clip.source?.title || "Source unavailable"} · ${formatTime(clip.duration_ms)}`}
         onClick={() => { setIsPlaying(false); videoRef.current?.pause(); seekTo(clip.start_ms); }}
       >
-        {clip.source && <ClipThumbnail url={clip.source.download_url} inMs={clip.item.in_ms} outMs={clip.item.out_ms} />}
+        {clip.source && <ClipThumbnail url={clip.source.preview_url} inMs={clip.item.in_ms} outMs={clip.item.out_ms} />}
         <span> {index + 1}. {clip.source?.title || "Missing source"} </span>
       </button>)}
       {!positioned.length && <p className="muted-note">The timeline is empty.</p>}
