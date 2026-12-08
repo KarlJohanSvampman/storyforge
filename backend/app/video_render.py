@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 from .audio import _project_access, _safe_path, _sequence_or_404
 from .models import AIProductionJob, AudioClip, AudioTrack, CastMemberInstance, EditSequence, EditSequenceItem, PerformanceEvent, PerformanceTake, ProductionAsset, ProductionAssetBinding, ProductionMediaAsset, ProductionVideoAsset, SceneRun, StoryboardScene, VideoRenderJob
 from .projects import CurrentUser, DbSession, _membership, _project_or_404
-from .schemas import ProductionVideoAssetRead, VideoRenderJobRead
+from .schemas import FinalCutRenderCreate, ProductionVideoAssetRead, VideoRenderJobRead
 
 router = APIRouter(tags=["production video"])
 
@@ -305,6 +305,7 @@ def create_final_cut_render(
     sequence_id: uuid.UUID,
     db: DbSession,
     user: CurrentUser,
+    payload: FinalCutRenderCreate | None = None,
 ):
     project = _project_or_404(db, project_id)
     member = _membership(db, project_id, user.id)
@@ -422,11 +423,17 @@ def create_final_cut_render(
     total_duration_ms = cursor_ms
     if total_duration_ms <= 0 or total_duration_ms > MAX_VIDEO_DURATION_MS:
         raise HTTPException(status_code=422, detail="Final Cut duration must be between 1 ms and 8 hours.")
+    options = payload or FinalCutRenderCreate()
+    dimensions = {
+        "720p": (1280, 720), "1080p": (1920, 1080),
+        "1440p": (2560, 1440), "4k": (3840, 2160),
+    }
+    width, height = dimensions[options.resolution]
     manifest = {
         "format": "storyforge-final-cut-render", "format_version": 1,
         "project_id": str(project.id), "sequence_id": str(sequence.id),
         "sequence_revision": sequence.revision_number, "title": sequence.name,
-        "width": 1920, "height": 1080, "fps": 24,
+        "resolution": options.resolution, "width": width, "height": height, "fps": options.frame_rate,
         "duration_ms": total_duration_ms, "audio_duration_ms": audio_duration_ms,
         "clips": clips, "audio_tracks": audio_tracks,
     }
