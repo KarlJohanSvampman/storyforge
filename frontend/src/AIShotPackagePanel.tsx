@@ -32,7 +32,8 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 
 export default function AIShotPackagePanel({ projectId, sceneRunId, castMembers, editable }: Props) {
   const root = `/api/projects/${projectId}`;
-  const [packages, setPackages] = useState<ShotPackage[]>([]);\n  const [jobs, setJobs] = useState<AIJob[]>([]);
+  const [packages, setPackages] = useState<ShotPackage[]>([]);
+  const [jobs, setJobs] = useState<AIJob[]>([]);
   const [references, setReferences] = useState<Reference[]>([]);
   const [videos, setVideos] = useState<VideoAsset[]>([]);
   const [productionAssets, setProductionAssets] = useState<ProductionAsset[]>([]);
@@ -68,7 +69,8 @@ export default function AIShotPackagePanel({ projectId, sceneRunId, castMembers,
     let alive = true;
     setLoading(true); setError(""); setSelectedPackage(null);
     Promise.all([
-      request<ShotPackage[]>(`${root}/scene-runs/${sceneRunId}/ai-shots`),\n      request<AIJob[]>(`${root}/ai-production/jobs`),
+      request<ShotPackage[]>(`${root}/scene-runs/${sceneRunId}/ai-shots`),
+      request<AIJob[]>(`${root}/ai-production/jobs`),
       Promise.all(castMembers.filter(member => member.character_id).map(member =>
         request<Reference[]>(`${root}/characters/${member.character_id}/references`)
       )),
@@ -151,7 +153,8 @@ export default function AIShotPackagePanel({ projectId, sceneRunId, castMembers,
       setError(err instanceof Error ? err.message : "Could not review generated footage.");
     } finally { setSaving(false); }
   }
-\n  function downloadManifest() {
+
+  function downloadManifest() {
     if (!selectedPackage) return;
     const blob = new Blob([JSON.stringify(selectedPackage.manifest_json, null, 2)], { type: "application/json" });
     const url = URL.createObjectURL(blob);
