@@ -252,7 +252,32 @@ def _render_final_cut_manifest(manifest: dict, work_dir: Path, output_path: Path
             filters.append(f"[{merged}][{incoming}]concat=n=2:v=1:a=0[{next_label}]")
             elapsed_ms += int(clip["duration_ms"])
         merged = next_label
-    filters.append(f"[{merged}]trim=duration={duration_ms / 1000:.6f},setpts=PTS-STARTPTS[vout]")
+    subtitle_label = merged
+    subtitles = manifest.get("subtitles") or []
+    if not isinstance(subtitles, list):
+        raise RuntimeError("Final Cut subtitles must be a list of timed cues.")
+    for cue_index, cue in enumerate(subtitles):
+        if not isinstance(cue, dict):
+            continue
+        start_ms = max(0, int(cue.get("start_ms", 0)))
+        end_ms = min(duration_ms, int(cue.get("end_ms", 0)))
+        text_value = str(cue.get("text") or "").strip()
+        speaker = str(cue.get("speaker") or "").strip()
+        if not text_value or end_ms <= start_ms:
+            continue
+        caption = f"{speaker}:\\n{text_value}" if speaker else text_value
+        caption_path = work_dir / f"subtitle-{cue_index:05d}.txt"
+        caption_path.write_text(caption[:4000], encoding="utf-8")
+        next_label = f"sub{cue_index}"
+        font_size = max(22, min(64, int(height * 0.032)))
+        filters.append(
+            f"[{subtitle_label}]drawtext=textfile='{_filter_path(caption_path)}':expansion=none:"
+            f"fontcolor=white:fontsize={font_size}:line_spacing=8:"
+            "box=1:boxcolor=black@0.72:boxborderw=14:"
+            f"x=(w-text_w)/2:y=h-text_h-56:enable='between(t,{start_ms / 1000:.6f},{end_ms / 1000:.6f})'[{next_label}]"
+        )
+        subtitle_label = next_label
+    filters.append(f"[{subtitle_label}]trim=duration={duration_ms / 1000:.6f},setpts=PTS-STARTPTS[vout]")
 
     audio_labels = []
     for index, clip in enumerate(clips):
