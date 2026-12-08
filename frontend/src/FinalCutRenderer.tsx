@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Download, Film, LoaderCircle, RefreshCw } from "lucide-react";
 
 type VideoRenderJob = {
@@ -124,8 +125,7 @@ export default function FinalCutRenderer({
       <div><div className="section-kicker">M5 · FINAL MASTER</div><h4>Render finished film</h4></div>
       <Film size={18} />
     </div>
-    <p className="muted-note">
-      The server assembles the approved rendered clips directly. It applies clip trims, fades/dissolves,
+    <p className="muted-note">Current edit revision: {sequenceRevision}. The server assembles the approved rendered clips directly. It applies clip trims, fades/dissolves,
       supported image effects, title overlays and the Final Cut audio tracks, then encodes an H.264 MP4.
       It does not rebuild or capture the 3D previs scene.
     </p>
