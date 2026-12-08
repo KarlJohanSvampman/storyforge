@@ -161,8 +161,16 @@ def list_public_project_showcases(
     limit: int = Query(default=40, ge=1, le=100),
     offset: int = Query(default=0, ge=0, le=10000),
 ):
-    statement = select(ProjectShowcaseProfile, Project).join(
-        Project, Project.id == ProjectShowcaseProfile.project_id
+    ratings = select(
+        ShowcaseRating.profile_id.label("profile_id"),
+        func.count(ShowcaseRating.id).label("rating_count"),
+        func.avg(ShowcaseRating.score).label("average_score"),
+    ).where(ShowcaseRating.subject_type == "idea").group_by(ShowcaseRating.profile_id).subquery()
+    statement = select(
+        ProjectShowcaseProfile, Project,
+        func.coalesce(ratings.c.rating_count, 0), ratings.c.average_score,
+    ).join(Project, Project.id == ProjectShowcaseProfile.project_id).outerjoin(
+        ratings, ratings.c.profile_id == ProjectShowcaseProfile.id,
     ).where(ProjectShowcaseProfile.visibility == "public")
     if genre and genre.strip():
         statement = statement.where(Project.genre.ilike(f"%{genre.strip()}%"))
@@ -178,7 +186,9 @@ def list_public_project_showcases(
         "trailer_count": len(profile.selected_trailer_ids or []),
         "screenshot_count": len(profile.screenshots or []),
         "cover_image_url": f"/api/public/projects/{profile.slug}/screenshots/0" if profile.screenshots else None,
-    } for profile, project in rows]
+        "idea_rating_count": int(rating_count or 0),
+        "idea_average_score": round(float(average_score), 2) if average_score is not None else None,
+    } for profile, project, rating_count, average_score in rows]
 
 
 @router.get("/api/public/projects/{slug}")
