@@ -10,7 +10,8 @@ from fastapi.testclient import TestClient
 from app.main import app
 from app.database import SessionLocal
 from app.models import ProductionVideoAsset, VideoRenderJob
-from app.video_render_worker import _probe_video, _render_final_cut_manifest, _run_ffmpeg, process_job, run_quality_control
+from app.video_render_worker import _probe_video, _render_final_cut_manifest, _run_ffmpeg, process_job
+from app.video_quality_control import run_quality_control
 from test_audio_pipeline import _production_sequence
 
 client = TestClient(app)
