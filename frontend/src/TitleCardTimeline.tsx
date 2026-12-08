@@ -43,6 +43,7 @@ export default function TitleCardTimeline({ projectId, sequenceId, editable }: P
       subtitle: row.subtitle, style: row.style, background_color: row.background_color,
       text_color: row.text_color,
     }])));
+    window.dispatchEvent(new CustomEvent("storyforge:title-cards-updated", { detail: { sequenceId } }));
   }
   useEffect(() => {
     let alive = true;
