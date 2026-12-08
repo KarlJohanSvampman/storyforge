@@ -227,6 +227,17 @@ See [docs/MOTION_CAPTURE_ARCHITECTURE.md](MOTION_CAPTURE_ARCHITECTURE.md) for ca
 - [x] Allow an optional completed project-owned MP4 trailer to be snapshotted and delivered separately.
 - [ ] Local end-to-end UI, visibility, media-range, and integrity verification.
 
+### M4.4 — Idea-first public project profiles and trailer curation
+- [x] Give each project an independently configurable public profile, available before a finished film exists.
+- [x] Separate private, unlisted-link and public-gallery visibility from immutable finished-release publication.
+- [x] Curate multiple completed trailer versions on one project profile, without replacing the underlying project or release history.
+- [x] Select screenshot frames by source video and timecode, with optional captions; serve generated stills only from selected project-owned media.
+- [x] Render opt-in contributor, cast and production credits on the idea profile.
+- [x] Keep idea scores/reviews separate from each individual trailer's scores/reviews.
+- [ ] Add review reporting/moderation, anti-brigading controls and abuse-rate limits for idea/trailer feedback.
+- [ ] Add public-profile analytics, poster/hero-image selection and richer gallery search facets.
+- [ ] Complete local migration, API permission, FFmpeg frame extraction, browser and Docker regression verification.
+
 ### M4.3 — Credits and release presentation
 - [x] Allow contributors and production participants to opt in to named credits with role labels.
 - [x] Allow actor owners to opt in cast profiles and associate them with active character assignments.
@@ -241,7 +252,7 @@ See [docs/MOTION_CAPTURE_ARCHITECTURE.md](MOTION_CAPTURE_ARCHITECTURE.md) for ca
 - [x] Add one-report-per-user safeguards and automatically hide a review after three distinct reports, retaining report records.
 - [x] Add public discovery filters for genre, category, and creator.
 - [x] Add recent, popular (rating count), and top-rated sorting with paginated results.
-- [ ] Add richer creator profiles and search facets.
+- [x] Add an idea-first project gallery alongside finished release discovery.\n- [ ] Add richer creator profiles and search facets.
 - [ ] Add moderation and anti-brigading safeguards.
 
 ## M6 — Actor profiles and production economics
