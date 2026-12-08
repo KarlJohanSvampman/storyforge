@@ -116,7 +116,7 @@ def _body_take_snapshot(db: Session, project_id: uuid.UUID, take: PerformanceTak
         } for chunk in chunks],
         "camera_track": ({
             "id": str(camera.id), "revision": camera.revision,
-            "keyframes": camera.keyframes, "created_at": camera.created_at,
+            "keyframes": camera.keyframes, "created_at": camera.created_at.isoformat() if camera.created_at else None,
         } if camera else None),
     }
 
