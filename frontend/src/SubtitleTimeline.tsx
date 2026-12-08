@@ -65,6 +65,7 @@ export default function SubtitleTimeline({ projectId, sequenceId, editable }: Pr
     setDrafts(Object.fromEntries(rows.map(cue => [cue.id, {
       start_ms: String(cue.start_ms), end_ms: String(cue.end_ms), speaker: cue.speaker, text: cue.text,
     }])));
+    window.dispatchEvent(new CustomEvent("storyforge:subtitles-updated", { detail: { sequenceId } }));
   }
 
   useEffect(() => {
