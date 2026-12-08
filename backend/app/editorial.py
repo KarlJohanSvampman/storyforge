@@ -69,9 +69,12 @@ def list_approved_ai_editorial_sources(project_id: uuid.UUID, db: DbSession, use
             "provider_name": row.provider_name, "model_name": row.model_name,
             "download_url": f"/api/projects/{project_id}/ai-production/jobs/{row.id}/output",
         })
-    assets = db.scalars(select(ProductionVideoAsset).where(
+    assets = db.scalars(select(ProductionVideoAsset).join(
+        EditSequence, EditSequence.id == ProductionVideoAsset.sequence_id,
+    ).where(
         ProductionVideoAsset.project_id == project_id,
         ProductionVideoAsset.status == "active",
+        EditSequence.sequence_type != "final_cut",
     ).order_by(ProductionVideoAsset.created_at.desc())).all()
     for asset in assets:
         result.append({
