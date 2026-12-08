@@ -99,6 +99,7 @@ export default function FinalCutTimeline({ projectId, sequenceId, items, sources
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const [playheadMs, setPlayheadMs] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
+  const [selectedClipId, setSelectedClipId] = useState("");
   const [subtitles, setSubtitles] = useState<SubtitleCue[]>([]);
   const orderedItems = useMemo(() => [...items].sort((a, b) => a.item_order - b.item_order), [items]);
   const positioned = useMemo<PositionedClip[]>(() => {
@@ -134,10 +135,13 @@ export default function FinalCutTimeline({ projectId, sequenceId, items, sources
   }, [projectId, sequenceId]);
   const activeIndex = positioned.findIndex((clip, index) => playheadMs >= clip.start_ms && (playheadMs < clip.end_ms || index === positioned.length - 1));
   const safeIndex = activeIndex < 0 ? Math.max(0, positioned.findIndex(clip => clip.start_ms >= playheadMs)) : activeIndex;
-  const activeClip = positioned[safeIndex] || null;
+  const activeClip = positioned.find(clip =>
+    clip.item.id === selectedClipId && playheadMs >= clip.start_ms && playheadMs < clip.end_ms,
+  ) || positioned[safeIndex] || null;
 
   useEffect(() => {
     setIsPlaying(false);
+    setSelectedClipId("");
     setPlayheadMs(0);
   }, [items.map(item => item.id + ":" + item.in_ms + ":" + item.out_ms + ":" + item.transition).join("|")]);
 
@@ -166,6 +170,7 @@ export default function FinalCutTimeline({ projectId, sequenceId, items, sources
 
   function seekTo(value: number) {
     const next = Math.max(0, Math.min(durationMs, value));
+    setSelectedClipId("");
     setPlayheadMs(next);
     const clip = positioned.find(row => next >= row.start_ms && next < row.end_ms) || positioned[positioned.length - 1];
     const video = videoRef.current;
@@ -177,13 +182,20 @@ export default function FinalCutTimeline({ projectId, sequenceId, items, sources
   function onTimeUpdate() {
     const video = videoRef.current;
     if (!video || !activeClip) return;
-    const next = activeClip.start_ms + Math.max(0, video.currentTime * 1000 - activeClip.item.in_ms);
+    const sourceTimeMs = video.currentTime * 1000;
+    if (sourceTimeMs >= activeClip.item.out_ms - 20) {
+      video.pause();
+      onEnded();
+      return;
+    }
+    const next = activeClip.start_ms + Math.max(0, sourceTimeMs - activeClip.item.in_ms);
     setPlayheadMs(Math.min(durationMs, next));
   }
 
   function onEnded() {
     if (!activeClip) return;
-    const next = positioned[safeIndex + 1];
+    const activePositionIndex = positioned.findIndex(clip => clip.item.id === activeClip.item.id);
+    const next = positioned[activePositionIndex + 1];
     if (next) setPlayheadMs(activeClip.end_ms);
     else { setIsPlaying(false); setPlayheadMs(durationMs); }
   }
@@ -238,7 +250,12 @@ export default function FinalCutTimeline({ projectId, sequenceId, items, sources
         className={`final-cut-clip-block ${activeClip?.item.id === clip.item.id ? "active" : ""}`}
         style={{ left: `${durationMs ? clip.start_ms / durationMs * 100 : 0}%`, width: `${durationMs ? clip.duration_ms / durationMs * 100 : 0}%` }}
         title={`Clip ${index + 1}: ${clip.source?.title || "Source unavailable"} · ${formatTime(clip.duration_ms)}`}
-        onClick={() => { setIsPlaying(false); videoRef.current?.pause(); seekTo(clip.start_ms); }}
+        onClick={() => {
+          setIsPlaying(false);
+          videoRef.current?.pause();
+          setSelectedClipId(clip.item.id);
+          setPlayheadMs(clip.start_ms);
+        }}
       >
         {clip.source && <ClipThumbnail url={clip.source.preview_url} inMs={clip.item.in_ms} outMs={clip.item.out_ms} />}
         <span> {index + 1}. {clip.source?.title || "Missing source"} </span>
