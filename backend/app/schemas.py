@@ -1958,6 +1958,7 @@ class VideoRenderJobRead(BaseModel):
     height: int | None
     error_message: str
     download_url: str | None
+    preview_url: str | None = None
     created_by_user_id: uuid.UUID
     created_at: datetime
     started_at: datetime | None
