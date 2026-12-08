@@ -166,7 +166,13 @@ def _render_command(manifest: dict[str, Any], output_path: Path) -> list[str]:
         )
         ducked_labels[label] = ducked
 
-    labels = [f"[{ducked_labels.get(label, label)}]" for _, label in track_rows]
+    labels = [
+        f"[{ducked_labels.get(label, label)}]"
+        for track, label in track_rows
+        if not track.get("sidechain_only", False)
+    ]
+    if not labels:
+        raise RuntimeError("The audio render contains no audible output tracks.")
     total_duration = int(manifest["duration_ms"])
     if total_duration <= 0:
         raise RuntimeError("The render snapshot has no positive timeline duration.")
