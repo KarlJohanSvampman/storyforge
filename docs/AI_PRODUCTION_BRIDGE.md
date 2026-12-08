@@ -244,3 +244,22 @@ Final Cut's rendered source pool includes both:
 - active finalized MP4 video assets produced by StoryForge's server-side render pipeline (for example, a rendered scene or previously assembled scene master).
 
 Both are immutable source files with project-scoped download endpoints and duration/dimension/checksum metadata. A Final Cut clip stores a reference to the source asset plus its own trim range. It never edits or overwrites the rendered master.
+
+
+## M2.4.7 — Rendered-only Final Cut assembly
+
+A Final Cut sequence can now be rendered as an actual MP4 by the server-side FFmpeg worker. The render request snapshots the exact sequence revision and resolves every clip to an immutable approved AI output or active rendered scene video. It rejects takes, previs and unapproved generations.
+
+The worker:
+- verifies each source file against its SHA-256 checksum;
+- trims each clip to its source in/out points;
+- normalizes picture dimensions, frame rate and pixel format;
+- applies cut, fade and dissolve transitions;
+- applies supported brightness, contrast, saturation, blur and grayscale effects;
+- renders title overlays;
+- mixes the original audio streams from video clips with the sequence's separate audio tracks, including track gain/pan and clip fades;
+- encodes an H.264/AAC MP4 and records its checksum, duration, dimensions and file size.
+
+Each completed master is stored as a new immutable production video asset and linked to its exact Final Cut revision. The master is available in render history and can be downloaded or previewed. Final Cut masters are deliberately excluded from the ordinary rendered-scene source pool to prevent accidentally adding a sequence's own output back into itself.
+
+The browser UI queues the server render, polls its status, previews the finished master and offers an MP4 download. A later edit revision and render creates another master without replacing earlier exports. The server worker must be running with FFmpeg and FFprobe installed, and must share the configured production media storage with the API.
