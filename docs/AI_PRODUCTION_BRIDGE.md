@@ -107,3 +107,51 @@ It should snapshot:
 The exporter must preserve the exact reference selection used for each shot. The AI server adapter can later translate the provider-neutral package into the model-specific image, video, pose, depth, segmentation or audio conditioning inputs supported by the selected model.
 
 **Non-negotiable continuity rule:** a shot package must never point only to a mutable "latest character profile". It must pin the exact profile revision and exact reference asset versions/checksums used to create it.
+
+
+## Implemented increment: M2.4.2 — Immutable AI shot packages
+
+The first provider-neutral shot package API and production-studio panel are now implemented.
+
+### Shot package lifecycle
+
+A shot is identified within a `SceneRun` by a stable `shot_key` (for example `scene-01-shot-03`). Creating the same key again creates a new immutable package revision. Existing package JSON and its checksum never change when character profiles, references, 3D assets or performances are subsequently revised.
+
+API:
+
+| Method | Path | Purpose |
+|---|---|---|
+| POST | `/api/projects/{project_id}/scene-runs/{run_id}/ai-shots` | Snapshot and create a shot package |
+| GET | `/api/projects/{project_id}/scene-runs/{run_id}/ai-shots` | List the latest revision of each shot |
+| GET | `/api/projects/{project_id}/ai-shots/{package_id}` | Retrieve an exact immutable package |
+| GET | `/api/projects/{project_id}/ai-shots/{package_id}/versions` | Retrieve all revisions for that shot |
+
+The create payload includes the stable shot key/order, title and duration, director intent, generation prompt, camera specification, generation constraints, selected performance composition revisions, continuity reference asset IDs, extra production asset IDs, previs video IDs and audio source IDs.
+
+### What the package snapshots
+
+The manifest schema is `storyforge.ai-shot-package`, version 1. It currently collects:
+
+- Project, storyboard scene, scene-run status and latest screenplay revision, including typed dialogue/action elements.
+- Each cast member's story-character description and exact visual identity profile revision.
+- Every profile reference's role, asset version, filename, media type, byte size, SHA-256 checksum and authenticated download endpoint.
+- Bound character and location GLB assets, transforms, immutable asset versions, rig profile revisions and facial rig profile revisions.
+- Selected extra project assets such as props.
+- Available finalized body and facial takes, including compressed capture chunk metadata and authenticated chunk download endpoints.
+- The latest camera track revision for each body take.
+- Latest synchronized body/facial/voice composition revisions (or explicitly selected composition revision IDs), including channel offsets, voice source and linked dialogue.
+- Selected previs video guides and separately selected audio source assets.
+- Explicit approved-render/previous-shot references, with checksums.
+- Provider-neutral generation intent: photorealistic live-action output, replace previs manikins with realistic people, preserve camera blocking/timing, and no model-specific provider lock-in.
+
+### Readiness warnings
+
+The package is created even when some production material is missing, but it reports warnings for missing character identity profiles, character/environment models, finalized performance channels, synchronized performance compositions, previs video and camera guidance. This lets a director prepare the shot early without silently claiming it is ready to render.
+
+### Frontend
+
+The Production Studio now has a **Prepare AI-generated shot** panel for the selected SceneRun. It can prepare revisions, choose approved/previous-shot references, previs video, props and audio sources, inspect the readiness warnings, view the full manifest and export the JSON package for inspection or transfer.
+
+### Important boundary
+
+This increment creates and exports the production package. It does **not** yet submit work to a standalone AI server, generate footage, or mark a result approved. The next increment is the generic AI server bridge: provider-neutral submit/status/cancel/result API, durable queue state, callback/polling, generated-video asset registration, and review/approval that can feed approved outputs back into later shot continuity references.
