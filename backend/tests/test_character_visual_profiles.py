@@ -126,6 +126,12 @@ def test_character_visual_profile_rejects_foreign_assets_and_wrong_media(monkeyp
     )
     assert foreign.status_code == 201
 
+    wrong_usage = client.post(first_url + "/visual-profile", json={
+        "expected_revision": 0,
+        "references": [{"asset_id": foreign.json()["id"], "usage_role": "voice_sample"}],
+    })
+    assert wrong_usage.status_code == 422
+
     rejected = client.post(second_url + "/visual-profile", json={
         "expected_revision": 0,
         "references": [{"asset_id": foreign.json()["id"], "usage_role": "identity_portrait"}],
