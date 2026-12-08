@@ -96,6 +96,29 @@ def test_worker_gets_signed_pinned_media_and_can_upload_reviewable_video(monkeyp
     assert sources.status_code == 200, sources.text
     assert any(item["id"] == job_id and item["shot_key"] == "shot-01" for item in sources.json())
 
+    final_cut = client.post(
+        f"/api/projects/{project_id}/edit-sequences",
+        json={"name": "Final Cut", "sequence_type": "final_cut"},
+    )
+    assert final_cut.status_code == 201, final_cut.text
+    assert final_cut.json()["sequence_type"] == "final_cut"
+    final_cut_id = final_cut.json()["id"]
+    blocked_take = client.post(
+        f"/api/projects/{project_id}/edit-sequences/{final_cut_id}/items",
+        json={"take_id": "00000000-0000-0000-0000-000000000001", "in_ms": 0, "out_ms": 1000},
+    )
+    assert blocked_take.status_code == 422
+    assert "rendered, approved video clips only" in blocked_take.json()["detail"]
+    final_clip = client.post(
+        f"/api/projects/{project_id}/edit-sequences/{final_cut_id}/items",
+        json={"ai_production_job_id": job_id, "in_ms": 0, "out_ms": 2400},
+    )
+    assert final_clip.status_code == 201, final_clip.text
+    final_export = client.post(f"/api/projects/{project_id}/edit-sequences/{final_cut_id}/export")
+    assert final_export.status_code == 201, final_export.text
+    assert final_export.json()["manifest"]["sequence_type"] == "final_cut"
+    assert final_export.json()["manifest"]["clips"][0]["source_type"] == "ai_generated_video"
+
     sequence = client.post(f"/api/projects/{project_id}/edit-sequences", json={"name": "AI assembly"})
     assert sequence.status_code == 201, sequence.text
     sequence_id = sequence.json()["id"]
@@ -120,7 +143,7 @@ def test_worker_gets_signed_pinned_media_and_can_upload_reviewable_video(monkeyp
     assert exported_clip["ai_production_job_id"] == job_id
     assert exported_clip["shot_key"] == "shot-01"
     assert exported_clip["download_url"].endswith(f"/{job_id}/output")
-    assert exported.json()["manifest"]["format_version"] == 3
+    assert exported.json()["manifest"]["format_version"] == 4
 
     references = client.get(f"/api/projects/{project_id}/characters/{character_id}/references")
     assert references.status_code == 200, references.text
