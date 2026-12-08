@@ -248,6 +248,8 @@ def export_sequence(project_id: uuid.UUID, sequence_id: uuid.UUID, db: DbSession
     clips = []
     for item in items:
         duration = item.out_ms - item.in_ms
+        if sequence.sequence_type == "final_cut" and item.take_id is not None:
+            raise HTTPException(status_code=409, detail="Final Cut exports may contain approved rendered video clips only.")
         if item.take_id:
             take = db.get(PerformanceTake, item.take_id)
             run = db.get(SceneRun, take.scene_run_id) if take else None
