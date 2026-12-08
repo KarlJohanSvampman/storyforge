@@ -51,7 +51,9 @@ def upgrade() -> None:
         sa.PrimaryKeyConstraint("id"),
         sa.UniqueConstraint("profile_id", "user_id", "subject_key", name="uq_showcase_rating_user_target"),
     )
-    op.create_index("ix_showcase_ratings_profile_id", "showcase_ratings", ["profile_id"])\n    op.create_index("ix_showcase_ratings_user_id", "showcase_ratings", ["user_id"])\n    op.create_index("ix_showcase_ratings_profile_subject", "showcase_ratings", ["profile_id", "subject_type", "subject_key"])
+    op.create_index("ix_showcase_ratings_profile_id", "showcase_ratings", ["profile_id"])
+    op.create_index("ix_showcase_ratings_user_id", "showcase_ratings", ["user_id"])
+    op.create_index("ix_showcase_ratings_profile_subject", "showcase_ratings", ["profile_id", "subject_type", "subject_key"])
 
     op.create_table(
         "showcase_reviews",
@@ -74,13 +76,19 @@ def upgrade() -> None:
         sa.PrimaryKeyConstraint("id"),
         sa.UniqueConstraint("profile_id", "user_id", "subject_key", name="uq_showcase_review_user_target"),
     )
-    op.create_index("ix_showcase_reviews_profile_id", "showcase_reviews", ["profile_id"])\n    op.create_index("ix_showcase_reviews_user_id", "showcase_reviews", ["user_id"])\n    op.create_index("ix_showcase_reviews_profile_subject", "showcase_reviews", ["profile_id", "subject_type", "subject_key", "status"])
+    op.create_index("ix_showcase_reviews_profile_id", "showcase_reviews", ["profile_id"])
+    op.create_index("ix_showcase_reviews_user_id", "showcase_reviews", ["user_id"])
+    op.create_index("ix_showcase_reviews_profile_subject", "showcase_reviews", ["profile_id", "subject_type", "subject_key", "status"])
 
 
 def downgrade() -> None:
-    op.drop_index("ix_showcase_reviews_profile_subject", table_name="showcase_reviews")\n    op.drop_index("ix_showcase_reviews_user_id", table_name="showcase_reviews")\n    op.drop_index("ix_showcase_reviews_profile_id", table_name="showcase_reviews")
+    op.drop_index("ix_showcase_reviews_profile_subject", table_name="showcase_reviews")
+    op.drop_index("ix_showcase_reviews_user_id", table_name="showcase_reviews")
+    op.drop_index("ix_showcase_reviews_profile_id", table_name="showcase_reviews")
     op.drop_table("showcase_reviews")
-    op.drop_index("ix_showcase_ratings_profile_subject", table_name="showcase_ratings")\n    op.drop_index("ix_showcase_ratings_user_id", table_name="showcase_ratings")\n    op.drop_index("ix_showcase_ratings_profile_id", table_name="showcase_ratings")
+    op.drop_index("ix_showcase_ratings_profile_subject", table_name="showcase_ratings")
+    op.drop_index("ix_showcase_ratings_user_id", table_name="showcase_ratings")
+    op.drop_index("ix_showcase_ratings_profile_id", table_name="showcase_ratings")
     op.drop_table("showcase_ratings")
     op.drop_index("ix_showcase_visibility_updated", table_name="project_showcase_profiles")
     op.drop_table("project_showcase_profiles")
