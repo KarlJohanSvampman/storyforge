@@ -1217,6 +1217,27 @@ class AudioClip(Base):
 
 
 
+class SubtitleCue(Base):
+    """Timed subtitle or dialogue caption attached to an editorial sequence."""
+    __tablename__ = "subtitle_cues"
+    __table_args__ = (
+        UniqueConstraint("sequence_id", "cue_order", name="uq_subtitle_cues_sequence_order"),
+        CheckConstraint("cue_order >= 1", name="ck_subtitle_cues_order"),
+        CheckConstraint("start_ms >= 0 AND end_ms > start_ms", name="ck_subtitle_cues_time"),
+        Index("ix_subtitle_cues_sequence_start", "sequence_id", "start_ms"),
+    )
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    sequence_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("edit_sequences.id", ondelete="CASCADE"), nullable=False, index=True)
+    cue_order: Mapped[int] = mapped_column(Integer, nullable=False)
+    start_ms: Mapped[int] = mapped_column(Integer, nullable=False)
+    end_ms: Mapped[int] = mapped_column(Integer, nullable=False)
+    speaker: Mapped[str] = mapped_column(String(120), default="", nullable=False)
+    text: Mapped[str] = mapped_column(Text, nullable=False)
+    created_by_user_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("users.id", ondelete="RESTRICT"), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False)
+
+
 class AudioRenderJob(Base):
     """Durable request to render one immutable audio-mix snapshot."""
     __tablename__ = "audio_render_jobs"
