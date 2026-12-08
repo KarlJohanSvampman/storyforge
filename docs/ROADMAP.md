@@ -147,6 +147,13 @@ Work in small, demonstrable increments. Each milestone should produce something 
 
 See [docs/MOTION_CAPTURE_ARCHITECTURE.md](MOTION_CAPTURE_ARCHITECTURE.md) for capture-zone mapping, body/face separation, provenance and acceptance criteria.
 
+### M2.4.11 — Professional finishing
+- [x] Add immutable Final Cut delivery profiles for web streaming, broadcast, archive and social output.
+- [x] Apply profile-specific integrated loudness normalization and true-peak limiting to the final mixed audio bus.
+- [x] Expand safe per-clip grading controls with gamma, temperature, tint, sharpening and vignette.
+- [x] Preserve title cards, subtitle styling, clip trims and transitions in revision-locked render snapshots.
+- [ ] Verify profile loudness and visual output on representative real-world footage; complete local browser and Docker-worker regression testing.
+
 ## M3 — Editing and finished-film workflow
 - [x] Select takes and arrange non-destructive scene clips in an editable sequence.
 - [x] Support source trims, clip reordering, cut/fade/dissolve transitions, title overlays, effect metadata, and audio cues.
