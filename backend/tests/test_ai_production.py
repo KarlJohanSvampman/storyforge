@@ -1,0 +1,177 @@
+import json
+import struct
+import uuid
+
+from fastapi.testclient import TestClient
+
+from app.database import SessionLocal
+from app.main import app
+from app.models import Project, ProjectCharacter
+from test_scene_runtime import _scene_with_casting
+
+client = TestClient(app)
+
+
+def _glb():
+    document = json.dumps({
+        "asset": {"version": "2.0"},
+        "scene": 0,
+        "scenes": [{"nodes": []}],
+        "nodes": [],
+    }).encode()
+    document += b" " * ((4 - len(document) % 4) % 4)
+    total = 12 + 8 + len(document)
+    return b"glTF" + struct.pack("<II", 2, total) + struct.pack("<II", len(document), 0x4E4F534A) + document
+
+
+def _production_run(label: str):
+    _, project_id, scene_id, character_id, _ = _scene_with_casting(label)
+    run = client.post(f"/api/projects/{project_id}/scene-runs", json={"scene_id": scene_id})
+    assert run.status_code == 201, run.text
+    activated = client.post(
+        f"/api/projects/{project_id}/production/activate",
+        json={"reason": "Prepare AI shot package tests."},
+    )
+    assert activated.status_code == 200, activated.text
+    return project_id, scene_id, character_id, run.json()["id"]
+
+
+def _identity_and_asset(project_id: str, character_id: str, monkeypatch, tmp_path):
+    monkeypatch.setenv("STORYFORGE_ASSET_DIR", str(tmp_path))
+    base = f"/api/projects/{project_id}/characters/{character_id}"
+    portrait = client.post(
+        base + "/references",
+        data={"label": "Master portrait", "reference_role": "identity_portrait"},
+        files={"file": ("mara.png", b"mara-portrait-v1", "image/png")},
+    )
+    assert portrait.status_code == 201, portrait.text
+    approved = client.post(
+        base + "/references",
+        data={"label": "Approved previous render", "reference_role": "approved_render"},
+        files={"file": ("mara-approved.png", b"approved-render-v1", "image/png")},
+    )
+    assert approved.status_code == 201, approved.text
+    profile = client.post(base + "/visual-profile", json={
+        "expected_revision": 0,
+        "appearance_json": {
+            "overall_description": "A woman in her early thirties with dark hair and green eyes.",
+            "hair_colour": "dark brown",
+            "eyes": "green",
+            "distinguishing_features": "small scar over the left eyebrow",
+        },
+        "wardrobe_json": {"default_outfit": "dark wool coat", "continuity_rules": ["silver ring on right hand"]},
+        "voice_json": {"language": "English", "quality": "low and warm"},
+        "performance_json": {"posture": "guarded", "gestures": ["small precise hand movements"]},
+        "prompt_guidance": "Preserve the exact face, scar, hair and silver ring.",
+        "references": [
+            {"asset_id": portrait.json()["id"], "usage_role": "identity_portrait", "order_index": 0},
+            {"asset_id": approved.json()["id"], "usage_role": "approved_render", "order_index": 1},
+        ],
+    })
+    assert profile.status_code == 201, profile.text
+
+    asset = client.post(
+        f"/api/projects/{project_id}/production-assets",
+        data={"name": "Mara character model", "asset_kind": "character", "target_id": character_id},
+        files={"file": ("mara.glb", _glb(), "model/gltf-binary")},
+    )
+    assert asset.status_code == 201, asset.text
+    return profile.json(), portrait.json(), approved.json(), asset.json()
+
+
+def test_ai_shot_package_pins_character_identity_and_reference_versions(monkeypatch, tmp_path):
+    project_id, _, character_id, run_id = _production_run("AI shot package identity pinning")
+    first_profile, portrait, approved, character_asset = _identity_and_asset(
+        project_id, character_id, monkeypatch, tmp_path,
+    )
+    url = f"/api/projects/{project_id}/scene-runs/{run_id}/ai-shots"
+    payload = {
+        "shot_key": "scene-01-shot-01",
+        "shot_order": 1,
+        "title": "Mara enters the station",
+        "duration_ms": 4800,
+        "shot_intent": "Introduce Mara in a quiet, atmospheric wide shot.",
+        "prompt": "Photorealistic live-action cinematic footage.",
+        "camera_spec": {"lens_mm": 35, "framing": "wide", "movement": "slow push-in"},
+        "generation_constraints": {"aspect_ratio": "16:9", "frame_rate": 24, "no_subtitles": True},
+        "continuity_reference_asset_ids": [approved["id"]],
+    }
+    created = client.post(url, json=payload)
+    assert created.status_code == 201, created.text
+    first = created.json()
+    manifest = first["manifest_json"]
+
+    assert first["revision"] == 1
+    assert manifest["schema"] == "storyforge.ai-shot-package"
+    assert manifest["generation"]["requested_output"] == "photorealistic_live_action_video"
+    assert manifest["generation"]["replace_previs_manikins_with_realistic_people"] is True
+    assert manifest["shot"]["camera"]["lens_mm"] == 35
+    assert manifest["characters"][0]["visual_identity"]["profile_id"] == first_profile["id"]
+    assert manifest["characters"][0]["visual_identity"]["revision"] == 1
+    assert manifest["characters"][0]["visual_identity"]["references"][0]["sha256"] == portrait["sha256"]
+    assert manifest["characters"][0]["production_asset"]["id"] == character_asset["id"]
+    assert manifest["continuity"]["previous_shot_references"][0]["sha256"] == approved["sha256"]
+    assert manifest["readiness"]["ready_for_generation"] is False
+    assert any("previs video" in warning for warning in manifest["readiness"]["warnings"])
+
+    # A new character profile revision must not mutate an already prepared shot.
+    profile_url = f"/api/projects/{project_id}/characters/{character_id}/visual-profile"
+    changed = client.post(profile_url, json={
+        "expected_revision": 1,
+        "appearance_json": {"hair_colour": "auburn"},
+        "prompt_guidance": "The hair colour is now auburn in the revised look.",
+    })
+    assert changed.status_code == 201, changed.text
+
+    next_shot = client.post(url, json=payload)
+    assert next_shot.status_code == 201, next_shot.text
+    second = next_shot.json()
+    assert second["revision"] == 2
+    assert second["manifest_json"]["characters"][0]["visual_identity"]["revision"] == 2
+    assert second["manifest_sha256"] != first["manifest_sha256"]
+
+    archived = client.patch(
+        f"/api/projects/{project_id}/characters/{character_id}/references/{portrait['id']}/archive"
+    )
+    assert archived.status_code == 200
+    replay = client.get(f"/api/projects/{project_id}/ai-shots/{first['id']}")
+    assert replay.status_code == 200
+    assert replay.json()["manifest_json"]["characters"][0]["visual_identity"]["references"][0]["sha256"] == portrait["sha256"]
+    assert replay.json()["manifest_sha256"] == first["manifest_sha256"]
+
+
+def test_ai_shot_package_versions_listing_and_project_boundaries(monkeypatch, tmp_path):
+    project_id, _, character_id, run_id = _production_run("AI shot package versions")
+    _, _, approved, _ = _identity_and_asset(project_id, character_id, monkeypatch, tmp_path)
+    url = f"/api/projects/{project_id}/scene-runs/{run_id}/ai-shots"
+    payload = {
+        "shot_key": "close-up-01",
+        "shot_order": 2,
+        "title": "Mara close-up",
+        "duration_ms": 2200,
+        "continuity_reference_asset_ids": [approved["id"]],
+    }
+    first = client.post(url, json=payload)
+    assert first.status_code == 201, first.text
+    second = client.post(url, json=payload)
+    assert second.status_code == 201, second.text
+    assert second.json()["revision"] == 2
+
+    versions = client.get(f"/api/projects/{project_id}/ai-shots/{second.json()['id']}/versions")
+    assert versions.status_code == 200
+    assert [row["revision"] for row in versions.json()] == [2, 1]
+
+    latest = client.get(url)
+    assert latest.status_code == 200
+    assert len(latest.json()) == 1
+    assert latest.json()[0]["revision"] == 2
+
+    other_project, _, _, _ = _production_run("AI shot package other project")
+    foreign = client.post(
+        f"/api/projects/{other_project}/scene-runs/{run_id}/ai-shots",
+        json=payload,
+    )
+    assert foreign.status_code == 404
+
+    invalid = client.post(url, json={**payload, "shot_key": "bad key"})
+    assert invalid.status_code == 422
