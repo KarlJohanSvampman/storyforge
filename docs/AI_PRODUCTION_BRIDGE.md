@@ -326,6 +326,6 @@ Final Cut render jobs now snapshot a delivery profile (`web_streaming`, `broadca
 
 The final audio bus receives an FFmpeg EBU-style `loudnorm` pass after summing and peak limiting, with a −1.5 dBTP ceiling. The renderer retains 48 kHz stereo AAC delivery and applies the mastering pass only to the assembled master, never to source audio assets.
 
-Per-clip effect metadata supports bounded grading controls for brightness, contrast, saturation, gamma, temperature, tint, sharpening and vignette, in addition to the existing blur and monochrome options. Values are clamped in the renderer before becoming FFmpeg filter arguments. The existing independent opening/intertitle/closing cards and cut/fade/dissolve transitions remain revision-snapshotted and are preserved through export.
+Per-clip effect metadata supports bounded grading controls for brightness, contrast, saturation, gamma, temperature, tint, sharpening and vignette, in addition to the existing blur and monochrome options. Values are clamped in the renderer before becoming FFmpeg filter arguments. The existing independent opening/intertitle/closing cards remain revision-snapshotted. Final Cut now supports native FFmpeg xfade transitions including wipe, slide, smooth, circle, fade-through-black/white and pixelize variants in addition to cuts, fades and dissolves; transition overlaps are reflected in the timeline duration.
 
 The delivery profile is part of the immutable render manifest, so changing a later export choice cannot alter an already queued or completed master.
