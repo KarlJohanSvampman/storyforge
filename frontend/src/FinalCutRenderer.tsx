@@ -264,8 +264,8 @@ export default function FinalCutRenderer({
             <div><strong>{check.label}</strong><p>{check.detail}</p></div>
           </div>)}
           <p className="muted-note">QC is an automated technical review. Inspect flagged black/frozen sections and confirm creative intent before publication.</p>
-        </div>
-        <div className="final-cut-manual-review">
+        </div>}
+        {qualityReport && <div className="final-cut-manual-review">
           <strong>Pre-publication review</strong>
           {manualReviewItems.map(item => <label key={item}>
             <input type="checkbox" checked={manualReview.includes(item)} onChange={event => {

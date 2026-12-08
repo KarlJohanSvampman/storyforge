@@ -1,4 +1,5 @@
 import { FormEvent, useEffect, useState } from "react";
+import PublicShowcaseGallery from "./PublicShowcaseGallery";
 
 type DiscoveryRelease = {
   slug: string; title: string; synopsis: string; project_title: string;
@@ -41,7 +42,7 @@ export default function PublicDiscovery() {
       </header>
       <div style={{ color: "#c9a77b", fontSize: 12, letterSpacing: ".18em" }}>THE COLLECTIVE'S PUBLIC WORKS</div>
       <h1 style={{ fontSize: "clamp(38px, 7vw, 72px)", margin: "12px 0" }}>Discover stories.</h1>
-      <p style={{ color: "#aaa69f", maxWidth: 650, lineHeight: 1.7 }}>Explore films, series and documentaries published by the StoryForge community.</p>
+      <p style={{ color: "#aaa69f", maxWidth: 650, lineHeight: 1.7 }}>Explore films, series and documentaries published by the StoryForge community.</p>\n      <PublicShowcaseGallery />
       <form onSubmit={search} style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: 12, padding: 18, background: "#17171c", borderRadius: 10, margin: "30px 0 38px" }}>
         <label>Genre<input value={genre} onChange={event => setGenre(event.target.value)} placeholder="e.g. Science fiction" /></label>
         <label>Creator<input value={creator} onChange={event => setCreator(event.target.value)} placeholder="Creator name" /></label>

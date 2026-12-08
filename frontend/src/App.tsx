@@ -5,6 +5,8 @@ import ProjectPublication from "./ProjectPublication";
 import PublicRelease from "./PublicRelease";
 import PublicDiscovery from "./PublicDiscovery";
 import PublicCreator from "./PublicCreator";
+import ProjectShowcaseSettings from "./ProjectShowcaseSettings";
+import PublicProjectProfile from "./PublicProjectProfile";
 import ProductionStudio from "./ProductionStudio";
 import {
   ArrowLeft, ArrowUpRight, BookOpen, CheckCircle2, Clapperboard, Compass,
@@ -1671,7 +1673,7 @@ function WorkspaceApp() {
         <nav className="side-nav" aria-label="Main navigation">
           <button className={view === "overview" ? "nav-item selected" : "nav-item"} onClick={() => setView("overview")}><Compass size={17} /> Overview</button>
           <button className={view !== "overview" ? "nav-item selected" : "nav-item"} onClick={showProjects}><BookOpen size={17} /> My projects <span className="nav-count">{projects.length}</span></button>
-          <button className="nav-item" onClick={showProjects}><Users size={17} /> Community</button>
+          <a className="nav-item" href="/discover"><Users size={17} /> Public gallery <ArrowUpRight size={14} /></a>
         </nav>
         <div className="sidebar-bottom">
           <div className="collective-card">
@@ -2856,6 +2858,7 @@ function WorkspaceApp() {
 
               <ProjectCredits projectId={selectedProject.id} />
               {storyboard && selectedProject.current_phase === "production" && <ProjectPublication projectId={selectedProject.id} storyboardId={storyboard.id} canPublish={myMembership?.role === "owner"} />}
+              <ProjectShowcaseSettings projectId={selectedProject.id} canManage={myMembership?.role === "owner"} />
 
               <section className="contributions-section">
                 <div className="section-heading contribution-heading">
@@ -2921,6 +2924,8 @@ function WorkspaceApp() {
 }
 
 function App() {
+  const projectProfileMatch = window.location.pathname.match(/^\/projects\/([^/]+)\/?$/);
+  if (projectProfileMatch) return <PublicProjectProfile slug={decodeURIComponent(projectProfileMatch[1])} />;
   if (window.location.pathname === "/discover" || window.location.pathname === "/discover/") return <PublicDiscovery />;
   const creatorMatch = window.location.pathname.match(/^\/creators\/([^/]+)\/?$/);
   if (creatorMatch) return <PublicCreator creatorName={decodeURIComponent(creatorMatch[1])} />;

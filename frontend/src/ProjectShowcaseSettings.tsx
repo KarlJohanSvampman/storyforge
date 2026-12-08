@@ -1,0 +1,117 @@
+import { FormEvent, useEffect, useState } from "react";
+
+type VideoAsset = { id: string; title: string; duration_ms: number; width: number; height: number; status: string };
+type Screenshot = { asset_id: string; time_ms: number; caption: string };
+type ShowcaseSettings = {
+  slug: string; visibility: "private" | "unlisted" | "public"; tagline: string; synopsis: string;
+  selected_trailer_ids: string[]; screenshots: Screenshot[]; public_url: string | null;
+};
+
+async function request<T>(url: string, init?: RequestInit): Promise<T> {
+  const response = await fetch(url, { ...init, headers: { "Content-Type": "application/json", ...(init?.headers || {}) } });
+  const body = await response.json().catch(() => null);
+  if (!response.ok) throw new Error(body?.detail || "Could not update the public project profile.");
+  return body as T;
+}
+
+export default function ProjectShowcaseSettings({ projectId, canManage }: { projectId: string; canManage: boolean }) {
+  const [settings, setSettings] = useState<ShowcaseSettings | null>(null);
+  const [videos, setVideos] = useState<VideoAsset[]>([]);
+  const [selected, setSelected] = useState<string[]>([]);
+  const [visibility, setVisibility] = useState<ShowcaseSettings["visibility"]>("private");
+  const [tagline, setTagline] = useState("");
+  const [synopsis, setSynopsis] = useState("");
+  const [screenshots, setScreenshots] = useState<Screenshot[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState("");
+
+  async function refresh() {
+    const [profile, assets] = await Promise.all([
+      request<ShowcaseSettings>(`/api/projects/${projectId}/showcase`),
+      request<VideoAsset[]>(`/api/projects/${projectId}/production/videos`),
+    ]);
+    setSettings(profile);
+    setVideos(assets.filter(item => item.status === "active"));
+    setSelected(profile.selected_trailer_ids);
+    setVisibility(profile.visibility);
+    setTagline(profile.tagline);
+    setSynopsis(profile.synopsis);
+    setScreenshots(profile.screenshots || []);
+  }
+  useEffect(() => { refresh().catch(error => setNotice(error.message)); }, [projectId]);
+
+  function toggleTrailer(id: string) {
+    setSelected(current => current.includes(id) ? current.filter(item => item !== id) : current.length < 8 ? [...current, id] : current);
+  }
+
+  function addScreenshot() {
+    const source = videos.find(video => video.id === selected[0]) || videos[0];
+    if (!source) return;
+    setScreenshots(current => [...current, { asset_id: source.id, time_ms: Math.min(1000, Math.max(0, source.duration_ms - 1)), caption: "" }]);
+  }
+
+  function updateScreenshot(index: number, patch: Partial<Screenshot>) {
+    setScreenshots(current => current.map((item, i) => i === index ? { ...item, ...patch } : item));
+  }
+
+  async function save(event: FormEvent) {
+    event.preventDefault();
+    setBusy(true); setNotice("");
+    try {
+      const updated = await request<ShowcaseSettings>(`/api/projects/${projectId}/showcase`, {
+        method: "PUT", body: JSON.stringify({
+          visibility, tagline, synopsis, selected_trailer_ids: selected, screenshots,
+        }),
+      });
+      setSettings(updated);
+      setNotice(visibility === "public" ? "Public project profile saved and visible in the gallery." :
+        visibility === "unlisted" ? "Unlisted profile saved. Anyone with its link can view it." : "Profile saved privately.");
+    } catch (error) { setNotice(error instanceof Error ? error.message : "Could not save profile."); }
+    finally { setBusy(false); }
+  }
+
+  const fieldStyle = { width: "100%", boxSizing: "border-box" as const, padding: "10px 12px", borderRadius: 7, border: "1px solid #393941", background: "#17171c", color: "#f4f1eb" };
+  if (!canManage) return null;
+
+  return <section style={{ margin: "30px 0", padding: 22, border: "1px solid #34343b", borderRadius: 12, background: "#151519" }}>
+    <div className="section-kicker">THE STORYFORGE GALLERY</div>
+    <h2 style={{ margin: "8px 0" }}>Public project profile</h2>
+    <p className="muted-note">Publish the idea before a finished film exists. Choose the trailers and still frames that represent it; the public profile and idea feedback remain separate from finished-release pages.</p>
+    <form onSubmit={save} style={{ display: "grid", gap: 14, maxWidth: 820, marginTop: 18 }}>
+      <label>Profile visibility<select style={fieldStyle} value={visibility} onChange={event => setVisibility(event.target.value as ShowcaseSettings["visibility"])}>
+        <option value="private">Private — only project members can manage it</option>
+        <option value="unlisted">Unlisted — accessible by direct link</option>
+        <option value="public">Public — listed in the StoryForge gallery</option>
+      </select></label>
+      <label>Tagline<input style={fieldStyle} maxLength={300} value={tagline} onChange={event => setTagline(event.target.value)} placeholder="A short hook for the idea" /></label>
+      <label>Public synopsis<textarea style={fieldStyle} rows={5} maxLength={20000} value={synopsis} onChange={event => setSynopsis(event.target.value)} placeholder="Describe the idea you want visitors to discover…" /></label>
+
+      <div>
+        <h3 style={{ marginBottom: 6 }}>Featured trailer versions</h3>
+        <p className="muted-note">Select up to eight completed MP4 renders. Visitors can watch each selected version and review it independently.</p>
+        {videos.length === 0 ? <p className="muted-note">No completed video assets are available yet. You can still publish the idea profile.</p> : videos.map(video =>
+          <label key={video.id} style={{ display: "flex", gap: 10, alignItems: "center", padding: "8px 0", borderTop: "1px solid #303037" }}>
+            <input type="checkbox" checked={selected.includes(video.id)} onChange={() => toggleTrailer(video.id)} disabled={!selected.includes(video.id) && selected.length >= 8} />
+            <span>{video.title} <small style={{ color: "#999" }}>· {Math.round(video.duration_ms / 1000)}s · {video.width}×{video.height}</small></span>
+          </label>
+        )}
+      </div>
+
+      <div>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12 }}>
+          <div><h3 style={{ margin: "4px 0" }}>Selected screenshots</h3><p className="muted-note">Choose a source video and a timecode. The profile serves a still frame from that exact moment.</p></div>
+          <button type="button" className="quiet-button" onClick={addScreenshot} disabled={!videos.length || screenshots.length >= 20}>Add frame</button>
+        </div>
+        {screenshots.map((shot, index) => <div key={index} style={{ display: "grid", gridTemplateColumns: "minmax(160px, 1fr) 110px minmax(140px, 1fr) auto", gap: 8, alignItems: "end", padding: "10px 0", borderTop: "1px solid #303037" }}>
+          <label>Source<select style={fieldStyle} value={shot.asset_id} onChange={event => updateScreenshot(index, { asset_id: event.target.value })}>{videos.map(video => <option key={video.id} value={video.id}>{video.title}</option>)}</select></label>
+          <label>Time (seconds)<input style={fieldStyle} type="number" min="0" step="0.1" value={(shot.time_ms / 1000).toFixed(1)} onChange={event => updateScreenshot(index, { time_ms: Math.max(0, Math.round(Number(event.target.value || 0) * 1000)) })} /></label>
+          <label>Caption<input style={fieldStyle} maxLength={240} value={shot.caption} onChange={event => updateScreenshot(index, { caption: event.target.value })} placeholder="Optional caption" /></label>
+          <button type="button" className="quiet-button danger-button" onClick={() => setScreenshots(current => current.filter((_, i) => i !== index))}>Remove</button>
+        </div>)}
+      </div>
+      <button className="primary-button" disabled={busy || selected.length > 8 || screenshots.length > 20} type="submit">{busy ? "Saving…" : "Save public profile settings"}</button>
+      {notice && <p role="status" className="muted-note">{notice}</p>}
+      {settings?.public_url && <p className="muted-note">Profile link: <a href={settings.public_url} target="_blank" rel="noreferrer" style={{ color: "#c9a77b" }}>{window.location.origin}{settings.public_url}</a></p>}
+    </form>
+  </section>;
+}

@@ -1731,3 +1731,68 @@ class AIProductionJob(Base):
     output_duration_ms: Mapped[int | None] = mapped_column(Integer, nullable=True)
     output_width: Mapped[int | None] = mapped_column(Integer, nullable=True)
     output_height: Mapped[int | None] = mapped_column(Integer, nullable=True)
+
+
+class ProjectShowcaseProfile(Base):
+    """Project-level, idea-first public profile and curator-selected media."""
+    __tablename__ = "project_showcase_profiles"
+    __table_args__ = (
+        UniqueConstraint("project_id", name="uq_showcase_project"),
+        UniqueConstraint("slug", name="uq_showcase_slug"),
+        CheckConstraint("visibility IN ('private', 'unlisted', 'public')", name="ck_showcase_visibility"),
+        CheckConstraint("length(trim(slug)) > 0", name="ck_showcase_slug_nonempty"),
+        Index("ix_showcase_visibility_updated", "visibility", "updated_at"),
+    )
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    project_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("projects.id", ondelete="CASCADE"), nullable=False, index=True)
+    slug: Mapped[str] = mapped_column(String(220), nullable=False)
+    visibility: Mapped[str] = mapped_column(String(20), default="private", nullable=False)
+    tagline: Mapped[str] = mapped_column(String(300), default="", nullable=False)
+    synopsis: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    selected_trailer_ids: Mapped[list] = mapped_column(JSON, default=list, nullable=False)
+    screenshots: Mapped[list] = mapped_column(JSON, default=list, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False)
+
+
+class ShowcaseRating(Base):
+    """One separate idea or selected-trailer score per user."""
+    __tablename__ = "showcase_ratings"
+    __table_args__ = (
+        UniqueConstraint("profile_id", "user_id", "subject_key", name="uq_showcase_rating_user_target"),
+        CheckConstraint("subject_type IN ('idea', 'trailer')", name="ck_showcase_rating_subject"),
+        CheckConstraint("(subject_type = 'idea' AND trailer_asset_id IS NULL AND subject_key = 'idea') OR (subject_type = 'trailer' AND trailer_asset_id IS NOT NULL AND subject_key <> 'idea')", name="ck_showcase_rating_target"),
+        CheckConstraint("score >= 1 AND score <= 10", name="ck_showcase_rating_score"),
+        Index("ix_showcase_ratings_profile_subject", "profile_id", "subject_type", "subject_key"),
+    )
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    profile_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("project_showcase_profiles.id", ondelete="CASCADE"), nullable=False, index=True)
+    user_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    subject_type: Mapped[str] = mapped_column(String(20), nullable=False)
+    subject_key: Mapped[str] = mapped_column(String(80), nullable=False)
+    trailer_asset_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, ForeignKey("production_video_assets.id", ondelete="CASCADE"), nullable=True)
+    score: Mapped[int] = mapped_column(Integer, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False)
+
+
+class ShowcaseReview(Base):
+    """One separate idea or selected-trailer review per user."""
+    __tablename__ = "showcase_reviews"
+    __table_args__ = (
+        UniqueConstraint("profile_id", "user_id", "subject_key", name="uq_showcase_review_user_target"),
+        CheckConstraint("subject_type IN ('idea', 'trailer')", name="ck_showcase_review_subject"),
+        CheckConstraint("(subject_type = 'idea' AND trailer_asset_id IS NULL AND subject_key = 'idea') OR (subject_type = 'trailer' AND trailer_asset_id IS NOT NULL AND subject_key <> 'idea')", name="ck_showcase_review_target"),
+        CheckConstraint("status IN ('visible', 'hidden')", name="ck_showcase_review_status"),
+        Index("ix_showcase_reviews_profile_subject", "profile_id", "subject_type", "subject_key", "status"),
+    )
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    profile_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("project_showcase_profiles.id", ondelete="CASCADE"), nullable=False, index=True)
+    user_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    subject_type: Mapped[str] = mapped_column(String(20), nullable=False)
+    subject_key: Mapped[str] = mapped_column(String(80), nullable=False)
+    trailer_asset_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, ForeignKey("production_video_assets.id", ondelete="CASCADE"), nullable=True)
+    body: Mapped[str] = mapped_column(Text, nullable=False)
+    status: Mapped[str] = mapped_column(String(20), default="visible", nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False)
