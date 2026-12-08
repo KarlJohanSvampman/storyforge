@@ -2000,9 +2000,61 @@ class AudioRenderJobRead(BaseModel):
     completed_at: datetime | None
 
 
+class TitleCardCreate(BaseModel):
+    start_ms: int = Field(ge=0, le=28800000)
+    end_ms: int = Field(gt=0, le=28800000)
+    kind: Literal["opening", "intertitle", "closing"] = "intertitle"
+    title: str = Field(min_length=1, max_length=240)
+    subtitle: str = Field(default="", max_length=500)
+    style: Literal["cinematic", "minimal", "credits"] = "cinematic"
+    background_color: str = Field(default="#08090d", pattern=r"^#[0-9a-fA-F]{6}$")
+    text_color: str = Field(default="#ffffff", pattern=r"^#[0-9a-fA-F]{6}$")
+
+    @field_validator("title", "subtitle")
+    @classmethod
+    def clean_title_card_text(cls, value: str) -> str:
+        return value.strip()
+
+
+class TitleCardUpdate(BaseModel):
+    start_ms: int | None = Field(default=None, ge=0, le=28800000)
+    end_ms: int | None = Field(default=None, gt=0, le=28800000)
+    kind: Literal["opening", "intertitle", "closing"] | None = None
+    title: str | None = Field(default=None, min_length=1, max_length=240)
+    subtitle: str | None = Field(default=None, max_length=500)
+    style: Literal["cinematic", "minimal", "credits"] | None = None
+    background_color: str | None = Field(default=None, pattern=r"^#[0-9a-fA-F]{6}$")
+    text_color: str | None = Field(default=None, pattern=r"^#[0-9a-fA-F]{6}$")
+
+    @field_validator("title", "subtitle")
+    @classmethod
+    def clean_optional_title_card_text(cls, value: str | None) -> str | None:
+        return value.strip() if value is not None else None
+
+
+class TitleCardRead(BaseModel):
+    id: uuid.UUID
+    sequence_id: uuid.UUID
+    start_ms: int
+    end_ms: int
+    kind: str
+    title: str
+    subtitle: str
+    style: str
+    background_color: str
+    text_color: str
+    created_by_user_id: uuid.UUID
+    created_at: datetime
+    updated_at: datetime
+
+
 class FinalCutRenderCreate(BaseModel):
     resolution: Literal["720p", "1080p", "1440p", "4k"] = "1080p"
     frame_rate: Literal[24, 25, 30, 48, 50, 60] = 24
+    subtitle_font_size: int = Field(default=36, ge=18, le=72)
+    subtitle_position: Literal["bottom", "middle", "top"] = "bottom"
+    subtitle_box_opacity: float = Field(default=0.72, ge=0, le=1)
+    subtitle_text_color: str = Field(default="#ffffff", pattern=r"^#[0-9a-fA-F]{6}$")
 
 
 class VideoRenderJobRead(BaseModel):
