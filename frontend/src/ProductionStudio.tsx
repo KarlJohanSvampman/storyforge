@@ -35,7 +35,8 @@ type Take = {
   duration_ms: number | null; camera_snapshot: Record<string, unknown>; state_snapshot: Record<string, unknown>;
   events: TakeEvent[];
 };
-type EditItem = { id: string; take_id: string; scene_id: string; item_order: number; in_ms: number; out_ms: number; transition: string; title_overlay: string; effects: Record<string, unknown>; audio_cue: string };
+type EditItem = { id: string; take_id: string | null; ai_production_job_id?: string | null; scene_id: string | null; item_order: number; in_ms: number; out_ms: number; transition: string; title_overlay: string; effects: Record<string, unknown>; audio_cue: string };
+type ApprovedAIVideo = { id: string; package_id: string; shot_key: string; title: string; filename: string; duration_ms: number | null; width: number | null; height: number | null; provider_name: string | null; model_name: string | null; download_url: string };
 type EditItemDraft = { in_ms: string; out_ms: string; transition: "cut" | "fade" | "dissolve"; title_overlay: string; effects: string; audio_cue: string };
 type EditSequence = { id: string; name: string; status: string; revision_number: number; items: EditItem[] };
 type Lease = { id: string; lease_token: string; expires_at: string; authority_epoch: number };
@@ -60,6 +61,7 @@ export default function ProductionStudio({ projectId, phase, scenes, members, cu
   const [productionAssets, setProductionAssets] = useState<SceneProductionAsset[]>([]);
   const [takes, setTakes] = useState<Take[]>([]);
   const [sequences, setSequences] = useState<EditSequence[]>([]);
+  const [approvedAIVideos, setApprovedAIVideos] = useState<ApprovedAIVideo[]>([]);
   const [selectedRunId, setSelectedRunId] = useState("");
   const [selectedTakeId, setSelectedTakeId] = useState("");
   const [selectedSequenceId, setSelectedSequenceId] = useState("");
@@ -90,12 +92,13 @@ export default function ProductionStudio({ projectId, phase, scenes, members, cu
   const [notice, setNotice] = useState("");
 
   async function refresh() {
-    const [runRows, takeRows, sequenceRows] = await Promise.all([
+    const [runRows, takeRows, sequenceRows, aiVideoRows] = await Promise.all([
       api<SceneRun[]>(`${root(projectId)}/scene-runs`),
       api<Take[]>(`${root(projectId)}/takes`),
       api<EditSequence[]>(`${root(projectId)}/edit-sequences`),
+      api<ApprovedAIVideo[]>(`${root(projectId)}/ai-production/editorial-sources`),
     ]);
-    setRuns(runRows); setTakes(takeRows); setSequences(sequenceRows);
+    setRuns(runRows); setTakes(takeRows); setSequences(sequenceRows); setApprovedAIVideos(aiVideoRows);
     if (!selectedRunId && runRows.length) setSelectedRunId(runRows[0].id);
     if (!selectedTakeId && takeRows.length) setSelectedTakeId(takeRows[0].id);
     if (!selectedSequenceId && sequenceRows.length) setSelectedSequenceId(sequenceRows[0].id);
@@ -128,9 +131,10 @@ export default function ProductionStudio({ projectId, phase, scenes, members, cu
       api<SceneRun[]>(`${root(projectId)}/scene-runs`),
       api<Take[]>(`${root(projectId)}/takes`),
       api<EditSequence[]>(`${root(projectId)}/edit-sequences`),
-    ]).then(([runRows, takeRows, sequenceRows]) => {
+      api<ApprovedAIVideo[]>(`${root(projectId)}/ai-production/editorial-sources`),
+    ]).then(([runRows, takeRows, sequenceRows, aiVideoRows]) => {
       if (!alive) return;
-      setRuns(runRows); setTakes(takeRows); setSequences(sequenceRows);
+      setRuns(runRows); setTakes(takeRows); setSequences(sequenceRows); setApprovedAIVideos(aiVideoRows);
       if (runRows.length) setSelectedRunId(runRows[0].id);
       if (takeRows.length) setSelectedTakeId(takeRows[0].id);
       if (sequenceRows.length) setSelectedSequenceId(sequenceRows[0].id);
@@ -401,6 +405,19 @@ export default function ProductionStudio({ projectId, phase, scenes, members, cu
     }, "Selected take added to the edit timeline.");
   }
 
+  async function addApprovedAIVideo(source: ApprovedAIVideo) {
+    if (!selectedSequence || !source.duration_ms) return;
+    await perform(async () => {
+      await api<EditSequence>(`${root(projectId)}/edit-sequences/${selectedSequence.id}/items`, {
+        method: "POST", body: JSON.stringify({
+          ai_production_job_id: source.id, in_ms: 0, out_ms: source.duration_ms,
+          transition: "cut", title_overlay: "", effects: {}, audio_cue: "",
+        }),
+      });
+      await refresh();
+    }, "Approved AI-generated footage added to the edit timeline.");
+  }
+
   async function saveEditItem(item: EditItem) {
     if (!selectedSequence) return;
     const draft = itemDrafts[item.id];
@@ -634,13 +651,21 @@ export default function ProductionStudio({ projectId, phase, scenes, members, cu
         {selectedSequence && <>
           <div className="production-sequence-heading"><strong>{selectedSequence.name}</strong><span>Revision {selectedSequence.revision_number} · {selectedSequence.items.length} clips</span></div>
           {writable && selectedTake?.status === "selected" && !!selectedTake.duration_ms && <button className="secondary-button" disabled={busy || selectedSequence.status !== "draft"} onClick={addSelectedTake}><Plus size={12} /> Add selected take to timeline</button>}
+          {writable && selectedSequence.status === "draft" && approvedAIVideos.length > 0 && <div className="approved-ai-sources">
+            <strong>Approved AI-generated footage</strong>
+            {approvedAIVideos.map(source => <div className="approved-ai-source" key={source.id}>
+              <span>{source.title} · {source.duration_ms ? `${(source.duration_ms / 1000).toFixed(1)} s` : "Duration unknown"}{source.provider_name ? ` · ${source.provider_name}` : ""}</span>
+              <button type="button" className="secondary-button" disabled={busy || !source.duration_ms} onClick={() => addApprovedAIVideo(source)}><Plus size={12}/> Add to timeline</button>
+            </div>)}
+          </div>}
           <div className="edit-timeline">
-            {selectedSequence.items.length === 0 && <p className="muted-note">Select a finalized take and add it to this sequence.</p>}
+            {selectedSequence.items.length === 0 && <p className="muted-note">Add a selected take or approved AI-generated shot to this sequence.</p>}
             {[...selectedSequence.items].sort((a,b) => a.item_order-b.item_order).map(item => {
-              const take = takes.find(row => row.id === item.take_id);
-              const scene = scenes.find(row => row.id === item.scene_id);
+              const take = item.take_id ? takes.find(row => row.id === item.take_id) : null;
+              const aiSource = item.ai_production_job_id ? approvedAIVideos.find(row => row.id === item.ai_production_job_id) : null;
+              const scene = item.scene_id ? scenes.find(row => row.id === item.scene_id) : null;
               return <article className="edit-timeline-item" key={item.id}>
-                <div className="edit-timeline-title"><small>CLIP {item.item_order.toString().padStart(2,"0")} · {item.transition}</small><strong>{scene?.title || "Scene"} · Take {take?.take_number}</strong><span>{item.in_ms}–{item.out_ms} ms · {item.out_ms-item.in_ms} ms</span></div>
+                <div className="edit-timeline-title"><small>CLIP {item.item_order.toString().padStart(2,"0")} · {item.transition}</small><strong>{aiSource ? `AI · ${aiSource.title}` : `${scene?.title || "Scene"} · Take ${take?.take_number}`}</strong><span>{item.in_ms}–{item.out_ms} ms · {item.out_ms-item.in_ms} ms</span></div>
                 <div className="edit-item-order-controls"><button type="button" aria-label="Move clip up" disabled={!writable || item.item_order===1 || busy} onClick={() => moveItem(item,-1)}><ChevronUp size={14}/></button><button type="button" aria-label="Move clip down" disabled={!writable || item.item_order===selectedSequence.items.length || busy} onClick={() => moveItem(item,1)}><ChevronDown size={14}/></button></div>
                 {writable && <div className="edit-item-editor">
                   <label>In (ms)<input type="number" min="0" value={itemDrafts[item.id]?.in_ms ?? String(item.in_ms)} onChange={event => setItemDrafts(current => ({ ...current, [item.id]: { ...(current[item.id] || { in_ms: String(item.in_ms), out_ms: String(item.out_ms), transition: item.transition as EditItemDraft["transition"], title_overlay: item.title_overlay, effects: JSON.stringify(item.effects), audio_cue: item.audio_cue }), in_ms: event.target.value } }))}/></label>
@@ -656,7 +681,7 @@ export default function ProductionStudio({ projectId, phase, scenes, members, cu
           </div>
           {writable && selectedSequence.items.length > 0 && <button className="primary-button" disabled={busy} onClick={exportSequence}><Download size={13} /> Export edit decision list</button>}
           {exportManifest && <p className="muted-note">Last export: {exportManifest.duration_ms} ms · {exportManifest.clips?.length || 0} clips. Manifest downloaded as JSON.</p>}
-          <p className="muted-note">The timeline references immutable selected takes. Trims, transitions, title overlays, effects and audio cues are edit instructions; source performances remain unchanged.</p>
+          <p className="muted-note">The timeline references immutable selected takes and approved AI-generated video outputs. Trims and editorial instructions never modify the original source footage or previs.</p>
           <AudioTimeline
             projectId={projectId}
             sequenceId={selectedSequence.id}
