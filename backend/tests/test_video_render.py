@@ -1,5 +1,6 @@
 import uuid
 import json
+import hashlib
 import shutil
 import subprocess
 
@@ -197,3 +198,76 @@ def test_video_render_worker_persists_mp4_asset_and_authenticated_download(monke
     final_download = client.get(completed_final["download_url"])
     assert final_download.status_code == 200
     assert final_download.content[4:8] == b"ftyp"
+
+
+@pytest.mark.skipif(shutil.which("ffmpeg") is None or shutil.which("ffprobe") is None, reason="FFmpeg tools unavailable")
+def test_final_cut_renderer_composes_transitions_titles_effects_and_audio(monkeypatch, tmp_path):
+    monkeypatch.setenv("STORYFORGE_PRODUCTION_MEDIA_DIR", str(tmp_path))
+    sources = []
+    for index, color in enumerate(("red", "blue")):
+        source = tmp_path / f"clip-{index}.mp4"
+        generated = subprocess.run(
+            [
+                shutil.which("ffmpeg"), "-hide_banner", "-loglevel", "error", "-y",
+                "-f", "lavfi", "-i", f"color=c={color}:s=320x240:r=24:d=1",
+                "-an", "-c:v", "libx264", "-pix_fmt", "yuv420p", str(source),
+            ],
+            capture_output=True, text=True, check=False,
+        )
+        assert generated.returncode == 0, generated.stderr
+        sources.append(source)
+
+    music = tmp_path / "music.wav"
+    generated_audio = subprocess.run(
+        [
+            shutil.which("ffmpeg"), "-hide_banner", "-loglevel", "error", "-y",
+            "-f", "lavfi", "-i", "sine=frequency=440:duration=2",
+            "-ar", "48000", "-ac", "2", str(music),
+        ],
+        capture_output=True, text=True, check=False,
+    )
+    assert generated_audio.returncode == 0, generated_audio.stderr
+
+    manifest = {
+        "format": "storyforge-final-cut-render", "format_version": 1,
+        "project_id": str(uuid.uuid4()), "sequence_id": str(uuid.uuid4()),
+        "sequence_revision": 3, "title": "Final film test",
+        "width": 320, "height": 240, "fps": 24, "duration_ms": 1800,
+        "clips": [
+            {
+                "storage_key": sources[0].name, "sha256": hashlib.sha256(sources[0].read_bytes()).hexdigest(),
+                "title": "Red scene", "source_in_ms": 0, "source_out_ms": 1000,
+                "duration_ms": 1000, "timeline_start_ms": 0, "transition": "cut",
+                "transition_duration_ms": 0, "title_overlay": "Opening", "effects": {"brightness": 0.05},
+            },
+            {
+                "storage_key": sources[1].name, "sha256": hashlib.sha256(sources[1].read_bytes()).hexdigest(),
+                "title": "Blue scene", "source_in_ms": 0, "source_out_ms": 1000,
+                "duration_ms": 1000, "timeline_start_ms": 800, "transition": "dissolve",
+                "transition_duration_ms": 200, "title_overlay": "", "effects": {"grayscale": True},
+            },
+        ],
+        "audio_tracks": [
+            {
+                "name": "Music", "gain": 0.8, "pan": 0.0,
+                "clips": [
+                    {
+                        "media_asset_id": str(uuid.uuid4()), "storage_key": music.name,
+                        "sha256": hashlib.sha256(music.read_bytes()).hexdigest(), "filename": music.name,
+                        "source_in_ms": 0, "source_out_ms": 1800, "timeline_start_ms": 0,
+                        "gain": 0.5, "fade_in_ms": 100, "fade_out_ms": 100,
+                    }
+                ],
+            }
+        ],
+    }
+    output = tmp_path / "assembled-final.mp4"
+    _render_final_cut_manifest(manifest, tmp_path / "work", output)
+    metadata = _probe_video(output)
+    assert metadata["width"] == 320 and metadata["height"] == 240
+    assert 1700 <= metadata["duration_ms"] <= 1900
+    audio_probe = subprocess.run(
+        [shutil.which("ffprobe"), "-v", "error", "-select_streams", "a:0", "-show_entries", "stream=codec_name", "-of", "json", str(output)],
+        capture_output=True, text=True, check=True,
+    )
+    assert json.loads(audio_probe.stdout)["streams"]
