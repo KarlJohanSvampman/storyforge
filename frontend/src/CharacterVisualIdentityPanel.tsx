@@ -8,7 +8,6 @@ type ReferenceAsset = {
   original_filename: string; version: number; size_bytes: number; sha256: string;
   status: "active" | "archived"; download_url: string;
 };
-type ProfileReference = { asset: ReferenceAsset; usage_role: ReferenceRole; order_index: number; notes: string };
 type VisualProfile = {
   id: string; character_id: string; revision: number;
   appearance_json: Record<string, unknown>; wardrobe_json: Record<string, unknown>;
