@@ -404,7 +404,7 @@ def create_final_cut_render(
                 raise HTTPException(status_code=409, detail=f'Audio source "{media_asset.title}" is missing from storage.')
             audio_duration_ms = max(audio_duration_ms, audio_clip.timeline_start_ms + clip_duration)
             audio_clips.append({
-                "storage_key": media_asset.storage_key, "sha256": media_asset.sha256,
+                "media_asset_id": str(media_asset.id), "storage_key": media_asset.storage_key, "sha256": media_asset.sha256,
                 "filename": media_asset.original_filename, "source_in_ms": audio_clip.source_in_ms,
                 "source_out_ms": audio_clip.source_out_ms, "timeline_start_ms": audio_clip.timeline_start_ms,
                 "gain": audio_clip.gain, "fade_in_ms": audio_clip.fade_in_ms, "fade_out_ms": audio_clip.fade_out_ms,
