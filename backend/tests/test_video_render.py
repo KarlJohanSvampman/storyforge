@@ -229,7 +229,7 @@ def test_video_render_worker_persists_mp4_asset_and_authenticated_download(monke
         json={
             "resolution": "720p", "frame_rate": 30, "subtitle_font_size": 42,
             "subtitle_position": "top", "subtitle_box_opacity": 0.55,
-            "subtitle_text_color": "#ffeecc",
+            "subtitle_text_color": "#ffeecc", "delivery_profile": "archive",
         },
     )
     assert final_render.status_code == 202, final_render.text
@@ -240,6 +240,7 @@ def test_video_render_worker_persists_mp4_asset_and_authenticated_download(monke
         assert final_job.render_manifest["width"] == 1280
         assert final_job.render_manifest["height"] == 720
         assert final_job.render_manifest["fps"] == 30
+        assert final_job.render_manifest["delivery_profile"] == "archive"
         assert final_job.render_manifest["title_cards"][0]["title"] == "The Story Begins"
         assert final_job.render_manifest["title_cards"][0]["subtitle"] == "An independent production"
         assert final_job.render_manifest["subtitle_style"] == {
@@ -319,12 +320,13 @@ def test_final_cut_renderer_composes_transitions_titles_effects_and_audio(monkey
         "project_id": str(uuid.uuid4()), "sequence_id": str(uuid.uuid4()),
         "sequence_revision": 3, "title": "Final film test",
         "width": 320, "height": 240, "fps": 24, "duration_ms": 1800,
+        "delivery_profile": "social",
         "clips": [
             {
                 "storage_key": sources[0].name, "sha256": hashlib.sha256(sources[0].read_bytes()).hexdigest(),
                 "title": "Red scene", "source_in_ms": 0, "source_out_ms": 1000,
                 "duration_ms": 1000, "timeline_start_ms": 0, "transition": "cut",
-                "transition_duration_ms": 0, "title_overlay": "Opening", "effects": {"brightness": 0.05},
+                "transition_duration_ms": 0, "title_overlay": "Opening", "effects": {"brightness": 0.05, "gamma": 1.08, "temperature": 0.25, "tint": -0.1, "sharpen": 0.5, "vignette": True},
             },
             {
                 "storage_key": sources[1].name, "sha256": hashlib.sha256(sources[1].read_bytes()).hexdigest(),
