@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 
 type ProjectCard = {
   slug: string; title: string; tagline: string; synopsis: string; genre: string;
-  category: string; format: string; profile_url: string; trailer_count: number; screenshot_count: number; cover_image_url: string | null;
+  category: string; format: string; profile_url: string; trailer_count: number; screenshot_count: number; cover_image_url: string | null; idea_rating_count: number; idea_average_score: number | null;
 };
 
 export default function PublicShowcaseGallery() {
@@ -32,6 +32,7 @@ export default function PublicShowcaseGallery() {
           {project.tagline && <p style={{ color: "#d0cdc7", lineHeight: 1.5 }}>{project.tagline}</p>}
           <p style={{ color: "#99958e", fontSize: 13, lineHeight: 1.6 }}>{project.synopsis.slice(0, 180)}{project.synopsis.length > 180 ? "…" : ""}</p>
           <div style={{ color: "#99958e", fontSize: 12, marginTop: 14 }}>{project.trailer_count} featured trailer{project.trailer_count === 1 ? "" : "s"} · {project.screenshot_count} selected frame{project.screenshot_count === 1 ? "" : "s"}</div>
+          <div style={{ color: "#e8c99b", fontSize: 13, marginTop: 8 }}>Idea score: {project.idea_average_score?.toFixed(1) ?? "—"} / 10 · {project.idea_rating_count} scores</div>
           <span style={{ display: "inline-block", color: "#e8c99b", marginTop: 14, fontSize: 13 }}>Explore project →</span>
         </a>)}
       </div>}
