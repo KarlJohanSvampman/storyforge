@@ -92,6 +92,41 @@ def test_worker_gets_signed_pinned_media_and_can_upload_reviewable_video(monkeyp
     assert approved.status_code == 200, approved.text
     assert approved.json()["status"] == "approved"
 
+    activated = client.post(
+        f"/api/projects/{project_id}/production/activate",
+        json={"reason": "Approved AI footage is ready for editorial."},
+    )
+    assert activated.status_code == 200, activated.text
+    sources = client.get(f"/api/projects/{project_id}/ai-production/editorial-sources")
+    assert sources.status_code == 200, sources.text
+    assert any(item["id"] == job_id and item["shot_key"] == "shot-01" for item in sources.json())
+
+    sequence = client.post(f"/api/projects/{project_id}/edit-sequences", json={"name": "AI assembly"})
+    assert sequence.status_code == 201, sequence.text
+    sequence_id = sequence.json()["id"]
+    added = client.post(
+        f"/api/projects/{project_id}/edit-sequences/{sequence_id}/items",
+        json={"ai_production_job_id": job_id, "in_ms": 200, "out_ms": 2200},
+    )
+    assert added.status_code == 201, added.text
+    clip = added.json()["items"][0]
+    assert clip["take_id"] is None
+    assert clip["ai_production_job_id"] == job_id
+    invalid_trim = client.patch(
+        f"/api/projects/{project_id}/edit-sequences/{sequence_id}/items/{clip['id']}",
+        json={"out_ms": 3000},
+    )
+    assert invalid_trim.status_code == 422
+
+    exported = client.post(f"/api/projects/{project_id}/edit-sequences/{sequence_id}/export")
+    assert exported.status_code == 201, exported.text
+    exported_clip = exported.json()["manifest"]["clips"][0]
+    assert exported_clip["source_type"] == "ai_generated_video"
+    assert exported_clip["ai_production_job_id"] == job_id
+    assert exported_clip["shot_key"] == "shot-01"
+    assert exported_clip["download_url"].endswith(f"/{job_id}/output")
+    assert exported.json()["manifest"]["format_version"] == 3
+
     references = client.get(f"/api/projects/{project_id}/characters/{character_id}/references")
     assert references.status_code == 200, references.text
     generated = [
