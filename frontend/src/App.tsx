@@ -1673,7 +1673,7 @@ function WorkspaceApp() {
         <nav className="side-nav" aria-label="Main navigation">
           <button className={view === "overview" ? "nav-item selected" : "nav-item"} onClick={() => setView("overview")}><Compass size={17} /> Overview</button>
           <button className={view !== "overview" ? "nav-item selected" : "nav-item"} onClick={showProjects}><BookOpen size={17} /> My projects <span className="nav-count">{projects.length}</span></button>
-          <button className="nav-item" onClick={showProjects}><Users size={17} /> Community</button>
+          <a className="nav-item" href="/discover"><Users size={17} /> Public gallery <ArrowUpRight size={14} /></a>
         </nav>
         <div className="sidebar-bottom">
           <div className="collective-card">
