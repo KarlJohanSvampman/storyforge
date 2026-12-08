@@ -60,6 +60,15 @@ export default function FinalCutRenderer({
   const [deliveryProfile, setDeliveryProfile] = useState<"web_streaming" | "broadcast" | "archive" | "social">("web_streaming");
   const [qualityReport, setQualityReport] = useState<QualityReport | null>(null);
   const [qcBusy, setQcBusy] = useState(false);
+  const [manualReview, setManualReview] = useState<string[]>([]);
+  const manualReviewItems = [
+    "Watch the complete master, including opening and closing cards.",
+    "Review black/frozen-frame flags and confirm any intentional stills or fades.",
+    "Check subtitle wording, timing, legibility and safe placement.",
+    "Listen to the complete mix and verify dialogue/music balance.",
+    "Confirm credits, media rights and required approvals.",
+    "Confirm delivery profile, resolution, frame rate and final filename.",
+  ];
   const onCompletedRef = useRef(onCompleted);
   const notifiedJobsRef = useRef(new Set<string>());
   useEffect(() => { onCompletedRef.current = onCompleted; }, [onCompleted]);
@@ -92,6 +101,13 @@ export default function FinalCutRenderer({
 
   const activeJob = jobs.find(job => job.id === activeJobId) || null;
   useEffect(() => { setQualityReport(null); }, [activeJobId]);
+  useEffect(() => {
+    if (!activeJobId) { setManualReview([]); return; }
+    try {
+      const stored = JSON.parse(localStorage.getItem(`storyforge-final-qc:${activeJobId}`) || "[]");
+      setManualReview(Array.isArray(stored) ? stored.filter((item): item is string => typeof item === "string") : []);
+    } catch { setManualReview([]); }
+  }, [activeJobId]);
   const isProcessing = jobs.some(job => job.status === "queued" || job.status === "running");
 
   useEffect(() => {
@@ -248,6 +264,24 @@ export default function FinalCutRenderer({
             <div><strong>{check.label}</strong><p>{check.detail}</p></div>
           </div>)}
           <p className="muted-note">QC is an automated technical review. Inspect flagged black/frozen sections and confirm creative intent before publication.</p>
+        </div>
+        <div className="final-cut-manual-review">
+          <strong>Pre-publication review</strong>
+          {manualReviewItems.map(item => <label key={item}>
+            <input type="checkbox" checked={manualReview.includes(item)} onChange={event => {
+              const next = event.target.checked ? [...manualReview, item] : manualReview.filter(value => value !== item);
+              setManualReview(next);
+              localStorage.setItem(`storyforge-final-qc:${activeJob.id}`, JSON.stringify(next));
+            }} />
+            <span>{item}</span>
+          </label>)}
+          <p className={qualityReport.status === "failed" ? "production-error" : "muted-note"}>
+            {qualityReport.status === "failed"
+              ? "Publication review blocked: resolve failed technical checks and run QC again."
+              : manualReviewItems.every(item => manualReview.includes(item))
+                ? "Manual review checklist complete. Confirm all QC warnings are resolved or intentionally accepted before publication."
+                : `${manualReviewItems.length - manualReviewItems.filter(item => manualReview.includes(item)).length} manual review item(s) remaining.`}
+          </p>
         </div>}
         {activeJob.download_url && <a className="secondary-button" href={activeJob.download_url}>
           <Download size={13} /> Download MP4 master
