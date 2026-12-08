@@ -5,6 +5,8 @@ import ProjectPublication from "./ProjectPublication";
 import PublicRelease from "./PublicRelease";
 import PublicDiscovery from "./PublicDiscovery";
 import PublicCreator from "./PublicCreator";
+import ProjectShowcaseSettings from "./ProjectShowcaseSettings";
+import PublicProjectProfile from "./PublicProjectProfile";
 import ProductionStudio from "./ProductionStudio";
 import {
   ArrowLeft, ArrowUpRight, BookOpen, CheckCircle2, Clapperboard, Compass,
@@ -2856,6 +2858,7 @@ function WorkspaceApp() {
 
               <ProjectCredits projectId={selectedProject.id} />
               {storyboard && selectedProject.current_phase === "production" && <ProjectPublication projectId={selectedProject.id} storyboardId={storyboard.id} canPublish={myMembership?.role === "owner"} />}
+              <ProjectShowcaseSettings projectId={selectedProject.id} canManage={myMembership?.role === "owner"} />
 
               <section className="contributions-section">
                 <div className="section-heading contribution-heading">
