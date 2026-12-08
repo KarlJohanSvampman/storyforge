@@ -166,11 +166,12 @@ def test_video_render_worker_persists_mp4_asset_and_authenticated_download(monke
     final_cut_id = final_cut.json()["id"]
     add_rendered_scene = client.post(
         f"/api/projects/{project_id}/edit-sequences/{final_cut_id}/items",
-        json={"production_video_asset_id": assets.json()[0]["id"], "in_ms": 100, "out_ms": 900},
+        json={"production_video_asset_id": assets.json()[0]["id"], "in_ms": 100, "out_ms": 900, "transition": "wipeleft"},
     )
     assert add_rendered_scene.status_code == 201, add_rendered_scene.text
     rendered_clip = add_rendered_scene.json()["items"][0]
     assert rendered_clip["production_video_asset_id"] == assets.json()[0]["id"]
+    assert rendered_clip["transition"] == "wipeleft"
     final_edl = client.post(f"/api/projects/{project_id}/edit-sequences/{final_cut_id}/export")
     assert final_edl.status_code == 201, final_edl.text
     final_clip = final_edl.json()["manifest"]["clips"][0]
