@@ -665,7 +665,7 @@ export default function ProductionStudio({ projectId, phase, scenes, members, cu
             </div>)}
           </div>}
           <div className="edit-timeline">
-            {selectedSequence.items.length === 0 && <p className="muted-note">{selectedSequence.sequence_type === "final_cut" ? "Add approved rendered shots only. Raw takes and previs are intentionally excluded." : "Add a selected take or approved AI-generated shot to this sequence."}</p>}
+            {selectedSequence.items.length === 0 && <p className="muted-note">{selectedSequence.sequence_type === "final_cut" ? "Add approved AI-rendered shots or finalized scene videos only. Raw takes and previs are intentionally excluded." : "Add a selected take or approved AI-generated shot to this sequence."}</p>}
             {[...selectedSequence.items].sort((a,b) => a.item_order-b.item_order).map(item => {
               const take = item.take_id ? takes.find(row => row.id === item.take_id) : null;
               const renderedSource = item.ai_production_job_id ? approvedAIVideos.find(row => row.source_type === "ai_generated_video" && row.id === item.ai_production_job_id) : item.production_video_asset_id ? approvedAIVideos.find(row => row.source_type === "production_video_asset" && row.id === item.production_video_asset_id) : null;
