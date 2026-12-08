@@ -4,6 +4,7 @@ import ThreeSceneViewport from "./ThreeSceneViewport";
 import type { SceneProductionAsset } from "./productionScene";
 import AudioTimeline from "./AudioTimeline";
 import ProductionVideoExport from "./ProductionVideoExport";
+import FinalCutRenderer from "./FinalCutRenderer";
 import MotionCaptureSetup from "./MotionCaptureSetup";
 import FaceCapturePanel from "./FaceCapturePanel";
 import BodyMotionTestPanel from "./BodyMotionTestPanel";
@@ -61,7 +62,7 @@ export default function ProductionStudio({ projectId, phase, scenes, members, cu
   const [productionAssets, setProductionAssets] = useState<SceneProductionAsset[]>([]);
   const [takes, setTakes] = useState<Take[]>([]);
   const [sequences, setSequences] = useState<EditSequence[]>([]);
-  const [approvedAIVideos, setRenderedVideoSources] = useState<RenderedVideoSource[]>([]);
+  const [renderedVideoSources, setRenderedVideoSources] = useState<RenderedVideoSource[]>([]);
   const [selectedRunId, setSelectedRunId] = useState("");
   const [selectedTakeId, setSelectedTakeId] = useState("");
   const [selectedSequenceId, setSelectedSequenceId] = useState("");
@@ -657,9 +658,9 @@ export default function ProductionStudio({ projectId, phase, scenes, members, cu
         {selectedSequence && <>
           <div className="production-sequence-heading"><strong>{selectedSequence.name} · {selectedSequence.sequence_type === "final_cut" ? "Final Cut" : "Production Edit"}</strong><span>Revision {selectedSequence.revision_number} · {selectedSequence.items.length} clips</span></div>
           {writable && selectedSequence.sequence_type !== "final_cut" && selectedTake?.status === "selected" && !!selectedTake.duration_ms && <button className="secondary-button" disabled={busy || selectedSequence.status !== "draft"} onClick={addSelectedTake}><Plus size={12} /> Add selected take to timeline</button>}
-          {writable && selectedSequence.status === "draft" && approvedAIVideos.length > 0 && <div className="approved-ai-sources">
+          {writable && selectedSequence.status === "draft" && renderedVideoSources.length > 0 && <div className="approved-ai-sources">
             <strong>Rendered video sources</strong>
-            {approvedAIVideos.map(source => <div className="approved-ai-source" key={source.source_type + ":" + source.id}>
+            {renderedVideoSources.map(source => <div className="approved-ai-source" key={source.source_type + ":" + source.id}>
               <span>{source.source_type === "ai_generated_video" ? "AI shot" : "Rendered scene"} · {source.title} · {source.duration_ms ? `${(source.duration_ms / 1000).toFixed(1)} s` : "Duration unknown"}{source.provider_name ? ` · ${source.provider_name}` : ""}</span>
               <button type="button" className="secondary-button" disabled={busy || !source.duration_ms} onClick={() => addRenderedVideoSource(source)}><Plus size={12}/> Add to timeline</button>
             </div>)}
@@ -668,7 +669,7 @@ export default function ProductionStudio({ projectId, phase, scenes, members, cu
             {selectedSequence.items.length === 0 && <p className="muted-note">{selectedSequence.sequence_type === "final_cut" ? "Add approved AI-rendered shots or finalized scene videos only. Raw takes and previs are intentionally excluded." : "Add a selected take or approved AI-generated shot to this sequence."}</p>}
             {[...selectedSequence.items].sort((a,b) => a.item_order-b.item_order).map(item => {
               const take = item.take_id ? takes.find(row => row.id === item.take_id) : null;
-              const renderedSource = item.ai_production_job_id ? approvedAIVideos.find(row => row.source_type === "ai_generated_video" && row.id === item.ai_production_job_id) : item.production_video_asset_id ? approvedAIVideos.find(row => row.source_type === "production_video_asset" && row.id === item.production_video_asset_id) : null;
+              const renderedSource = item.ai_production_job_id ? renderedVideoSources.find(row => row.source_type === "ai_generated_video" && row.id === item.ai_production_job_id) : item.production_video_asset_id ? renderedVideoSources.find(row => row.source_type === "production_video_asset" && row.id === item.production_video_asset_id) : null;
               const scene = item.scene_id ? scenes.find(row => row.id === item.scene_id) : null;
               return <article className="edit-timeline-item" key={item.id}>
                 <div className="edit-timeline-title"><small>CLIP {item.item_order.toString().padStart(2,"0")} · {item.transition}</small><strong>{renderedSource ? `${renderedSource.source_type === "ai_generated_video" ? "AI" : "Rendered"} · ${renderedSource.title}` : `${scene?.title || "Scene"} · Take ${take?.take_number}`}</strong><span>{item.in_ms}–{item.out_ms} ms · {item.out_ms-item.in_ms} ms</span></div>
@@ -694,7 +695,15 @@ export default function ProductionStudio({ projectId, phase, scenes, members, cu
             editable={writable && selectedSequence.status === "draft"}
             videoDurationMs={selectedSequence.items.reduce((total, item) => total + item.out_ms - item.in_ms, 0)}
           />
-          {selectedSequence.sequence_type === "production" && selectedSequence.items.every(item => !!item.take_id) ? <ProductionVideoExport
+          {selectedSequence.sequence_type === "final_cut" ? <FinalCutRenderer
+            projectId={projectId}
+            sequenceId={selectedSequence.id}
+            sequenceName={selectedSequence.name}
+            sequenceRevision={selectedSequence.revision_number}
+            itemCount={selectedSequence.items.length}
+            editable={writable && selectedSequence.status === "draft"}
+            onCompleted={refresh}
+          /> : selectedSequence.items.every(item => !!item.take_id) ? <ProductionVideoExport
             projectId={projectId}
             sequenceId={selectedSequence.id}
             sequenceName={selectedSequence.name}
@@ -702,10 +711,8 @@ export default function ProductionStudio({ projectId, phase, scenes, members, cu
             items={selectedSequence.items}
             scenes={scenes}
           /> : <div className="final-cut-render-notice">
-            <strong>{selectedSequence.sequence_type === "final_cut" ? "Final Cut workspace" : "Rendered clips in this edit"}</strong>
-            <p>{selectedSequence.sequence_type === "final_cut"
-              ? "Only approved, AI-rendered clips can be assembled here. Add shots, trim them, arrange the cut and mix audio independently from the production/previs edit. Final master video rendering is the next pipeline stage."
-              : "This production edit contains rendered footage. Use a Final Cut sequence for a rendered-only assembly; the previs renderer is reserved for sequences made entirely from performance takes."}</p>
+            <strong>Rendered clips in this edit</strong>
+            <p>This production edit contains rendered footage. Use a Final Cut sequence for a rendered-only assembly; the previs renderer is reserved for sequences made entirely from performance takes.</p>
           </div>}
         </>}
       </section>
