@@ -2,7 +2,7 @@ import { FormEvent, useEffect, useMemo, useState } from "react";
 import { Bot, Clapperboard, Plus, Save, UserRound, Users } from "lucide-react";
 import CharacterVisualIdentityPanel from "./CharacterVisualIdentityPanel";
 
-type ProjectCharacter = { id: string; name: string; description: string; status: string };
+type ProjectCharacter = { id: string; name: string; description: string; visual_description?: string; status: string };
 type Actor = { id: string; display_name: string; biography: string; performance_notes: string; status: string };
 type ControllerType = "user" | "ai_agent" | "script_engine" | "system";
 type ControlMode = "direct" | "command" | "assisted" | "autonomous" | "scripted";
