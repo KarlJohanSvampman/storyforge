@@ -57,8 +57,12 @@ export default function AIShotPackagePanel({ projectId, sceneRunId, castMembers,
   const [notice, setNotice] = useState("");
 
   async function refresh() {
-    const rows = await request<ShotPackage[]>(`${root}/scene-runs/${sceneRunId}/ai-shots`);
+    const [rows, jobRows] = await Promise.all([
+      request<ShotPackage[]>(`${root}/scene-runs/${sceneRunId}/ai-shots`),
+      request<AIJob[]>(`${root}/ai-production/jobs`),
+    ]);
     setPackages(rows);
+    setJobs(jobRows);
     if (selectedPackage) {
       const current = rows.find(row => row.id === selectedPackage.id);
       if (current) setSelectedPackage(current);
@@ -80,6 +84,7 @@ export default function AIShotPackagePanel({ projectId, sceneRunId, castMembers,
     ]).then(([rows, jobRows, refGroups, videoRows, assetRows, audioRows]) => {
       if (!alive) return;
       setPackages(rows);
+      setJobs(jobRows);
       setReferences(refGroups.flat());
       setVideos(videoRows);
       setProductionAssets(assetRows);
