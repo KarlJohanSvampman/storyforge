@@ -1,0 +1,176 @@
+import { useEffect, useState } from "react";
+import { AlertTriangle, Download, Film, PackagePlus, RefreshCw } from "lucide-react";
+
+type CastMember = { id: string; character_id?: string; character_name_snapshot: string };
+type Reference = { id: string; label: string; reference_role: string; version: number; sha256: string };
+type VideoAsset = { id: string; title: string; duration_ms: number; sha256: string };
+type ShotPackage = {
+  id: string; shot_key: string; shot_order: number; revision: number; title: string;
+  duration_ms: number; manifest_sha256: string; manifest_json: Record<string, any>;
+  created_at: string;
+};
+type Props = { projectId: string; sceneRunId: string; castMembers: CastMember[]; editable: boolean };
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const response = await fetch(path, {
+    ...init,
+    headers: { "Content-Type": "application/json", ...(init?.headers || {}) },
+  });
+  if (!response.ok) {
+    const body = await response.json().catch(() => null);
+    throw new Error(body?.detail || `Request failed (${response.status})`);
+  }
+  return response.json() as Promise<T>;
+}
+
+export default function AIShotPackagePanel({ projectId, sceneRunId, castMembers, editable }: Props) {
+  const root = `/api/projects/${projectId}`;
+  const [packages, setPackages] = useState<ShotPackage[]>([]);
+  const [references, setReferences] = useState<Reference[]>([]);
+  const [videos, setVideos] = useState<VideoAsset[]>([]);
+  const [shotKey, setShotKey] = useState("shot-01");
+  const [shotOrder, setShotOrder] = useState("1");
+  const [title, setTitle] = useState("Opening shot");
+  const [duration, setDuration] = useState("4000");
+  const [intent, setIntent] = useState("");
+  const [prompt, setPrompt] = useState("");
+  const [camera, setCamera] = useState('{"lens_mm":35,"framing":"medium-wide","movement":"slow push-in"}');
+  const [constraints, setConstraints] = useState('{"aspect_ratio":"16:9","frame_rate":24,"preserve_character_identity":true}');
+  const [selectedReferences, setSelectedReferences] = useState<string[]>([]);
+  const [selectedVideos, setSelectedVideos] = useState<string[]>([]);
+  const [selectedPackage, setSelectedPackage] = useState<ShotPackage | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+
+  async function refresh() {
+    const rows = await request<ShotPackage[]>(`${root}/scene-runs/${sceneRunId}/ai-shots`);
+    setPackages(rows);
+    if (selectedPackage) {
+      const current = rows.find(row => row.id === selectedPackage.id);
+      if (current) setSelectedPackage(current);
+    }
+  }
+
+  useEffect(() => {
+    let alive = true;
+    setLoading(true); setError(""); setSelectedPackage(null);
+    Promise.all([
+      request<ShotPackage[]>(`${root}/scene-runs/${sceneRunId}/ai-shots`),
+      Promise.all(castMembers.filter(member => member.character_id).map(member =>
+        request<Reference[]>(`${root}/characters/${member.character_id}/references`)
+      )),
+      request<VideoAsset[]>(`${root}/production/videos`),
+    ]).then(([rows, refGroups, videoRows]) => {
+      if (!alive) return;
+      setPackages(rows);
+      setReferences(refGroups.flat());
+      setVideos(videoRows);
+    }).catch(err => {
+      if (alive) setError(err instanceof Error ? err.message : "Could not load AI production sources.");
+    }).finally(() => { if (alive) setLoading(false); });
+    return () => { alive = false; };
+  }, [projectId, sceneRunId, castMembers.map(member => member.character_id || member.id).join(",")]);
+
+  async function createPackage() {
+    let cameraSpec: Record<string, unknown>;
+    let generationConstraints: Record<string, unknown>;
+    try {
+      cameraSpec = JSON.parse(camera) as Record<string, unknown>;
+      generationConstraints = JSON.parse(constraints) as Record<string, unknown>;
+    } catch {
+      setError("Camera and generation constraints must be valid JSON objects.");
+      return;
+    }
+    setSaving(true); setError(""); setNotice("");
+    try {
+      const created = await request<ShotPackage>(`${root}/scene-runs/${sceneRunId}/ai-shots`, {
+        method: "POST",
+        body: JSON.stringify({
+          shot_key: shotKey, shot_order: Number(shotOrder), title,
+          duration_ms: Number(duration), shot_intent: intent, prompt,
+          camera_spec: cameraSpec, generation_constraints: generationConstraints,
+          continuity_reference_asset_ids: selectedReferences,
+          previs_video_asset_ids: selectedVideos,
+        }),
+      });
+      setPackages(current => [...current.filter(item => item.shot_key !== created.shot_key), created].sort((a, b) => a.shot_order - b.shot_order));
+      setSelectedPackage(created);
+      setNotice(`Shot package revision ${created.revision} prepared. Its inputs are now pinned and checksummed.`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not prepare AI shot package.");
+    } finally { setSaving(false); }
+  }
+
+  function downloadManifest() {
+    if (!selectedPackage) return;
+    const blob = new Blob([JSON.stringify(selectedPackage.manifest_json, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = `${selectedPackage.shot_key}-r${selectedPackage.revision}.storyforge-shot.json`;
+    anchor.click();
+    URL.revokeObjectURL(url);
+  }
+
+  const readiness = selectedPackage?.manifest_json.readiness as { ready_for_generation?: boolean; warnings?: string[] } | undefined;
+
+  return <section className="production-panel ai-shot-package-panel">
+    <div className="casting-panel-heading">
+      <div><div className="section-kicker">M2.4.2 · AI PRODUCTION BRIDGE</div><h3>Prepare AI-generated shot</h3></div>
+      <PackagePlus size={17} />
+    </div>
+    <p className="muted-note">Create a versioned shot brief that snapshots the screenplay, character identity revisions, reference assets, 3D assets, performances, camera and continuity inputs. The 3D previs remains a guide; the external AI server will generate the photorealistic footage.</p>
+    {loading && <p className="muted-note">Loading shot packages and available references…</p>}
+    {editable && <div className="ai-shot-form">
+      <div className="ai-shot-fields">
+        <label>Shot key<input value={shotKey} onChange={event => setShotKey(event.target.value)} placeholder="scene-01-shot-01" /></label>
+        <label>Shot order<input type="number" min="1" value={shotOrder} onChange={event => setShotOrder(event.target.value)} /></label>
+        <label>Title<input value={title} onChange={event => setTitle(event.target.value)} /></label>
+        <label>Duration (ms)<input type="number" min="1" value={duration} onChange={event => setDuration(event.target.value)} /></label>
+      </div>
+      <label>Director's shot intent<textarea rows={2} value={intent} onChange={event => setIntent(event.target.value)} placeholder="What should the audience feel or notice?" /></label>
+      <label>Generation prompt<textarea rows={3} value={prompt} onChange={event => setPrompt(event.target.value)} placeholder="Describe the photorealistic shot, action, environment and atmosphere…" /></label>
+      <div className="ai-shot-fields">
+        <label>Camera specification (JSON)<textarea rows={4} value={camera} onChange={event => setCamera(event.target.value)} /></label>
+        <label>Generation constraints (JSON)<textarea rows={4} value={constraints} onChange={event => setConstraints(event.target.value)} /></label>
+      </div>
+      <div className="ai-shot-reference-selects">
+        <label>Continuity references
+          <select multiple value={selectedReferences} onChange={event => setSelectedReferences(Array.from(event.target.selectedOptions, option => option.value))}>
+            {references.filter(reference => ["approved_render", "previous_shot"].includes(reference.reference_role)).map(reference =>
+              <option key={reference.id} value={reference.id}>{reference.label} · v{reference.version}</option>
+            )}
+          </select>
+        </label>
+        <label>Previs video guides
+          <select multiple value={selectedVideos} onChange={event => setSelectedVideos(Array.from(event.target.selectedOptions, option => option.value))}>
+            {videos.map(video => <option key={video.id} value={video.id}>{video.title} · {Math.round(video.duration_ms / 1000)}s</option>)}
+          </select>
+        </label>
+      </div>
+      <button type="button" className="primary-button" disabled={saving || !shotKey.trim() || !title.trim() || Number(duration) <= 0 || Number(shotOrder) < 1} onClick={createPackage}>
+        <PackagePlus size={13} /> {saving ? "Preparing package…" : "Create immutable shot package"}
+      </button>
+    </div>}
+    {error && <p className="form-error">{error}</p>}
+    {notice && <p className="form-success">{notice}</p>}
+    <div className="ai-shot-package-list">
+      <div className="ai-shot-list-heading"><strong>Prepared shots</strong><button type="button" className="quiet-button" onClick={() => refresh().catch(err => setError(err.message))}><RefreshCw size={12} /> Refresh</button></div>
+      {packages.length === 0 && <p className="muted-note">No AI shot packages prepared for this scene run yet.</p>}
+      {packages.map(item => <button key={item.id} type="button" className={`ai-shot-row ${selectedPackage?.id === item.id ? "selected" : ""}`} onClick={() => setSelectedPackage(item)}>
+        <span><strong>{item.shot_order.toString().padStart(2, "0")} · {item.title}</strong><small>{item.shot_key} · revision {item.revision} · {item.duration_ms} ms</small></span>
+        <span className="production-status">{item.manifest_json.readiness?.ready_for_generation ? "ready" : "needs inputs"}</span>
+      </button>)}
+    </div>
+    {selectedPackage && <>
+      <div className="ai-shot-package-summary">
+        <div><strong>{selectedPackage.title}</strong><small>SHA-256 · {selectedPackage.manifest_sha256}</small></div>
+        <button type="button" className="secondary-button" onClick={downloadManifest}><Download size={12} /> Export package JSON</button>
+      </div>
+      {readiness?.warnings?.length ? <div className="ai-shot-warnings"><strong><AlertTriangle size={13} /> Inputs to improve before generation</strong><ul>{readiness.warnings.map((warning, index) => <li key={index}>{warning}</li>)}</ul></div> : <p className="form-success">All currently tracked production inputs are present.</p>}
+      <details className="ai-shot-manifest-preview"><summary><Film size={13} /> Inspect complete shot manifest</summary><pre>{JSON.stringify(selectedPackage.manifest_json, null, 2)}</pre></details>
+    </>}
+  </section>;
+}
