@@ -1240,6 +1240,31 @@ class SubtitleCue(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False)
 
 
+
+class TitleCard(Base):
+    """Independent full-frame title or credit card in a Final Cut sequence."""
+    __tablename__ = "title_cards"
+    __table_args__ = (
+        CheckConstraint("start_ms >= 0 AND end_ms > start_ms", name="ck_title_cards_time"),
+        CheckConstraint("kind IN ('opening', 'intertitle', 'closing')", name="ck_title_cards_kind"),
+        CheckConstraint("style IN ('cinematic', 'minimal', 'credits')", name="ck_title_cards_style"),
+        Index("ix_title_cards_sequence_start", "sequence_id", "start_ms"),
+    )
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    sequence_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("edit_sequences.id", ondelete="CASCADE"), nullable=False, index=True)
+    start_ms: Mapped[int] = mapped_column(Integer, nullable=False)
+    end_ms: Mapped[int] = mapped_column(Integer, nullable=False)
+    kind: Mapped[str] = mapped_column(String(20), default="intertitle", nullable=False)
+    title: Mapped[str] = mapped_column(String(240), nullable=False)
+    subtitle: Mapped[str] = mapped_column(String(500), default="", nullable=False)
+    style: Mapped[str] = mapped_column(String(20), default="cinematic", nullable=False)
+    background_color: Mapped[str] = mapped_column(String(7), default="#08090d", nullable=False)
+    text_color: Mapped[str] = mapped_column(String(7), default="#ffffff", nullable=False)
+    created_by_user_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("users.id", ondelete="RESTRICT"), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False)
+
+
 class AudioRenderJob(Base):
     """Durable request to render one immutable audio-mix snapshot."""
     __tablename__ = "audio_render_jobs"
