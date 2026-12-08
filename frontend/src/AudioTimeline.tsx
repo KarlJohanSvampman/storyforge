@@ -258,6 +258,20 @@ export default function AudioTimeline({ projectId, sequenceId, editable, videoDu
     return buffer;
   }
 
+  function automationGainAt(track: AudioTrack, timeMs: number): number {
+    const points = [...(track.gain_automation || [])].sort((a, b) => a.time_ms - b.time_ms);
+    if (!points.length) return 1;
+    if (timeMs <= points[0].time_ms) return points[0].gain;
+    for (let index = 0; index < points.length - 1; index += 1) {
+      const left = points[index], right = points[index + 1];
+      if (timeMs <= right.time_ms) {
+        const progress = (timeMs - left.time_ms) / Math.max(1, right.time_ms - left.time_ms);
+        return left.gain + (right.gain - left.gain) * progress;
+      }
+    }
+    return points[points.length - 1].gain;
+  }
+
   async function startPlayback() {
     if (isPlaying || durationMs <= 0) return;
     setBusy(true); setError(""); setNotice("");
@@ -286,28 +300,40 @@ export default function AudioTimeline({ projectId, sequenceId, editable, videoDu
         const source = context.createBufferSource();
         source.buffer = buffer;
         const gain = context.createGain();
+        const automationGain = context.createGain();
         const pan = context.createStereoPanner();
         const initialFade = clip.fade_in_ms > elapsed ? Math.max(0, elapsed / Math.max(1, clip.fade_in_ms)) : 1;
-        gain.gain.setValueAtTime(track.gain * clip.gain * initialFade, startTime + delay);
+        gain.gain.setValueAtTime(clip.gain * initialFade, startTime + delay);
         if (clip.fade_in_ms > elapsed) {
-          gain.gain.linearRampToValueAtTime(track.gain * clip.gain, startTime + delay + (clip.fade_in_ms - elapsed) / 1000);
+          gain.gain.linearRampToValueAtTime(clip.gain, startTime + delay + (clip.fade_in_ms - elapsed) / 1000);
         }
         if (clip.fade_out_ms > 0) {
           const fadeOutStart = clipDuration - clip.fade_out_ms;
           const fadeRemaining = Math.max(0, clipDuration - elapsed);
           if (elapsed >= fadeOutStart) {
             const fadeLevel = Math.max(0, fadeRemaining / clip.fade_out_ms);
-            gain.gain.setValueAtTime(track.gain * clip.gain * fadeLevel, startTime + delay);
+            gain.gain.setValueAtTime(clip.gain * fadeLevel, startTime + delay);
             gain.gain.linearRampToValueAtTime(0, startTime + delay + fadeRemaining / 1000);
           } else {
             const untilFade = (fadeOutStart - elapsed) / 1000;
-            gain.gain.setValueAtTime(track.gain * clip.gain, startTime + delay + untilFade);
+            gain.gain.setValueAtTime(clip.gain, startTime + delay + untilFade);
             gain.gain.linearRampToValueAtTime(0, startTime + delay + fadeRemaining / 1000);
           }
         }
+        const timelineNow = playheadMs;
+        const timelineEnd = clip.timeline_start_ms + clipDuration;
+        automationGain.gain.setValueAtTime(track.gain * automationGainAt(track, timelineNow), startTime + delay);
+        for (const point of [...(track.gain_automation || [])].sort((a, b) => a.time_ms - b.time_ms)) {
+          if (point.time_ms <= timelineNow || point.time_ms >= timelineEnd) continue;
+          automationGain.gain.linearRampToValueAtTime(
+            track.gain * point.gain,
+            startTime + delay + (point.time_ms - timelineNow) / 1000,
+          );
+        }
         pan.pan.setValueAtTime(track.pan, startTime + delay);
         source.connect(gain);
-        gain.connect(pan);
+        gain.connect(automationGain);
+        automationGain.connect(pan);
         pan.connect(context.destination);
         source.start(startTime + delay, sourceOffset, remaining);
         activeSources.push(source);
