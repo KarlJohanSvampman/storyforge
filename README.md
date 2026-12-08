@@ -28,7 +28,7 @@ Not every project must use every phase. Projects should be able to skip or revis
 - **Collaborative by design:** participants contribute, discuss, suggest, and make decisions together.
 - **Human creative control:** AI assists but does not silently decide or overwrite group-approved creative work.
 - **Clear provenance:** preserve original contributions and every revision, approved narrative versions, and production interpretations separately.
-- **Release integrity:** a published release will be an immutable snapshot with its own public page, trailer, opt-in credits, ratings, and reviews; it will not change when its source project continues evolving.
+- **Idea-first discovery:** project owners can publish a public profile before a finished film exists, with a synopsis, opt-in team credits, selected trailer versions, selected frames, and separate idea/trailer audience feedback.\n- **Release integrity:** a finished release remains an immutable snapshot with its own public page, trailer, opt-in credits, ratings, and reviews; it will not change when its source project continues evolving.
 - **Browser first:** the core application should work without installing a native client.
 - **Production as editable data:** performances, facial animation, audio, cameras, and scene state should remain independently editable rather than being flattened immediately into video.
 - **Adaptable stories:** a completed project can be forked into independent adaptations while retaining a link to its source.
