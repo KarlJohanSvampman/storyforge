@@ -494,6 +494,19 @@ def download_production_video(project_id: uuid.UUID, asset_id: uuid.UUID, db: Db
     )
 
 
+@router.get("/api/projects/{project_id}/production/videos/{asset_id}/preview")
+def preview_production_video(project_id: uuid.UUID, asset_id: uuid.UUID, db: DbSession, user: CurrentUser):
+    _project_or_404(db, project_id)
+    _membership(db, project_id, user.id)
+    asset = _asset_or_404(db, project_id, asset_id)
+    if asset.status != "active":
+        raise HTTPException(status_code=404, detail="Video asset is archived.")
+    path = _safe_path(asset.storage_key)
+    if not path.is_file():
+        raise HTTPException(status_code=404, detail="Video file is missing from storage.")
+    return FileResponse(path, media_type=asset.content_type, filename=asset.original_filename, content_disposition_type="inline")
+
+
 @router.get("/api/projects/{project_id}/video-renders/{job_id}/download")
 def download_video_render(project_id: uuid.UUID, job_id: uuid.UUID, db: DbSession, user: CurrentUser):
     _project_or_404(db, project_id)
