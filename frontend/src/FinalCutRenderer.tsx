@@ -1,0 +1,158 @@
+import { useCallback, useEffect, useState } from "react";
+import { Download, Film, LoaderCircle, RefreshCw } from "lucide-react";
+
+type VideoRenderJob = {
+  id: string;
+  status: "queued" | "running" | "completed" | "failed";
+  render_source: "webm_upload" | "headless_animatic" | "headless_3d" | "final_cut";
+  sequence_revision: number;
+  output_size_bytes: number | null;
+  duration_ms: number | null;
+  width: number | null;
+  height: number | null;
+  error_message: string;
+  download_url: string | null;
+  created_at: string;
+};
+
+type Props = {
+  projectId: string;
+  sequenceId: string;
+  sequenceName: string;
+  sequenceRevision: number;
+  itemCount: number;
+  editable: boolean;
+  onCompleted?: () => Promise<void> | void;
+};
+
+async function api<T>(path: string, init?: RequestInit): Promise<T> {
+  const response = await fetch(path, { ...init, credentials: "same-origin" });
+  if (!response.ok) {
+    const body = await response.json().catch(() => null);
+    throw new Error(body?.detail || `Request failed (${response.status})`);
+  }
+  return response.json() as Promise<T>;
+}
+
+export default function FinalCutRenderer({
+  projectId, sequenceId, sequenceName, sequenceRevision, itemCount, editable, onCompleted,
+}: Props) {
+  const [jobs, setJobs] = useState<VideoRenderJob[]>([]);
+  const [activeJobId, setActiveJobId] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  const refresh = useCallback(async () => {
+    const rows = await api<VideoRenderJob[]>(
+      `/api/projects/${projectId}/edit-sequences/${sequenceId}/video-renders`,
+    );
+    const finalJobs = rows.filter(job => job.render_source === "final_cut");
+    setJobs(finalJobs);
+    setActiveJobId(current => current && finalJobs.some(job => job.id === current)
+      ? current : finalJobs[0]?.id || "");
+  }, [projectId, sequenceId]);
+
+  useEffect(() => {
+    let alive = true;
+    setJobs([]);
+    setActiveJobId("");
+    setError("");
+    api<VideoRenderJob[]>(`/api/projects/${projectId}/edit-sequences/${sequenceId}/video-renders`)
+      .then(rows => {
+        if (!alive) return;
+        const finalJobs = rows.filter(job => job.render_source === "final_cut");
+        setJobs(finalJobs);
+        setActiveJobId(finalJobs[0]?.id || "");
+      })
+      .catch(err => { if (alive) setError(err instanceof Error ? err.message : "Could not load Final Cut renders."); });
+    return () => { alive = false; };
+  }, [projectId, sequenceId]);
+
+  const activeJob = jobs.find(job => job.id === activeJobId) || null;
+  const isProcessing = jobs.some(job => job.status === "queued" || job.status === "running");
+
+  useEffect(() => {
+    if (!isProcessing) return;
+    let alive = true;
+    const poll = async () => {
+      try {
+        const rows = await api<VideoRenderJob[]>(
+          `/api/projects/${projectId}/edit-sequences/${sequenceId}/video-renders`,
+        );
+        if (!alive) return;
+        const finalJobs = rows.filter(job => job.render_source === "final_cut");
+        setJobs(finalJobs);
+        setActiveJobId(current => current && finalJobs.some(job => job.id === current)
+          ? current : finalJobs[0]?.id || "");
+        if (finalJobs.some(job => job.status === "completed")) await onCompleted?.();
+      } catch (err) {
+        if (alive) setError(err instanceof Error ? err.message : "Could not refresh render status.");
+      }
+    };
+    const timer = window.setInterval(() => { void poll(); }, 2500);
+    void poll();
+    return () => { alive = false; window.clearInterval(timer); };
+  }, [isProcessing, projectId, sequenceId, onCompleted]);
+
+  async function renderFinalCut() {
+    setBusy(true);
+    setError("");
+    try {
+      const job = await api<VideoRenderJob>(
+        `/api/projects/${projectId}/edit-sequences/${sequenceId}/final-cut-renders`,
+        { method: "POST" },
+      );
+      setJobs(current => [job, ...current]);
+      setActiveJobId(job.id);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not queue Final Cut rendering.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return <section className="final-cut-renderer">
+    <div className="audio-timeline-heading">
+      <div><div className="section-kicker">M5 · FINAL MASTER</div><h4>Render finished film</h4></div>
+      <Film size={18} />
+    </div>
+    <p className="muted-note">
+      The server assembles the approved rendered clips directly. It applies clip trims, fades/dissolves,
+      supported image effects, title overlays and the Final Cut audio tracks, then encodes an H.264 MP4.
+      It does not rebuild or capture the 3D previs scene.
+    </p>
+    {error && <p className="production-error">{error}</p>}
+    <div className="final-cut-render-actions">
+      <button type="button" className="primary-button"
+        disabled={!editable || itemCount === 0 || busy || isProcessing}
+        onClick={() => void renderFinalCut()}>
+        {busy || isProcessing ? <LoaderCircle size={14} className="spin" /> : <Film size={14} />}
+        {isProcessing ? "Rendering film…" : activeJob?.status === "completed" ? "Render new master" : "Render Final Cut"}
+      </button>
+      <button type="button" className="secondary-button" disabled={busy} onClick={() => void refresh()}>
+        <RefreshCw size={13} /> Refresh
+      </button>
+    </div>
+    {activeJob && <div className="final-cut-render-result">
+      <div className="final-cut-render-result-heading">
+        <strong>{sequenceName} · revision {activeJob.sequence_revision}</strong>
+        <span className={`render-status render-status-${activeJob.status}`}>{activeJob.status}</span>
+      </div>
+      {activeJob.status === "completed" && <>
+        <video controls preload="metadata" src={activeJob.download_url || undefined} />
+        <p>{activeJob.width}×{activeJob.height} · {((activeJob.duration_ms || 0) / 1000).toFixed(1)} s · {((activeJob.output_size_bytes || 0) / 1024 / 1024).toFixed(1)} MiB</p>
+        {activeJob.download_url && <a className="secondary-button" href={activeJob.download_url}>
+          <Download size={13} /> Download MP4 master
+        </a>}
+      </>}
+      {activeJob.status === "failed" && <p className="production-error">{activeJob.error_message || "Final Cut rendering failed."}</p>}
+      {(activeJob.status === "queued" || activeJob.status === "running") && <p className="muted-note">FFmpeg is assembling the final master on the server. This can take a while for long films or high-resolution footage.</p>}
+    </div>}
+    {jobs.length > 1 && <label className="production-select-label">Render history
+      <select value={activeJobId} onChange={event => setActiveJobId(event.target.value)}>
+        {jobs.map(job => <option key={job.id} value={job.id}>Revision {job.sequence_revision} · {job.status} · {new Date(job.created_at).toLocaleString()}</option>)}
+      </select>
+    </label>}
+    <p className="muted-note">Each render is an immutable master tied to this exact edit revision. Changing the timeline and rendering again creates a new master; previous exports remain available.</p>
+  </section>;
+}
