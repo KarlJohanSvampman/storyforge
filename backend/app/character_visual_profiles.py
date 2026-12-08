@@ -45,7 +45,6 @@ REFERENCE_ROLES = {
     "identity_portrait", "turnaround", "expression", "wardrobe",
     "movement", "approved_render", "previous_shot", "voice_sample", "other",
 }
-USAGE_ROLES = REFERENCE_ROLES
 
 
 def _access(db: Session, project_id: uuid.UUID, character_id: uuid.UUID, user_id: uuid.UUID, *, write: bool = False):
@@ -186,6 +185,16 @@ def create_visual_profile_revision(
         assets = {asset.id: asset for asset in found}
         if len(assets) != len(reference_ids):
             raise HTTPException(status_code=422, detail="Every profile reference must be an active asset belonging to this character.")
+        for item in payload.references:
+            media_type = assets[item.asset_id].media_type
+            if item.usage_role == "voice_sample" and media_type != "audio":
+                raise HTTPException(status_code=422, detail="Voice sample references must use audio assets.")
+            if item.usage_role == "movement" and media_type != "video":
+                raise HTTPException(status_code=422, detail="Movement references must use video assets.")
+            if item.usage_role in {"identity_portrait", "turnaround", "expression", "wardrobe"} and media_type != "image":
+                raise HTTPException(status_code=422, detail=f"{item.usage_role} references must use image assets.")
+            if item.usage_role in {"approved_render", "previous_shot"} and media_type == "audio":
+                raise HTTPException(status_code=422, detail=f"{item.usage_role} references must use image or video assets.")
 
     revision = CharacterVisualProfileRevision(
         project_id=project_id,
@@ -253,6 +262,8 @@ async def upload_character_reference(
         raise HTTPException(status_code=422, detail="Movement references must be video files.")
     if reference_role in {"identity_portrait", "turnaround", "expression", "wardrobe"} and media_type != "image":
         raise HTTPException(status_code=422, detail=f"{reference_role} references must be images.")
+    if reference_role in {"approved_render", "previous_shot"} and media_type == "audio":
+        raise HTTPException(status_code=422, detail=f"{reference_role} references must be images or videos.")
 
     chunks = []
     total = 0
