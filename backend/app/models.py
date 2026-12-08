@@ -1088,12 +1088,13 @@ class EditSequenceItem(Base):
         CheckConstraint("item_order >= 1", name="ck_edit_sequence_items_order"),
         CheckConstraint("in_ms >= 0 AND out_ms > in_ms", name="ck_edit_sequence_items_trim"),
         CheckConstraint("transition IN ('cut', 'fade', 'dissolve')", name="ck_edit_sequence_items_transition"),
-        CheckConstraint("(take_id IS NOT NULL AND ai_production_job_id IS NULL) OR (take_id IS NULL AND ai_production_job_id IS NOT NULL)", name="ck_edit_sequence_items_exactly_one_source"),
+        CheckConstraint("(take_id IS NOT NULL AND ai_production_job_id IS NULL AND production_video_asset_id IS NULL) OR (take_id IS NULL AND ai_production_job_id IS NOT NULL AND production_video_asset_id IS NULL) OR (take_id IS NULL AND ai_production_job_id IS NULL AND production_video_asset_id IS NOT NULL)", name="ck_edit_sequence_items_exactly_one_source"),
     )
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
     sequence_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("edit_sequences.id", ondelete="CASCADE"), nullable=False, index=True)
     take_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, ForeignKey("performance_takes.id", ondelete="RESTRICT"), nullable=True)
     ai_production_job_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, ForeignKey("ai_production_jobs.id", ondelete="RESTRICT"), nullable=True, index=True)
+    production_video_asset_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, ForeignKey("production_video_assets.id", ondelete="RESTRICT"), nullable=True, index=True)
     scene_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, ForeignKey("storyboard_scenes.id", ondelete="RESTRICT"), nullable=True)
     item_order: Mapped[int] = mapped_column(Integer, nullable=False)
     in_ms: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
