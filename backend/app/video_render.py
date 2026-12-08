@@ -535,6 +535,18 @@ def create_final_cut_render(
         {"start_ms": row.start_ms, "end_ms": row.end_ms, "speaker": row.speaker, "text": row.text}
         for row in subtitle_rows
     ]
+    title_card_rows = db.scalars(select(TitleCard).where(
+        TitleCard.sequence_id == sequence.id,
+    ).order_by(TitleCard.start_ms, TitleCard.created_at)).all()
+    title_cards = []
+    for row in title_card_rows:
+        if row.end_ms > total_duration_ms:
+            raise HTTPException(status_code=422, detail=f'Title card "{row.title}" extends beyond the Final Cut duration.')
+        title_cards.append({
+            "start_ms": row.start_ms, "end_ms": row.end_ms, "kind": row.kind,
+            "title": row.title, "subtitle": row.subtitle, "style": row.style,
+            "background_color": row.background_color, "text_color": row.text_color,
+        })
     options = payload or FinalCutRenderCreate()
     dimensions = {
         "720p": (1280, 720), "1080p": (1920, 1080),
@@ -548,6 +560,13 @@ def create_final_cut_render(
         "resolution": options.resolution, "width": width, "height": height, "fps": options.frame_rate,
         "duration_ms": total_duration_ms, "audio_duration_ms": audio_duration_ms,
         "clips": clips, "audio_tracks": audio_tracks, "subtitles": subtitles,
+        "title_cards": title_cards,
+        "subtitle_style": {
+            "font_size": options.subtitle_font_size,
+            "position": options.subtitle_position,
+            "box_opacity": options.subtitle_box_opacity,
+            "text_color": options.subtitle_text_color,
+        },
     }
     job = VideoRenderJob(
         project_id=project.id, sequence_id=sequence.id,
