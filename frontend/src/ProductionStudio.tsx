@@ -61,7 +61,7 @@ export default function ProductionStudio({ projectId, phase, scenes, members, cu
   const [productionAssets, setProductionAssets] = useState<SceneProductionAsset[]>([]);
   const [takes, setTakes] = useState<Take[]>([]);
   const [sequences, setSequences] = useState<EditSequence[]>([]);
-  const [approvedAIVideos, setApprovedAIVideos] = useState<RenderedVideoSource[]>([]);
+  const [approvedAIVideos, setRenderedVideoSources] = useState<RenderedVideoSource[]>([]);
   const [selectedRunId, setSelectedRunId] = useState("");
   const [selectedTakeId, setSelectedTakeId] = useState("");
   const [selectedSequenceId, setSelectedSequenceId] = useState("");
@@ -99,7 +99,7 @@ export default function ProductionStudio({ projectId, phase, scenes, members, cu
       api<EditSequence[]>(`${root(projectId)}/edit-sequences`),
       api<RenderedVideoSource[]>(`${root(projectId)}/ai-production/editorial-sources`),
     ]);
-    setRuns(runRows); setTakes(takeRows); setSequences(sequenceRows); setApprovedAIVideos(aiVideoRows);
+    setRuns(runRows); setTakes(takeRows); setSequences(sequenceRows); setRenderedVideoSources(aiVideoRows);
     if (!selectedRunId && runRows.length) setSelectedRunId(runRows[0].id);
     if (!selectedTakeId && takeRows.length) setSelectedTakeId(takeRows[0].id);
     if (!selectedSequenceId && sequenceRows.length) setSelectedSequenceId(sequenceRows[0].id);
@@ -132,10 +132,10 @@ export default function ProductionStudio({ projectId, phase, scenes, members, cu
       api<SceneRun[]>(`${root(projectId)}/scene-runs`),
       api<Take[]>(`${root(projectId)}/takes`),
       api<EditSequence[]>(`${root(projectId)}/edit-sequences`),
-      api<ApprovedAIVideo[]>(`${root(projectId)}/ai-production/editorial-sources`),
+      api<RenderedVideoSource[]>(`${root(projectId)}/ai-production/editorial-sources`),
     ]).then(([runRows, takeRows, sequenceRows, aiVideoRows]) => {
       if (!alive) return;
-      setRuns(runRows); setTakes(takeRows); setSequences(sequenceRows); setApprovedAIVideos(aiVideoRows);
+      setRuns(runRows); setTakes(takeRows); setSequences(sequenceRows); setRenderedVideoSources(aiVideoRows);
       if (runRows.length) setSelectedRunId(runRows[0].id);
       if (takeRows.length) setSelectedTakeId(takeRows[0].id);
       if (sequenceRows.length) setSelectedSequenceId(sequenceRows[0].id);
@@ -406,7 +406,7 @@ export default function ProductionStudio({ projectId, phase, scenes, members, cu
     }, "Selected take added to the edit timeline.");
   }
 
-  async function addApprovedAIVideo(source: RenderedVideoSource) {
+  async function addRenderedVideoSource(source: RenderedVideoSource) {
     if (!selectedSequence || !source.duration_ms) return;
     await perform(async () => {
       await api<EditSequence>(`${root(projectId)}/edit-sequences/${selectedSequence.id}/items`, {
@@ -661,7 +661,7 @@ export default function ProductionStudio({ projectId, phase, scenes, members, cu
             <strong>Rendered video sources</strong>
             {approvedAIVideos.map(source => <div className="approved-ai-source" key={source.source_type + ":" + source.id}>
               <span>{source.source_type === "ai_generated_video" ? "AI shot" : "Rendered scene"} · {source.title} · {source.duration_ms ? `${(source.duration_ms / 1000).toFixed(1)} s` : "Duration unknown"}{source.provider_name ? ` · ${source.provider_name}` : ""}</span>
-              <button type="button" className="secondary-button" disabled={busy || !source.duration_ms} onClick={() => addApprovedAIVideo(source)}><Plus size={12}/> Add to timeline</button>
+              <button type="button" className="secondary-button" disabled={busy || !source.duration_ms} onClick={() => addRenderedVideoSource(source)}><Plus size={12}/> Add to timeline</button>
             </div>)}
           </div>}
           <div className="edit-timeline">
