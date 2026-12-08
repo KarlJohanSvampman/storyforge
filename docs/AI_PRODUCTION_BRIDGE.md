@@ -155,3 +155,41 @@ The Production Studio now has a **Prepare AI-generated shot** panel for the sele
 ### Important boundary
 
 This increment creates and exports the production package. It does **not** yet submit work to a standalone AI server, generate footage, or mark a result approved. The next increment is the generic AI server bridge: provider-neutral submit/status/cancel/result API, durable queue state, callback/polling, generated-video asset registration, and review/approval that can feed approved outputs back into later shot continuity references.
+
+
+## Implemented increment: M2.4.3 — Durable AI generation queue
+
+StoryForge now has a provider-neutral durable queue between shot packages and a standalone generation worker.
+
+### Job lifecycle
+
+A generation attempt references one exact immutable shot-package revision. Re-enqueueing the same idempotency key returns the existing job; a new attempt must use a new key. The job state machine is:
+
+`queued → claimed → processing → review → approved/rejected`
+
+Failure and cancellation states are tracked separately. Jobs retain progress, remote job ID, provider/model labels, result metadata, error details and review audit fields.
+
+### User API
+
+| Method | Path | Purpose |
+|---|---|---|
+| POST | `/api/projects/{project_id}/ai-production/jobs` | Queue a package revision |
+| GET | `/api/projects/{project_id}/ai-production/jobs` | List recent jobs |
+| GET | `/api/projects/{project_id}/ai-production/jobs/{job_id}` | Read job status |
+| POST | `/api/projects/{project_id}/ai-production/jobs/{job_id}/cancel` | Cancel or request cancellation |
+| POST | `/api/projects/{project_id}/ai-production/jobs/{job_id}/review` | Approve or reject a completed result |
+
+### Standalone worker contract
+
+Set `STORYFORGE_AI_WORKER_TOKEN` to a long random secret on the StoryForge API and the worker. The worker sends it in `X-StoryForge-Worker-Token`.
+
+- `POST /api/ai-production/worker/claim` atomically claims the oldest queued job and returns its immutable manifest and checksum.
+- `POST /api/ai-production/worker/jobs/{job_id}/update` reports claimed/processing/review/failed/cancelled state, progress, remote job ID, provider/model and result metadata.
+- A completed result enters `review`; only a project owner/editor can approve or reject it.
+- Cancellation of an active job sets `cancel_requested`; the worker must stop its remote task and report `cancelled`.
+
+The queue is durable and workers pull work, so StoryForge does not need to hold an HTTP request open while a GPU server renders. Multiple workers can safely claim jobs concurrently.
+
+### Current boundary
+
+This increment establishes the queue, worker authentication, manifest hand-off and review state. It does not yet transfer binary reference media to the worker or ingest generated video into StoryForge's editorial asset library. The current `result` field stores result metadata only; do not treat an external URL as an imported or approved editorial asset. The next increment should add short-lived signed media access and secure generated-video upload/registration before connecting a real generation server.
