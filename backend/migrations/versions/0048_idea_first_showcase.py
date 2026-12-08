@@ -29,6 +29,7 @@ def upgrade() -> None:
         sa.UniqueConstraint("project_id", name="uq_showcase_project"),
         sa.UniqueConstraint("slug", name="uq_showcase_slug"),
     )
+    op.create_index("ix_project_showcase_profiles_project_id", "project_showcase_profiles", ["project_id"])
     op.create_index("ix_showcase_visibility_updated", "project_showcase_profiles", ["visibility", "updated_at"])
 
     op.create_table(
@@ -91,4 +92,5 @@ def downgrade() -> None:
     op.drop_index("ix_showcase_ratings_profile_id", table_name="showcase_ratings")
     op.drop_table("showcase_ratings")
     op.drop_index("ix_showcase_visibility_updated", table_name="project_showcase_profiles")
+    op.drop_index("ix_project_showcase_profiles_project_id", table_name="project_showcase_profiles")
     op.drop_table("project_showcase_profiles")
