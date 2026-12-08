@@ -2315,3 +2315,73 @@ class FacialPerformanceChunkRead(BaseModel):
     created_at: datetime
     download_url: str
 
+
+
+CharacterReferenceRole = Literal[
+    "identity_portrait", "turnaround", "expression", "wardrobe",
+    "movement", "approved_render", "previous_shot", "voice_sample", "other",
+]
+
+
+class CharacterVisualProfileReferenceInput(BaseModel):
+    asset_id: uuid.UUID
+    usage_role: CharacterReferenceRole
+    order_index: int = Field(default=0, ge=0, le=1000)
+    notes: str = Field(default="", max_length=10000)
+
+
+class CharacterVisualProfileCreate(BaseModel):
+    expected_revision: int = Field(ge=0)
+    appearance_json: dict = Field(default_factory=dict)
+    wardrobe_json: dict = Field(default_factory=dict)
+    voice_json: dict = Field(default_factory=dict)
+    performance_json: dict = Field(default_factory=dict)
+    prompt_guidance: str = Field(default="", max_length=10000)
+    references: list[CharacterVisualProfileReferenceInput] = Field(default_factory=list, max_length=100)
+
+    @field_validator("prompt_guidance")
+    @classmethod
+    def clean_character_prompt_guidance(cls, value: str) -> str:
+        return value.strip()
+
+
+class CharacterReferenceAssetRead(BaseModel):
+    id: uuid.UUID
+    project_id: uuid.UUID
+    character_id: uuid.UUID
+    label: str
+    reference_role: CharacterReferenceRole
+    media_type: Literal["image", "video", "audio"]
+    original_filename: str
+    file_format: str
+    content_type: str
+    size_bytes: int
+    sha256: str
+    version: int
+    metadata_json: dict
+    status: Literal["active", "archived"]
+    download_url: str
+    created_by_user_id: uuid.UUID
+    created_at: datetime
+
+
+class CharacterVisualProfileReferenceRead(BaseModel):
+    asset: CharacterReferenceAssetRead
+    usage_role: CharacterReferenceRole
+    order_index: int
+    notes: str
+
+
+class CharacterVisualProfileRead(BaseModel):
+    id: uuid.UUID
+    project_id: uuid.UUID
+    character_id: uuid.UUID
+    revision: int
+    appearance_json: dict
+    wardrobe_json: dict
+    voice_json: dict
+    performance_json: dict
+    prompt_guidance: str
+    references: list[CharacterVisualProfileReferenceRead] = Field(default_factory=list)
+    created_by_user_id: uuid.UUID
+    created_at: datetime
