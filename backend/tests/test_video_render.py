@@ -10,7 +10,7 @@ from fastapi.testclient import TestClient
 from app.main import app
 from app.database import SessionLocal
 from app.models import ProductionVideoAsset, VideoRenderJob
-from app.video_render_worker import _probe_video, _render_final_cut_manifest, _run_ffmpeg, process_job
+from app.video_render_worker import _probe_video, _render_final_cut_manifest, _run_ffmpeg, process_job, run_quality_control
 from test_audio_pipeline import _production_sequence
 
 client = TestClient(app)
@@ -372,3 +372,38 @@ def test_final_cut_renderer_composes_transitions_titles_effects_and_audio(monkey
         capture_output=True, text=True, check=True,
     )
     assert json.loads(audio_probe.stdout)["streams"]
+
+
+
+@pytest.mark.skipif(shutil.which("ffmpeg") is None or shutil.which("ffprobe") is None, reason="FFmpeg tools unavailable")
+def test_final_master_quality_control_checks_integrity_specs_subtitles_and_picture(monkeypatch, tmp_path):
+    monkeypatch.setenv("STORYFORGE_PRODUCTION_MEDIA_DIR", str(tmp_path))
+    output = tmp_path / "master.mp4"
+    generated = subprocess.run(
+        [
+            shutil.which("ffmpeg"), "-hide_banner", "-loglevel", "error", "-y",
+            "-f", "lavfi", "-i", "testsrc=size=320x240:rate=24:duration=3",
+            "-f", "lavfi", "-i", "sine=frequency=440:duration=3",
+            "-filter:a", "volume=0.25", "-c:v", "libx264", "-pix_fmt", "yuv420p",
+            "-c:a", "aac", "-ar", "48000", "-shortest", str(output),
+        ],
+        capture_output=True, text=True, check=False,
+    )
+    assert generated.returncode == 0, generated.stderr
+    digest = hashlib.sha256(output.read_bytes()).hexdigest()
+    manifest = {
+        "width": 320, "height": 240, "fps": 24, "duration_ms": 3000,
+        "delivery_profile": "web_streaming",
+        "clips": [{"storage_key": output.name, "sha256": digest, "title": "Test clip"}],
+        "subtitles": [{"start_ms": 400, "end_ms": 1400, "text": "A test subtitle"}],
+    }
+
+    report = run_quality_control(output, manifest, digest)
+    checks = {item["key"]: item for item in report["checks"]}
+    assert checks["integrity"]["status"] == "pass"
+    assert checks["resolution"]["status"] == "pass"
+    assert checks["frame_rate"]["status"] == "pass"
+    assert checks["source_media"]["status"] == "pass"
+    assert checks["subtitles"]["status"] == "pass"
+    assert report["master"]["sha256"] == digest
+    assert report["summary"]["failed"] == 0
