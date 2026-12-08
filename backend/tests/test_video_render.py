@@ -153,3 +153,23 @@ def test_video_render_worker_persists_mp4_asset_and_authenticated_download(monke
     assert len(assets.json()) == 1
     assert assets.json()[0]["title"] == "Server rendered final"
     assert assets.json()[0]["sha256"] == completed["output_sha256"]
+
+    final_cut = client.post(
+        f"/api/projects/{project_id}/edit-sequences",
+        json={"name": "Rendered scenes final cut", "sequence_type": "final_cut"},
+    )
+    assert final_cut.status_code == 201, final_cut.text
+    final_cut_id = final_cut.json()["id"]
+    add_rendered_scene = client.post(
+        f"/api/projects/{project_id}/edit-sequences/{final_cut_id}/items",
+        json={"production_video_asset_id": assets.json()[0]["id"], "in_ms": 100, "out_ms": 900},
+    )
+    assert add_rendered_scene.status_code == 201, add_rendered_scene.text
+    rendered_clip = add_rendered_scene.json()["items"][0]
+    assert rendered_clip["production_video_asset_id"] == assets.json()[0]["id"]
+    final_edl = client.post(f"/api/projects/{project_id}/edit-sequences/{final_cut_id}/export")
+    assert final_edl.status_code == 201, final_edl.text
+    final_clip = final_edl.json()["manifest"]["clips"][0]
+    assert final_clip["source_type"] == "rendered_scene_video"
+    assert final_clip["production_video_asset_id"] == assets.json()[0]["id"]
+    assert final_clip["source_in_ms"] == 100 and final_clip["source_out_ms"] == 900
