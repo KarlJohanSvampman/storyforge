@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 
 type ProjectCard = {
   slug: string; title: string; tagline: string; synopsis: string; genre: string;
-  category: string; format: string; profile_url: string; trailer_count: number; screenshot_count: number;
+  category: string; format: string; profile_url: string; trailer_count: number; screenshot_count: number; cover_image_url: string | null;
 };
 
 export default function PublicShowcaseGallery() {
@@ -26,7 +26,7 @@ export default function PublicShowcaseGallery() {
     {projects.length === 0 && !error ? <p style={{ color: "#99958e" }}>No public project ideas yet. Be the first to share one.</p> :
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(250px, 1fr))", gap: 14, marginTop: 22 }}>
         {projects.map(project => <a key={project.slug} href={project.profile_url} style={{ display: "block", padding: 20, border: "1px solid #343438", borderRadius: 9, background: "#17171c", color: "#f5f3ef", textDecoration: "none" }}>
-          <div style={{ color: "#c9a77b", fontSize: 11, letterSpacing: ".12em", textTransform: "uppercase" }}>{project.genre || project.category} · {project.format === "tv_series" ? "Series" : "Film"}</div>
+          {project.cover_image_url && <img src={project.cover_image_url} alt="" loading="lazy" style={{ width: "100%", aspectRatio: "16 / 9", objectFit: "cover", borderRadius: 6, marginBottom: 14 }} />}\n          <div style={{ color: "#c9a77b", fontSize: 11, letterSpacing: ".12em", textTransform: "uppercase" }}>{project.genre || project.category} · {project.format === "tv_series" ? "Series" : "Film"}</div>
           <h3 style={{ fontSize: 22, margin: "10px 0" }}>{project.title}</h3>
           {project.tagline && <p style={{ color: "#d0cdc7", lineHeight: 1.5 }}>{project.tagline}</p>}
           <p style={{ color: "#99958e", fontSize: 13, lineHeight: 1.6 }}>{project.synopsis.slice(0, 180)}{project.synopsis.length > 180 ? "…" : ""}</p>
