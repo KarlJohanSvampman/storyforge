@@ -128,9 +128,7 @@ export default function SubtitleTimeline({ projectId, sequenceId, editable }: Pr
     try {
       const parsed = parseSrt(await file.text());
       if (!parsed.length) throw new Error("No valid SRT subtitle cues were found.");
-      for (const cue of parsed) {
-        await api<SubtitleCue>(path, { method: "POST", body: JSON.stringify(cue) });
-      }
+      await api<SubtitleCue[]>(`${path}/import`, { method: "POST", body: JSON.stringify(parsed) });
       await refresh();
       setNotice(`Imported ${parsed.length} subtitle cues from ${file.name}.`);
     } catch (err) { setError(err instanceof Error ? err.message : "SRT import failed."); }
