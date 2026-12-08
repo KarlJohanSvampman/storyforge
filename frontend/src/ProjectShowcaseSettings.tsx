@@ -2,6 +2,7 @@ import { FormEvent, useEffect, useState } from "react";
 
 type VideoAsset = { id: string; title: string; duration_ms: number; width: number; height: number; status: string };
 type Screenshot = { asset_id: string; time_ms: number; caption: string };
+type ModeratedReview = { id: string; subject_type: string; subject_key: string; body: string; author_name: string; status: "visible" | "hidden"; reports: Array<{ reason: string; status: string; created_at: string | null }> };
 type ShowcaseSettings = {
   slug: string; visibility: "private" | "unlisted" | "public"; tagline: string; synopsis: string;
   selected_trailer_ids: string[]; screenshots: Screenshot[]; public_url: string | null;
@@ -24,6 +25,8 @@ export default function ProjectShowcaseSettings({ projectId, canManage }: { proj
   const [screenshots, setScreenshots] = useState<Screenshot[]>([]);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
+  const [moderation, setModeration] = useState<ModeratedReview[]>([]);
+  const [moderationBusy, setModerationBusy] = useState(false);
 
   async function refresh() {
     const [profile, assets] = await Promise.all([
@@ -39,6 +42,28 @@ export default function ProjectShowcaseSettings({ projectId, canManage }: { proj
     setScreenshots(profile.screenshots || []);
   }
   useEffect(() => { refresh().catch(error => setNotice(error.message)); }, [projectId]);
+
+  async function loadModeration() {
+    setModerationBusy(true); setNotice("");
+    try {
+      const result = await request<{ reviews: ModeratedReview[] }>(`/api/projects/${projectId}/showcase/reports`);
+      setModeration(result.reviews);
+      if (!result.reviews.length) setNotice("No reported or hidden reviews need attention.");
+    } catch (error) { setNotice(error instanceof Error ? error.message : "Could not load review moderation."); }
+    finally { setModerationBusy(false); }
+  }
+
+  async function setReviewStatus(reviewId: string, status: "visible" | "hidden") {
+    setModerationBusy(true); setNotice("");
+    try {
+      await request(`/api/projects/${projectId}/showcase/reviews/${reviewId}/moderation`, {
+        method: "PUT", body: JSON.stringify({ status }),
+      });
+      await loadModeration();
+      setNotice(status === "visible" ? "Review restored. Its open reports were marked resolved." : "Review hidden. Its open reports were marked resolved.");
+    } catch (error) { setNotice(error instanceof Error ? error.message : "Could not update review status."); }
+    finally { setModerationBusy(false); }
+  }
 
   function toggleTrailer(id: string) {
     setSelected(current => current.includes(id) ? current.filter(item => item !== id) : current.length < 8 ? [...current, id] : current);
@@ -113,5 +138,23 @@ export default function ProjectShowcaseSettings({ projectId, canManage }: { proj
       {notice && <p role="status" className="muted-note">{notice}</p>}
       {settings?.public_url && <p className="muted-note">Profile link: <a href={settings.public_url} target="_blank" rel="noreferrer" style={{ color: "#c9a77b" }}>{window.location.origin}{settings.public_url}</a></p>}
     </form>
+    <div style={{ borderTop: "1px solid #303037", marginTop: 24, paddingTop: 18 }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+        <div><h3 style={{ margin: "4px 0" }}>Review moderation</h3><p className="muted-note">Review audience reports and restore or hide reviews. Three distinct reports automatically hide a review pending your decision.</p></div>
+        <button type="button" className="quiet-button" disabled={moderationBusy} onClick={loadModeration}>{moderationBusy ? "Loading…" : "Load reported reviews"}</button>
+      </div>
+      {moderation.map(review => <article key={review.id} style={{ borderTop: "1px solid #303037", padding: "14px 0", display: "grid", gap: 8 }}>
+        <div style={{ display: "flex", justifyContent: "space-between", gap: 10, flexWrap: "wrap" }}>
+          <strong>{review.author_name} · {review.subject_type === "idea" ? "Project idea" : "Trailer"}</strong>
+          <span className="muted-note">{review.status.toUpperCase()} · {review.reports.length} report(s)</span>
+        </div>
+        <p style={{ margin: 0, whiteSpace: "pre-wrap" }}>{review.body}</p>
+        {review.reports.map((report, index) => <p key={index} className="muted-note" style={{ margin: 0 }}>Report ({report.status}): {report.reason}</p>)}
+        <div style={{ display: "flex", gap: 8 }}>
+          {review.status !== "hidden" && <button type="button" className="quiet-button danger-button" disabled={moderationBusy} onClick={() => setReviewStatus(review.id, "hidden")}>Hide review</button>}
+          {review.status !== "visible" && <button type="button" className="quiet-button" disabled={moderationBusy} onClick={() => setReviewStatus(review.id, "visible")}>Restore review</button>}
+        </div>
+      </article>)}
+    </div>
   </section>;
 }
