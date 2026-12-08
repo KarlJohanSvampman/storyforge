@@ -193,3 +193,34 @@ The queue is durable and workers pull work, so StoryForge does not need to hold 
 ### Current boundary
 
 This increment establishes the queue, worker authentication, manifest hand-off and review state. It does not yet transfer binary reference media to the worker or ingest generated video into StoryForge's editorial asset library. The current `result` field stores result metadata only; do not treat an external URL as an imported or approved editorial asset. The next increment should add short-lived signed media access and secure generated-video upload/registration before connecting a real generation server.
+
+## Implemented increment: M2.4.5 — Editorial timeline integration
+
+Approved AI-generated video is now a first-class, non-destructive source in StoryForge editorial sequences.
+
+### Editorial source discovery
+
+`GET /api/projects/{project_id}/ai-production/editorial-sources` lists only outputs that have passed owner/editor review and belong to the requested project. Each source includes its job/package identity, shot key/title, filename, duration, dimensions, provider/model labels and authenticated project download endpoint. Pending-review, rejected, failed and cross-project outputs are not offered as editorial sources.
+
+### Timeline clips
+
+`POST /api/projects/{project_id}/edit-sequences/{sequence_id}/items` now accepts exactly one of:
+
+- `take_id`: an existing selected performance take.
+- `ai_production_job_id`: an approved AI production job with an ingested video output.
+
+Both source types use the same non-destructive source in/out trim, clip order, transition, title overlay, effects and audio cue fields. Source ranges are validated against the immutable take or generated-video duration. The original previs and source performance remain untouched.
+
+The database now permits either source type while enforcing that each clip references exactly one. The job foreign key uses `RESTRICT` so a generated source cannot be deleted while an edit sequence references it.
+
+### Edit decision list
+
+EDL format version 3 identifies each clip's `source_type`. AI-generated clips include the exact AI job and shot-package IDs, shot key, provider/model metadata, source filename/content type/checksum, source duration and project output download endpoint. This keeps the edit manifest reproducible and makes the footage available to downstream assembly tooling.
+
+### Frontend
+
+The Production Studio timeline now lists approved AI-generated footage alongside selected performance takes. Editors can add an approved shot, trim its source range, reorder it, apply the existing transition/title/effect/audio-cue instructions, remove it from the sequence, and export an EDL. Removing a clip never deletes the generated master or the original previs.
+
+### Current boundary
+
+This increment integrates generated footage into the editorial sequence and EDL. The existing EDL export remains a manifest export; final video assembly/rendering must still be extended to resolve `source_type: "ai_generated_video"` and fetch the referenced generated master. This is deliberately separate from the AI generation server and from the 3D previs renderer.
