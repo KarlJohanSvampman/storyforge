@@ -154,6 +154,9 @@ def test_video_render_worker_persists_mp4_asset_and_authenticated_download(monke
     assert len(assets.json()) == 1
     assert assets.json()[0]["title"] == "Server rendered final"
     assert assets.json()[0]["sha256"] == completed["output_sha256"]
+    source_preview = client.get(f"/api/projects/{project_id}/production/videos/{assets.json()[0]['id']}/preview")
+    assert source_preview.status_code == 200
+    assert source_preview.headers.get("content-disposition", "").startswith("inline")
 
     final_cut = client.post(
         f"/api/projects/{project_id}/edit-sequences",
@@ -199,6 +202,9 @@ def test_video_render_worker_persists_mp4_asset_and_authenticated_download(monke
     )
     assert subtitle_import.status_code == 201, subtitle_import.text
     assert len(subtitle_import.json()) == 2
+    final_edl_with_subtitles = client.post(f"/api/projects/{project_id}/edit-sequences/{final_cut_id}/export")
+    assert final_edl_with_subtitles.status_code == 201
+    assert len(final_edl_with_subtitles.json()["manifest"]["subtitles"]) == 3
 
     final_render = client.post(
         f"/api/projects/{project_id}/edit-sequences/{final_cut_id}/final-cut-renders",
