@@ -13,6 +13,7 @@ from sqlalchemy import select
 
 from .database import SessionLocal
 from .models import ProductionVideoAsset, VideoRenderJob
+from .audio_render_worker import render_audio_manifest
 from .scene_animatic import render_manifest_frames
 from .headless_3d_renderer import render_manifest_frames as render_headless_3d_frames
 
@@ -123,6 +124,196 @@ def _probe_video(path: Path) -> dict:
     return {"duration_ms": round(duration * 1000), "width": width, "height": height}
 
 
+def _has_audio_stream(path: Path) -> bool:
+    ffprobe = shutil.which("ffprobe")
+    if not ffprobe:
+        raise RuntimeError("FFprobe is not installed in the video renderer container.")
+    result = subprocess.run(
+        [ffprobe, "-v", "error", "-select_streams", "a:0", "-show_entries", "stream=index", "-of", "csv=p=0", str(path)],
+        capture_output=True, text=True, check=False, timeout=120,
+    )
+    if result.returncode != 0:
+        raise RuntimeError((result.stderr or "FFprobe could not inspect source audio.")[-2000:])
+    return bool(result.stdout.strip())
+
+
+def _filter_path(path: Path) -> str:
+    return str(path).replace("\\", "\\\\").replace(":", "\\:").replace("'", "\\'")
+
+
+def _effect_filters(effects: dict) -> list[str]:
+    filters = []
+    if not isinstance(effects, dict):
+        return filters
+    numeric = {}
+    for key, low, high in (("brightness", -1.0, 1.0), ("contrast", 0.0, 3.0), ("saturation", 0.0, 3.0)):
+        value = effects.get(key)
+        if isinstance(value, (int, float)) and not isinstance(value, bool):
+            numeric[key] = max(low, min(high, float(value)))
+    if numeric:
+        filters.append(
+            "eq=" + ":".join(f"{key}={value:.4f}" for key, value in numeric.items())
+        )
+    blur = effects.get("blur")
+    if isinstance(blur, (int, float)) and not isinstance(blur, bool) and blur > 0:
+        filters.append(f"boxblur={max(1, min(10, int(blur)))}:1")
+    if effects.get("grayscale") is True:
+        filters.append("hue=s=0")
+    return filters
+
+
+def _render_final_cut_manifest(manifest: dict, work_dir: Path, output_path: Path) -> None:
+    ffmpeg = shutil.which("ffmpeg")
+    if not ffmpeg:
+        raise RuntimeError("FFmpeg is not installed in the video renderer container.")
+    if manifest.get("format") != "storyforge-final-cut-render" or int(manifest.get("format_version", 0)) != 1:
+        raise RuntimeError("Unsupported Final Cut render manifest.")
+    clips = manifest.get("clips")
+    if not isinstance(clips, list) or not clips:
+        raise RuntimeError("Final Cut render manifest contains no rendered video clips.")
+    width = max(320, min(3840, int(manifest.get("width", 1920))))
+    height = max(180, min(2160, int(manifest.get("height", 1080))))
+    fps = max(12, min(60, int(manifest.get("fps", 24))))
+    duration_ms = int(manifest.get("duration_ms", 0))
+    if duration_ms <= 0:
+        raise RuntimeError("Final Cut render manifest has no positive duration.")
+
+    work_dir.mkdir(parents=True, exist_ok=True)
+    command = [ffmpeg, "-hide_banner", "-loglevel", "error", "-nostdin", "-y"]
+    source_paths = []
+    source_audio = []
+    for index, clip in enumerate(clips):
+        storage_key = str(clip.get("storage_key") or "")
+        source_path = _safe_path(storage_key)
+        if not source_path.is_file():
+            raise RuntimeError(f'Rendered source "{clip.get("title", index + 1)}" is missing.')
+        expected_hash = clip.get("sha256")
+        if expected_hash and _sha256(source_path) != expected_hash:
+            raise RuntimeError(f'Rendered source "{clip.get("title", index + 1)}" failed its SHA-256 integrity check.')
+        source_in = int(clip.get("source_in_ms", -1))
+        source_out = int(clip.get("source_out_ms", -1))
+        if source_in < 0 or source_out <= source_in:
+            raise RuntimeError("Final Cut contains an invalid source trim range.")
+        source_paths.append(source_path)
+        source_audio.append(_has_audio_stream(source_path))
+        command.extend(["-i", str(source_path)])
+
+    audio_manifest = {
+        "duration_ms": duration_ms, "sample_rate": 48000, "channels": 2,
+        "tracks": manifest.get("audio_tracks") or [],
+    }
+    audio_mix_path = None
+    if audio_manifest["tracks"]:
+        audio_mix_path = work_dir / "final-cut-audio.wav"
+        render_audio_manifest(audio_manifest, audio_mix_path)
+        command.extend(["-i", str(audio_mix_path)])
+
+    filters = []
+    clip_labels = []
+    for index, clip in enumerate(clips):
+        source_in = int(clip["source_in_ms"])
+        duration = int(clip["source_out_ms"]) - source_in
+        chain = [
+            f"trim=start={source_in / 1000:.6f}:duration={duration / 1000:.6f}",
+            "setpts=PTS-STARTPTS",
+            f"scale={width}:{height}:force_original_aspect_ratio=decrease",
+            f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2",
+            f"fps={fps}", "setsar=1", "format=yuv420p", "settb=AVTB",
+        ]
+        chain.extend(_effect_filters(clip.get("effects") or {}))
+        title = str(clip.get("title_overlay") or "").strip()
+        if title:
+            title_file = work_dir / f"title-{index:04d}.txt"
+            title_file.write_text(title[:500], encoding="utf-8")
+            chain.append(
+                f"drawtext=textfile='{_filter_path(title_file)}':fontcolor=white:fontsize=42:"
+                "box=1:boxcolor=black@0.55:boxborderw=18:"
+                "x=(w-text_w)/2:y=h-text_h-64"
+            )
+        label = f"v{index}"
+        filters.append(f"[{index}:v:0]{','.join(chain)}[{label}]")
+        clip_labels.append(label)
+
+    merged = clip_labels[0]
+    elapsed_ms = int(clips[0]["duration_ms"])
+    for index in range(1, len(clips)):
+        clip = clips[index]
+        incoming = clip_labels[index]
+        transition = clip.get("transition", "cut")
+        overlap_ms = max(0, int(clip.get("transition_duration_ms", 0)))
+        next_label = f"vm{index}"
+        if transition in ("fade", "dissolve") and overlap_ms > 0:
+            filters.append(
+                f"[{merged}][{incoming}]xfade=transition={'dissolve' if transition == 'dissolve' else 'fade'}:"
+                f"duration={overlap_ms / 1000:.6f}:offset={int(clip['timeline_start_ms']) / 1000:.6f}[{next_label}]"
+            )
+            elapsed_ms += int(clip["duration_ms"]) - overlap_ms
+        else:
+            filters.append(f"[{merged}][{incoming}]concat=n=2:v=1:a=0[{next_label}]")
+            elapsed_ms += int(clip["duration_ms"])
+        merged = next_label
+    filters.append(f"[{merged}]trim=duration={duration_ms / 1000:.6f},setpts=PTS-STARTPTS[vout]")
+
+    audio_labels = []
+    for index, clip in enumerate(clips):
+        if not source_audio[index]:
+            continue
+        source_in = int(clip["source_in_ms"])
+        duration = int(clip["source_out_ms"]) - source_in
+        delay = max(0, int(clip.get("timeline_start_ms", 0)))
+        label = f"va{index}"
+        filters.append(
+            f"[{index}:a:0]atrim=start={source_in / 1000:.6f}:duration={duration / 1000:.6f},"
+            f"asetpts=PTS-STARTPTS,aformat=sample_fmts=fltp:channel_layouts=stereo,"
+            f"adelay={delay}|{delay}[{label}]"
+        )
+        audio_labels.append(label)
+
+    if audio_mix_path is not None:
+        mix_index = len(clips)
+        filters.append(
+            f"[{mix_index}:a:0]atrim=duration={duration_ms / 1000:.6f},asetpts=PTS-STARTPTS,"
+            f"aformat=sample_fmts=fltp:channel_layouts=stereo[externalmix]"
+        )
+        audio_labels.append("externalmix")
+    if audio_labels:
+        joined = "".join(f"[{label}]" for label in audio_labels)
+        filters.append(
+            f"{joined}amix=inputs={len(audio_labels)}:duration=longest:dropout_transition=0:normalize=0,"
+            f"apad=whole_dur={duration_ms / 1000:.6f},atrim=duration={duration_ms / 1000:.6f},"
+            "alimiter=limit=0.98:level=false,asetpts=PTS-STARTPTS[aout]"
+        )
+
+    command.extend([
+        "-filter_complex", ";".join(filters), "-map", "[vout]",
+    ])
+    if audio_labels:
+        command.extend(["-map", "[aout]", "-c:a", "aac", "-b:a", "256k", "-ar", "48000"])
+    else:
+        command.append("-an")
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = output_path.with_name(output_path.stem + ".part.mp4")
+    command.extend([
+        "-t", f"{duration_ms / 1000:.6f}",
+        "-c:v", "libx264", "-preset", os.getenv("STORYFORGE_VIDEO_PRESET", "medium"),
+        "-crf", os.getenv("STORYFORGE_VIDEO_CRF", "18"), "-pix_fmt", "yuv420p",
+        "-movflags", "+faststart", "-metadata", f"title={str(manifest.get('title') or 'StoryForge Final Cut')[:200]}",
+        str(temporary),
+    ])
+    try:
+        result = subprocess.run(command, capture_output=True, text=True, check=False, timeout=8 * 60 * 60)
+    except Exception:
+        temporary.unlink(missing_ok=True)
+        raise
+    if result.returncode != 0:
+        temporary.unlink(missing_ok=True)
+        raise RuntimeError((result.stderr or result.stdout or "Final Cut FFmpeg assembly failed.")[-4000:])
+    if not temporary.is_file() or temporary.stat().st_size == 0:
+        temporary.unlink(missing_ok=True)
+        raise RuntimeError("Final Cut FFmpeg assembly produced no MP4 output.")
+    os.replace(temporary, output_path)
+
+
 def claim_next_job() -> tuple[uuid.UUID, dict] | None:
     with SessionLocal() as db:
         job = db.scalar(
@@ -157,7 +348,17 @@ def process_job(job_id: uuid.UUID, snapshot: dict) -> None:
     work_dir = _safe_path(f"video-exports/work/{job_id}")
     try:
         render_source = snapshot.get("render_source", "webm_upload")
-        if render_source == "headless_animatic":
+        if render_source == "final_cut":
+            manifest = snapshot.get("render_manifest")
+            if not isinstance(manifest, dict):
+                raise RuntimeError("Final Cut render job has no immutable render manifest.")
+            if str(manifest.get("project_id")) != snapshot["project_id"] or str(manifest.get("sequence_id")) != snapshot["sequence_id"]:
+                raise RuntimeError("Final Cut manifest project or sequence does not match its render job.")
+            if int(manifest.get("sequence_revision", -1)) != int(snapshot["sequence_revision"]):
+                raise RuntimeError("Final Cut manifest revision does not match its render job.")
+            _render_final_cut_manifest(manifest, work_dir, output_path)
+            print(f"Assembled rendered-only Final Cut {job_id}.", flush=True)
+        elif render_source == "headless_animatic":
             manifest = snapshot.get("render_manifest")
             if not isinstance(manifest, dict):
                 raise RuntimeError("Headless render job has no immutable scene manifest.")
