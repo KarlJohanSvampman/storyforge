@@ -567,6 +567,7 @@ def create_final_cut_render(
             "box_opacity": options.subtitle_box_opacity,
             "text_color": options.subtitle_text_color,
         },
+        "delivery_profile": options.delivery_profile,
     }
     job = VideoRenderJob(
         project_id=project.id, sequence_id=sequence.id,
