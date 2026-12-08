@@ -1554,7 +1554,7 @@ class CharacterVisualProfileRevision(Base):
     )
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
     project_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("projects.id", ondelete="CASCADE"), nullable=False)
-    character_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("project_characters.id", ondelete="CASCADE"), nullable=False, index=True)
+    character_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("project_characters.id", ondelete="CASCADE"), nullable=False)
     revision: Mapped[int] = mapped_column(Integer, nullable=False)
     appearance_json: Mapped[dict] = mapped_column(JSON, default=dict, nullable=False)
     wardrobe_json: Mapped[dict] = mapped_column(JSON, default=dict, nullable=False)
@@ -1579,8 +1579,8 @@ class CharacterReferenceAsset(Base):
         Index("ix_character_reference_assets_project_created", "project_id", "created_at"),
     )
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
-    project_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("projects.id", ondelete="CASCADE"), nullable=False, index=True)
-    character_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("project_characters.id", ondelete="CASCADE"), nullable=False, index=True)
+    project_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("projects.id", ondelete="CASCADE"), nullable=False)
+    character_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("project_characters.id", ondelete="CASCADE"), nullable=False)
     label: Mapped[str] = mapped_column(String(160), nullable=False)
     reference_role: Mapped[str] = mapped_column(String(32), nullable=False)
     media_type: Mapped[str] = mapped_column(String(12), nullable=False)
@@ -1607,7 +1607,7 @@ class CharacterVisualProfileReference(Base):
         Index("ix_character_visual_profile_references_revision", "revision_id", "order_index"),
     )
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
-    revision_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("character_visual_profile_revisions.id", ondelete="CASCADE"), nullable=False, index=True)
+    revision_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("character_visual_profile_revisions.id", ondelete="CASCADE"), nullable=False)
     asset_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("character_reference_assets.id", ondelete="RESTRICT"), nullable=False)
     usage_role: Mapped[str] = mapped_column(String(32), nullable=False)
     order_index: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
