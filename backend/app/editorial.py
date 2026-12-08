@@ -518,7 +518,7 @@ def export_sequence(project_id: uuid.UUID, sequence_id: uuid.UUID, db: DbSession
     ]
     number = (db.scalar(select(func.max(EditExport.export_number)).where(EditExport.sequence_id == sequence.id)) or 0) + 1
     manifest = {
-         "format": "storyforge-edit-decision-list", "format_version": 4,
+         "format": "storyforge-edit-decision-list", "format_version": 5,
         "sequence_type": sequence.sequence_type,
         "project": {"id": str(project.id), "title": project.title, "format": project.format, "category": project.category},
         "sequence": {"id": str(sequence.id), "name": sequence.name, "revision": sequence.revision_number},
