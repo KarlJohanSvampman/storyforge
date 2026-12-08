@@ -294,3 +294,23 @@ The production audio timeline now supports two additional mix controls, stored o
 - **Dialogue-triggered music ducking:** a music track can use a dialogue or voiceover track as its sidechain source. Threshold, compression ratio, attack and release are configurable. The audio renderer applies sidechain compression to the music while retaining the dialogue track in the final mix. When a music track is soloed, its configured dialogue sidechain is retained as a sidechain-only input and is not mixed into the output a second time.
 
 API track reads and updates expose `gain_automation` and `ducking`. Validation requires strictly increasing keyframe times, bounded gains, and a dialogue/voiceover sidechain source from the same sequence. EDL exports and audio-render manifests snapshot both settings so later edits do not change previous renders.
+
+
+## M2.4.10 — Title cards, credits and subtitle typography
+
+Final Cut sequences now support independent full-frame title cards, separate from the video clip list:
+
+- Create, edit and remove opening titles, intertitles and closing credit cards.
+- Place each card at an absolute timeline start/end in milliseconds without trimming or modifying the underlying video.
+- Choose cinematic, minimal or credits typography presets, plus background and text colours.
+- Title cards are stored as sequence data and snapshotted into each immutable Final Cut render manifest.
+- The FFmpeg renderer applies full-frame colour backgrounds and centered title/subtitle typography only during each card's time range.
+- Final Cut export now supports subtitle font size, top/middle/bottom positioning, background-box opacity and text colour. These settings are captured in the render manifest and burned into the output MP4.
+
+API routes:
+- `GET /api/projects/{project_id}/edit-sequences/{sequence_id}/title-cards`
+- `POST /api/projects/{project_id}/edit-sequences/{sequence_id}/title-cards`
+- `PATCH /api/projects/{project_id}/edit-sequences/{sequence_id}/title-cards/{card_id}`
+- `DELETE /api/projects/{project_id}/edit-sequences/{sequence_id}/title-cards/{card_id}`
+
+Title-card edits increment the sequence revision. Render jobs retain the exact title-card and subtitle-style snapshot used to create each master.
