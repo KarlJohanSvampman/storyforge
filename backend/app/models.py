@@ -1087,7 +1087,7 @@ class EditSequenceItem(Base):
         UniqueConstraint("sequence_id", "item_order", name="uq_edit_sequence_items_order"),
         CheckConstraint("item_order >= 1", name="ck_edit_sequence_items_order"),
         CheckConstraint("in_ms >= 0 AND out_ms > in_ms", name="ck_edit_sequence_items_trim"),
-        CheckConstraint("transition IN ('cut', 'fade', 'dissolve')", name="ck_edit_sequence_items_transition"),
+        CheckConstraint("transition IN ('cut', 'fade', 'dissolve', 'wipeleft', 'wiperight', 'slideleft', 'slideright', 'smoothleft', 'smoothright', 'circleopen', 'circleclose', 'fadeblack', 'fadewhite', 'pixelize')", name="ck_edit_sequence_items_transition"),
         CheckConstraint("(take_id IS NOT NULL AND ai_production_job_id IS NULL AND production_video_asset_id IS NULL) OR (take_id IS NULL AND ai_production_job_id IS NOT NULL AND production_video_asset_id IS NULL) OR (take_id IS NULL AND ai_production_job_id IS NULL AND production_video_asset_id IS NOT NULL)", name="ck_edit_sequence_items_exactly_one_source"),
     )
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
