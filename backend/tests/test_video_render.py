@@ -175,6 +175,22 @@ def test_video_render_worker_persists_mp4_asset_and_authenticated_download(monke
     assert final_clip["production_video_asset_id"] == assets.json()[0]["id"]
     assert final_clip["source_in_ms"] == 100 and final_clip["source_out_ms"] == 900
 
+    subtitle_response = client.post(
+        f"/api/projects/{project_id}/edit-sequences/{final_cut_id}/subtitles",
+        json={"start_ms": 100, "end_ms": 700, "speaker": "Mara", "text": "We should get moving."},
+    )
+    assert subtitle_response.status_code == 201, subtitle_response.text
+    subtitle_id = subtitle_response.json()["id"]
+    subtitle_list = client.get(f"/api/projects/{project_id}/edit-sequences/{final_cut_id}/subtitles")
+    assert subtitle_list.status_code == 200
+    assert subtitle_list.json()[0]["text"] == "We should get moving."
+    subtitle_update = client.patch(
+        f"/api/projects/{project_id}/edit-sequences/{final_cut_id}/subtitles/{subtitle_id}",
+        json={"end_ms": 800},
+    )
+    assert subtitle_update.status_code == 200
+    assert subtitle_update.json()["end_ms"] == 800
+
     final_render = client.post(
         f"/api/projects/{project_id}/edit-sequences/{final_cut_id}/final-cut-renders",
         json={"resolution": "720p", "frame_rate": 30},
@@ -187,6 +203,8 @@ def test_video_render_worker_persists_mp4_asset_and_authenticated_download(monke
         assert final_job.render_manifest["width"] == 1280
         assert final_job.render_manifest["height"] == 720
         assert final_job.render_manifest["fps"] == 30
+        assert final_job.render_manifest["subtitles"][0]["text"] == "We should get moving."
+        assert final_job.render_manifest["subtitles"][0]["end_ms"] == 800
         final_snapshot = {
             "project_id": str(final_job.project_id), "sequence_id": str(final_job.sequence_id),
             "sequence_revision": final_job.sequence_revision, "title": final_job.title,
@@ -270,6 +288,9 @@ def test_final_cut_renderer_composes_transitions_titles_effects_and_audio(monkey
                 "duration_ms": 1000, "timeline_start_ms": 800, "transition": "dissolve",
                 "transition_duration_ms": 200, "title_overlay": "", "effects": {"grayscale": True},
             },
+        ],
+        "subtitles": [
+            {"start_ms": 200, "end_ms": 1300, "speaker": "Test", "text": "A subtitle overlay"},
         ],
         "audio_tracks": [
             {
