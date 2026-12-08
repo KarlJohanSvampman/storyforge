@@ -70,7 +70,7 @@ test("Swedish MFA inventory uses rounded and unrounded vowel visemes", () => {
     { phoneme: "a", start_ms: 300, end_ms: 360 },
   ], 20);
   assert.ok(track[0].channels.mouthPressLeft > 0.5);
-  assert.ok(track[3].channels.mouthSmileLeft > 0.3);
+  assert.ok(track[4].channels.mouthSmileLeft > 0.3);
   assert.ok(track[6].channels.mouthPucker > 0.5);
   assert.ok(track[9].channels.mouthPucker > 0.5);
   assert.ok(track[12].channels.mouthFunnel > 0.5);
@@ -89,9 +89,9 @@ test("Swedish MFA IPA case-folding covers central vowels and labiodental approxi
   assert.ok(track[0].channels.mouthSmileLeft > 0.3);
   assert.ok(track[3].channels.jawOpen > 0.5);
   assert.ok(track[6].channels.jawOpen > 0.5);
-  assert.ok(track[9].channels.mouthUpperUpLeft > 0.2);
-  assert.ok(track[12].channels.mouthSmileLeft > 0.3);
-  assert.ok(track[15].channels.mouthFunnel > 0.5);
+  assert.ok(track[10].channels.mouthUpperUpLeft > 0.2);
+  assert.ok(track[13].channels.mouthSmileLeft > 0.3);
+  assert.ok(track[16].channels.mouthFunnel > 0.5);
 });
 
 test("isolated English calibration labels produce expected mouth poses", () => {
