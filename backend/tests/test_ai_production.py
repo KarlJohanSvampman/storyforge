@@ -175,3 +175,82 @@ def test_ai_shot_package_versions_listing_and_project_boundaries(monkeypatch, tm
 
     invalid = client.post(url, json={**payload, "shot_key": "bad key"})
     assert invalid.status_code == 422
+
+
+def test_ai_shot_package_collects_synchronized_performance_and_audio_sources(monkeypatch, tmp_path):
+    monkeypatch.setenv("STORYFORGE_CAPTURE_DIR", str(tmp_path))
+    project_id, scene_id, character_id, run_id = _production_run("AI shot package performance sources")
+    run_response = client.get(f"/api/projects/{project_id}/scene-runs/{run_id}")
+    assert run_response.status_code == 200
+    cast_id = run_response.json()["cast_members"][0]["id"]
+
+    body = client.post(f"/api/projects/{project_id}/scene-runs/{run_id}/takes", json={
+        "title": "Mara body performance",
+        "cast_member_instance_id": cast_id,
+        "camera_snapshot": {"preset": "close", "lens_mm": 50},
+        "state_snapshot": {"blocking": "turns toward camera"},
+    })
+    assert body.status_code == 201, body.text
+    body_finalized = client.post(
+        f"/api/projects/{project_id}/takes/{body.json()['id']}/finalize",
+        json={"duration_ms": 1200},
+    )
+    assert body_finalized.status_code == 200, body_finalized.text
+
+    facial = client.post(f"/api/projects/{project_id}/facial-takes", json={
+        "scene_run_id": run_id,
+        "cast_member_instance_id": cast_id,
+        "title": "Mara facial performance",
+        "performer_consent_confirmed": True,
+    })
+    assert facial.status_code == 201, facial.text
+    chunk = client.post(f"/api/projects/{project_id}/facial-takes/{facial.json()['id']}/chunks", json={
+        "chunk_index": 0,
+        "samples": [
+            {"timestamp_ms": 0, "channels": {"jawOpen": 0.0}},
+            {"timestamp_ms": 40, "channels": {"jawOpen": 0.5}},
+        ],
+    })
+    assert chunk.status_code == 201, chunk.text
+    facial_finalized = client.post(
+        f"/api/projects/{project_id}/facial-takes/{facial.json()['id']}/finalize",
+        json={"duration_ms": 40, "sample_count": 2},
+    )
+    assert facial_finalized.status_code == 200, facial_finalized.text
+
+    composition = client.post(f"/api/projects/{project_id}/performance-compositions", json={
+        "scene_run_id": run_id,
+        "cast_member_instance_id": cast_id,
+        "body_take_id": body.json()["id"],
+        "facial_take_id": facial.json()["id"],
+        "body_offset_ms": 10,
+        "facial_offset_ms": 20,
+        "label": "Mara synchronized performance",
+    })
+    assert composition.status_code == 201, composition.text
+
+    audio = client.post(
+        f"/api/projects/{project_id}/production/media",
+        data={"title": "Station ambience", "duration_ms": 5000},
+        files={"file": ("station.wav", b"RIFFWAVE-audio-fixture", "audio/wav")},
+    )
+    assert audio.status_code == 201, audio.text
+
+    package = client.post(f"/api/projects/{project_id}/scene-runs/{run_id}/ai-shots", json={
+        "shot_key": "performance-close-up",
+        "shot_order": 3,
+        "title": "Mara reacts",
+        "duration_ms": 1200,
+        "audio_reference_asset_ids": [audio.json()["id"]],
+    })
+    assert package.status_code == 201, package.text
+    manifest = package.json()["manifest_json"]
+    assert len(manifest["performances"]) == 1
+    performance = manifest["performances"][0]
+    assert performance["body_offset_ms"] == 10
+    assert performance["facial_offset_ms"] == 20
+    assert performance["body"]["id"] == body.json()["id"]
+    assert performance["facial"]["id"] == facial.json()["id"]
+    assert performance["facial"]["capture_chunks"][0]["sha256"] == chunk.json()["sha256"]
+    assert manifest["audio"]["reference_assets"][0]["sha256"] == audio.json()["sha256"]
+    assert manifest["audio"]["reference_assets"][0]["download_url"].endswith(f"/{audio.json()['id']}/download")
