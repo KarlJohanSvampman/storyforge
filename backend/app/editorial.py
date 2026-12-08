@@ -273,6 +273,43 @@ def reorder_items(project_id: uuid.UUID, sequence_id: uuid.UUID, payload: EditSe
     return _read_sequence(db, sequence)
 
 
+@router.post(
+    "/api/projects/{project_id}/edit-sequences/{sequence_id}/subtitles/import",
+    response_model=list[SubtitleCueRead],
+    status_code=status.HTTP_201_CREATED,
+)
+def import_subtitle_cues(
+    project_id: uuid.UUID, sequence_id: uuid.UUID, payload: list[SubtitleCueCreate],
+    db: DbSession, user: CurrentUser,
+):
+    _editor(db, project_id, user.id, write=True)
+    sequence = _sequence(db, project_id, sequence_id)
+    if sequence.status != "draft":
+        raise HTTPException(status_code=409, detail="Only draft sequences can be edited.")
+    if not payload or len(payload) > 10000:
+        raise HTTPException(status_code=422, detail="Import between 1 and 10,000 subtitle cues.")
+    if any(cue.end_ms <= cue.start_ms or not cue.text.strip() for cue in payload):
+        raise HTTPException(status_code=422, detail="Every subtitle needs text and an end time after its start time.")
+    next_order = (db.scalar(select(func.max(SubtitleCue.cue_order)).where(
+        SubtitleCue.sequence_id == sequence.id,
+    )) or 0) + 1
+    rows = [
+        SubtitleCue(
+            sequence_id=sequence.id, cue_order=next_order + index,
+            start_ms=cue.start_ms, end_ms=cue.end_ms,
+            speaker=cue.speaker, text=cue.text,
+            created_by_user_id=user.id,
+        )
+        for index, cue in enumerate(payload)
+    ]
+    db.add_all(rows)
+    sequence.revision_number += 1
+    db.commit()
+    for row in rows:
+        db.refresh(row)
+    return [SubtitleCueRead.model_validate(row, from_attributes=True) for row in rows]
+
+
 @router.get(
     "/api/projects/{project_id}/edit-sequences/{sequence_id}/subtitles",
     response_model=list[SubtitleCueRead],
@@ -299,8 +336,8 @@ def create_subtitle_cue(
     sequence = _sequence(db, project_id, sequence_id)
     if sequence.status != "draft":
         raise HTTPException(status_code=409, detail="Only draft sequences can be edited.")
-    if payload.end_ms <= payload.start_ms:
-        raise HTTPException(status_code=422, detail="Subtitle end time must be after its start time.")
+    if payload.end_ms <= payload.start_ms or not payload.text.strip():
+        raise HTTPException(status_code=422, detail="Subtitle text is required and end time must be after start time.")
     cue_order = (db.scalar(select(func.max(SubtitleCue.cue_order)).where(
         SubtitleCue.sequence_id == sequence.id,
     )) or 0) + 1
@@ -336,8 +373,8 @@ def update_subtitle_cue(
     values = payload.model_dump(exclude_unset=True)
     start_ms = values.get("start_ms", cue.start_ms)
     end_ms = values.get("end_ms", cue.end_ms)
-    if end_ms <= start_ms:
-        raise HTTPException(status_code=422, detail="Subtitle end time must be after its start time.")
+    if end_ms <= start_ms or ("text" in values and not values["text"]):
+        raise HTTPException(status_code=422, detail="Subtitle text is required and end time must be after start time.")
     for key, value in values.items():
         if value is not None:
             setattr(cue, key, value)
