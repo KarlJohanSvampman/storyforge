@@ -143,7 +143,7 @@ def test_worker_gets_signed_pinned_media_and_can_upload_reviewable_video(monkeyp
     assert exported_clip["ai_production_job_id"] == job_id
     assert exported_clip["shot_key"] == "shot-01"
     assert exported_clip["download_url"].endswith(f"/{job_id}/output")
-    assert exported.json()["manifest"]["format_version"] == 4
+    assert exported.json()["manifest"]["format_version"] == 5
 
     references = client.get(f"/api/projects/{project_id}/characters/{character_id}/references")
     assert references.status_code == 200, references.text
