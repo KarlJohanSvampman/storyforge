@@ -78,7 +78,7 @@ def test_audio_asset_track_clip_and_edl_export(monkeypatch, tmp_path):
     export = client.post(f"/api/projects/{project_id}/edit-sequences/{sequence['id']}/export")
     assert export.status_code == 201, export.text
     manifest = export.json()["manifest"]
-    assert manifest["format_version"] == 4
+    assert manifest["format_version"] == 5
     assert manifest["audio_duration_ms"] == 4500
     assert manifest["audio_tracks"][0]["role"] == "music"
     assert manifest["audio_tracks"][0]["solo"] is True
