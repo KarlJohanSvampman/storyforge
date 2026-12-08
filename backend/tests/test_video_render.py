@@ -177,12 +177,16 @@ def test_video_render_worker_persists_mp4_asset_and_authenticated_download(monke
 
     final_render = client.post(
         f"/api/projects/{project_id}/edit-sequences/{final_cut_id}/final-cut-renders",
+        json={"resolution": "720p", "frame_rate": 30},
     )
     assert final_render.status_code == 202, final_render.text
     final_job_data = final_render.json()
     assert final_job_data["render_source"] == "final_cut"
     with SessionLocal() as db:
         final_job = db.get(VideoRenderJob, final_job_data["id"])
+        assert final_job.render_manifest["width"] == 1280
+        assert final_job.render_manifest["height"] == 720
+        assert final_job.render_manifest["fps"] == 30
         final_snapshot = {
             "project_id": str(final_job.project_id), "sequence_id": str(final_job.sequence_id),
             "sequence_revision": final_job.sequence_revision, "title": final_job.title,
