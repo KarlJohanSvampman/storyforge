@@ -119,7 +119,9 @@ def _track_read(db: Session, project_id: uuid.UUID, track: AudioTrack) -> AudioT
     return AudioTrackRead(
         id=track.id, sequence_id=track.sequence_id, name=track.name, role=track.role,
         track_order=track.track_order, gain=track.gain, pan=track.pan,
-        muted=track.muted, solo=track.solo, created_by_user_id=track.created_by_user_id,
+        muted=track.muted, solo=track.solo,
+        gain_automation=track.gain_automation or [], ducking=track.ducking,
+        created_by_user_id=track.created_by_user_id,
         created_at=track.created_at, updated_at=track.updated_at, clips=clips,
     )
 
@@ -220,10 +222,18 @@ def create_audio_track(project_id: uuid.UUID, sequence_id: uuid.UUID, payload: A
     name = payload.name.strip()
     if not name:
         raise HTTPException(status_code=422, detail="Audio track name cannot be blank.")
+    _validate_track_mix_settings(
+        db, sequence.id, payload.role, None,
+        [point.model_dump() for point in payload.gain_automation],
+        payload.ducking.model_dump(mode="json") if payload.ducking else None,
+    )
     order = (db.scalar(select(func.max(AudioTrack.track_order)).where(AudioTrack.sequence_id == sequence.id)) or 0) + 1
     track = AudioTrack(
         sequence_id=sequence.id, name=name, role=payload.role, track_order=order,
-        gain=payload.gain, pan=payload.pan, created_by_user_id=user.id,
+        gain=payload.gain, pan=payload.pan,
+        gain_automation=[point.model_dump() for point in payload.gain_automation],
+        ducking=payload.ducking.model_dump(mode="json") if payload.ducking else None,
+        created_by_user_id=user.id,
     )
     db.add(track)
     sequence.revision_number += 1
@@ -254,6 +264,10 @@ def update_audio_track(project_id: uuid.UUID, sequence_id: uuid.UUID, track_id: 
         values["name"] = values["name"].strip()
         if not values["name"]:
             raise HTTPException(status_code=422, detail="Audio track name cannot be blank.")
+    next_role = values.get("role", track.role)
+    next_automation = values.get("gain_automation", track.gain_automation or [])
+    next_ducking = values.get("ducking", track.ducking)
+    _validate_track_mix_settings(db, sequence.id, next_role, track.id, next_automation, next_ducking)
     for key, value in values.items():
         if value is not None:
             setattr(track, key, value)
@@ -296,6 +310,40 @@ def add_audio_clip(project_id: uuid.UUID, sequence_id: uuid.UUID, track_id: uuid
     sequence.revision_number += 1
     db.commit()
     return _track_read(db, project.id, db.get(AudioTrack, track.id))
+
+
+def _validate_track_mix_settings(
+    db: Session,
+    sequence_id: uuid.UUID,
+    role: str,
+    track_id: uuid.UUID | None,
+    automation: list[dict],
+    ducking: dict | None,
+) -> None:
+    if len(automation) > 200:
+        raise HTTPException(status_code=422, detail="A track can contain at most 200 gain automation keyframes.")
+    previous_time = -1
+    for point in automation:
+        time_ms = int(point.get("time_ms", -1))
+        gain = float(point.get("gain", -1))
+        if time_ms < 0 or time_ms <= previous_time or time_ms > 28_800_000 or not 0 <= gain <= 2:
+            raise HTTPException(status_code=422, detail="Gain automation keyframes must have strictly increasing times and gains between 0 and 2.")
+        previous_time = time_ms
+    if not ducking or not ducking.get("enabled", True):
+        return
+    if role != "music":
+        raise HTTPException(status_code=422, detail="Dialogue ducking can only be configured on a music track.")
+    try:
+        source_id = uuid.UUID(str(ducking.get("source_track_id")))
+    except (TypeError, ValueError):
+        raise HTTPException(status_code=422, detail="Ducking requires a valid dialogue source track.")
+    if track_id is not None and source_id == track_id:
+        raise HTTPException(status_code=422, detail="A track cannot duck against itself.")
+    source = db.scalar(select(AudioTrack).where(
+        AudioTrack.id == source_id, AudioTrack.sequence_id == sequence_id,
+    ))
+    if source is None or source.role not in ("dialogue", "voiceover"):
+        raise HTTPException(status_code=422, detail="Ducking source must be a dialogue or voiceover track in the same sequence.")
 
 
 def _validate_clip_range(source_in: int, source_out: int, fade_in: int, fade_out: int, asset_duration: int | None) -> None:
