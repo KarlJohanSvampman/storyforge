@@ -505,7 +505,9 @@ def export_sequence(project_id: uuid.UUID, sequence_id: uuid.UUID, db: DbSession
         audio_tracks.append({
             "id": str(track.id), "name": track.name, "role": track.role,
             "track_order": track.track_order, "gain": track.gain, "pan": track.pan,
-            "muted": track.muted, "solo": track.solo, "clips": audio_clips,
+            "muted": track.muted, "solo": track.solo,
+            "gain_automation": track.gain_automation or [], "ducking": track.ducking,
+            "clips": audio_clips,
         })
     subtitle_rows = db.scalars(select(SubtitleCue).where(
         SubtitleCue.sequence_id == sequence.id,
