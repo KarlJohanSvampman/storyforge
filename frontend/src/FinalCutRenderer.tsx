@@ -44,6 +44,10 @@ export default function FinalCutRenderer({
   const [error, setError] = useState("");
   const [resolution, setResolution] = useState<"720p" | "1080p" | "1440p" | "4k">("1080p");
   const [frameRate, setFrameRate] = useState<24 | 25 | 30 | 48 | 50 | 60>(24);
+  const [subtitleFontSize, setSubtitleFontSize] = useState(36);
+  const [subtitlePosition, setSubtitlePosition] = useState<"bottom" | "middle" | "top">("bottom");
+  const [subtitleBoxOpacity, setSubtitleBoxOpacity] = useState(0.72);
+  const [subtitleTextColor, setSubtitleTextColor] = useState("#ffffff");
   const onCompletedRef = useRef(onCompleted);
   const notifiedJobsRef = useRef(new Set<string>());
   useEffect(() => { onCompletedRef.current = onCompleted; }, [onCompleted]);
@@ -111,7 +115,7 @@ export default function FinalCutRenderer({
     try {
       const job = await api<VideoRenderJob>(
         `/api/projects/${projectId}/edit-sequences/${sequenceId}/final-cut-renders`,
-        { method: "POST", body: JSON.stringify({ resolution, frame_rate: frameRate }) },
+        { method: "POST", body: JSON.stringify({ resolution, frame_rate: frameRate, subtitle_font_size: subtitleFontSize, subtitle_position: subtitlePosition, subtitle_box_opacity: subtitleBoxOpacity, subtitle_text_color: subtitleTextColor }) },
       );
       setJobs(current => [job, ...current]);
       setActiveJobId(job.id);
@@ -145,6 +149,24 @@ export default function FinalCutRenderer({
         <select value={frameRate} disabled={!editable || busy || isProcessing} onChange={event => setFrameRate(Number(event.target.value) as typeof frameRate)}>
           {[24, 25, 30, 48, 50, 60].map(rate => <option key={rate} value={rate}>{rate} FPS</option>)}
         </select>
+      </label>
+    </div>
+    <div className="final-cut-subtitle-style">
+      <strong>Subtitle typography</strong>
+      <label>Font size
+        <input type="number" min="18" max="72" value={subtitleFontSize} disabled={!editable || busy || isProcessing} onChange={event => setSubtitleFontSize(Math.max(18, Math.min(72, Number(event.target.value))))} />
+      </label>
+      <label>Position
+        <select value={subtitlePosition} disabled={!editable || busy || isProcessing} onChange={event => setSubtitlePosition(event.target.value as typeof subtitlePosition)}>
+          <option value="bottom">Bottom</option><option value="middle">Middle</option><option value="top">Top</option>
+        </select>
+      </label>
+      <label>Box opacity
+        <input type="range" min="0" max="1" step="0.05" value={subtitleBoxOpacity} disabled={!editable || busy || isProcessing} onChange={event => setSubtitleBoxOpacity(Number(event.target.value))} />
+        <small>{Math.round(subtitleBoxOpacity * 100)}%</small>
+      </label>
+      <label>Text colour
+        <input type="color" value={subtitleTextColor} disabled={!editable || busy || isProcessing} onChange={event => setSubtitleTextColor(event.target.value)} />
       </label>
     </div>
     <div className="final-cut-render-actions">
