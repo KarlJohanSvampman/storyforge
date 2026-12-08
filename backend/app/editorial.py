@@ -5,11 +5,11 @@ from fastapi import APIRouter, HTTPException, status
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from .models import AIProductionJob, AIProductionShotPackage, AudioClip, AudioTrack, EditExport, EditSequence, EditSequenceItem, PerformanceTake, ProductionMediaAsset, ProductionVideoAsset, Project, SceneRun, StoryboardScene
+from .models import AIProductionJob, AIProductionShotPackage, AudioClip, AudioTrack, EditExport, EditSequence, EditSequenceItem, PerformanceTake, ProductionMediaAsset, ProductionVideoAsset, Project, SceneRun, StoryboardScene, SubtitleCue
 from .projects import CurrentUser, DbSession, _membership, _project_or_404
 from .schemas import (
     EditExportRead, EditSequenceCreate, EditSequenceItemCreate, EditSequenceItemRead,
-    EditSequenceItemUpdate, EditSequenceRead, EditSequenceReorder,
+    EditSequenceItemUpdate, EditSequenceRead, EditSequenceReorder, SubtitleCueCreate, SubtitleCueRead, SubtitleCueUpdate,
 )
 
 router = APIRouter(tags=["editorial assembly"])
@@ -271,6 +271,102 @@ def reorder_items(project_id: uuid.UUID, sequence_id: uuid.UUID, payload: EditSe
     sequence.revision_number += 1
     db.commit(); db.refresh(sequence)
     return _read_sequence(db, sequence)
+
+
+@router.get(
+    "/api/projects/{project_id}/edit-sequences/{sequence_id}/subtitles",
+    response_model=list[SubtitleCueRead],
+)
+def list_subtitle_cues(project_id: uuid.UUID, sequence_id: uuid.UUID, db: DbSession, user: CurrentUser):
+    _editor(db, project_id, user.id)
+    sequence = _sequence(db, project_id, sequence_id)
+    rows = db.scalars(select(SubtitleCue).where(
+        SubtitleCue.sequence_id == sequence.id,
+    ).order_by(SubtitleCue.start_ms, SubtitleCue.cue_order)).all()
+    return [SubtitleCueRead.model_validate(row, from_attributes=True) for row in rows]
+
+
+@router.post(
+    "/api/projects/{project_id}/edit-sequences/{sequence_id}/subtitles",
+    response_model=SubtitleCueRead,
+    status_code=status.HTTP_201_CREATED,
+)
+def create_subtitle_cue(
+    project_id: uuid.UUID, sequence_id: uuid.UUID, payload: SubtitleCueCreate,
+    db: DbSession, user: CurrentUser,
+):
+    _editor(db, project_id, user.id, write=True)
+    sequence = _sequence(db, project_id, sequence_id)
+    if sequence.status != "draft":
+        raise HTTPException(status_code=409, detail="Only draft sequences can be edited.")
+    if payload.end_ms <= payload.start_ms:
+        raise HTTPException(status_code=422, detail="Subtitle end time must be after its start time.")
+    cue_order = (db.scalar(select(func.max(SubtitleCue.cue_order)).where(
+        SubtitleCue.sequence_id == sequence.id,
+    )) or 0) + 1
+    cue = SubtitleCue(
+        sequence_id=sequence.id, cue_order=cue_order,
+        start_ms=payload.start_ms, end_ms=payload.end_ms,
+        speaker=payload.speaker, text=payload.text,
+        created_by_user_id=user.id,
+    )
+    db.add(cue)
+    sequence.revision_number += 1
+    db.commit(); db.refresh(cue)
+    return SubtitleCueRead.model_validate(cue, from_attributes=True)
+
+
+@router.patch(
+    "/api/projects/{project_id}/edit-sequences/{sequence_id}/subtitles/{cue_id}",
+    response_model=SubtitleCueRead,
+)
+def update_subtitle_cue(
+    project_id: uuid.UUID, sequence_id: uuid.UUID, cue_id: uuid.UUID,
+    payload: SubtitleCueUpdate, db: DbSession, user: CurrentUser,
+):
+    _editor(db, project_id, user.id, write=True)
+    sequence = _sequence(db, project_id, sequence_id)
+    if sequence.status != "draft":
+        raise HTTPException(status_code=409, detail="Only draft sequences can be edited.")
+    cue = db.scalar(select(SubtitleCue).where(
+        SubtitleCue.id == cue_id, SubtitleCue.sequence_id == sequence.id,
+    ))
+    if cue is None:
+        raise HTTPException(status_code=404, detail="Subtitle cue not found.")
+    values = payload.model_dump(exclude_unset=True)
+    start_ms = values.get("start_ms", cue.start_ms)
+    end_ms = values.get("end_ms", cue.end_ms)
+    if end_ms <= start_ms:
+        raise HTTPException(status_code=422, detail="Subtitle end time must be after its start time.")
+    for key, value in values.items():
+        if value is not None:
+            setattr(cue, key, value)
+    sequence.revision_number += 1
+    db.commit(); db.refresh(cue)
+    return SubtitleCueRead.model_validate(cue, from_attributes=True)
+
+
+@router.delete(
+    "/api/projects/{project_id}/edit-sequences/{sequence_id}/subtitles/{cue_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+)
+def delete_subtitle_cue(
+    project_id: uuid.UUID, sequence_id: uuid.UUID, cue_id: uuid.UUID,
+    db: DbSession, user: CurrentUser,
+):
+    _editor(db, project_id, user.id, write=True)
+    sequence = _sequence(db, project_id, sequence_id)
+    if sequence.status != "draft":
+        raise HTTPException(status_code=409, detail="Only draft sequences can be edited.")
+    cue = db.scalar(select(SubtitleCue).where(
+        SubtitleCue.id == cue_id, SubtitleCue.sequence_id == sequence.id,
+    ))
+    if cue is None:
+        raise HTTPException(status_code=404, detail="Subtitle cue not found.")
+    db.delete(cue)
+    sequence.revision_number += 1
+    db.commit()
+    return None
 
 
 @router.post("/api/projects/{project_id}/edit-sequences/{sequence_id}/export", response_model=EditExportRead, status_code=status.HTTP_201_CREATED)
