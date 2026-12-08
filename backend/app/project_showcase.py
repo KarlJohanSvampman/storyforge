@@ -149,3 +149,182 @@ def update_project_showcase_settings(project_id: uuid.UUID, payload: ShowcasePro
     db.commit()
     db.refresh(profile)
     return _profile_settings(profile, db)
+
+
+@router.get("/api/public/projects")
+def list_public_project_showcases(
+    db: DbSession,
+    genre: str | None = Query(default=None, max_length=80),
+    category: str | None = Query(default=None, max_length=20),
+    format: str | None = Query(default=None, max_length=20),
+    limit: int = Query(default=40, ge=1, le=100),
+    offset: int = Query(default=0, ge=0, le=10000),
+):
+    statement = select(ProjectShowcaseProfile, Project).join(
+        Project, Project.id == ProjectShowcaseProfile.project_id
+    ).where(ProjectShowcaseProfile.visibility == "public")
+    if genre and genre.strip():
+        statement = statement.where(Project.genre.ilike(f"%{genre.strip()}%"))
+    if category in {"fiction", "documentary"}:
+        statement = statement.where(Project.category == category)
+    if format in {"movie", "tv_series"}:
+        statement = statement.where(Project.format == format)
+    rows = db.execute(statement.order_by(ProjectShowcaseProfile.updated_at.desc()).limit(limit).offset(offset)).all()
+    return [{
+        "slug": profile.slug, "title": project.title, "tagline": profile.tagline,
+        "synopsis": profile.synopsis, "genre": project.genre, "category": project.category,
+        "format": project.format, "profile_url": f"/projects/{profile.slug}",
+        "trailer_count": len(profile.selected_trailer_ids or []),
+        "screenshot_count": len(profile.screenshots or []),
+    } for profile, project in rows]
+
+
+@router.get("/api/public/projects/{slug}")
+def get_public_project_showcase(slug: str, db: DbSession):
+    profile = _profile_by_slug(db, slug)
+    project = db.get(Project, profile.project_id)
+    if project is None:
+        raise HTTPException(status_code=404, detail="Project profile not found.")
+    owner = db.get(User, project.owner_user_id)
+    consents = db.scalars(select(ProjectCreditConsent).where(
+        ProjectCreditConsent.project_id == project.id,
+        ProjectCreditConsent.revoked_at.is_(None),
+    ).order_by(ProjectCreditConsent.category, ProjectCreditConsent.role_label, ProjectCreditConsent.public_name)).all()
+    credits = [{"category": item.category, "role_label": item.role_label, "public_name": item.public_name}
+               for item in consents]
+    trailers = []
+    for asset_id in profile.selected_trailer_ids or []:
+        try:
+            asset = _validated_video(db, project.id, uuid.UUID(str(asset_id)))
+        except (HTTPException, ValueError):
+            continue
+        trailers.append({"id": str(asset.id), "title": asset.title, "duration_ms": asset.duration_ms,
+            "width": asset.width, "height": asset.height,
+            "video_url": f"/api/public/projects/{profile.slug}/trailers/{asset.id}"})
+    screenshots = [{
+        "index": index, "caption": item.get("caption", ""),
+        "image_url": f"/api/public/projects/{profile.slug}/screenshots/{index}",
+    } for index, item in enumerate(profile.screenshots or [])]
+    return {
+        "slug": profile.slug, "visibility": profile.visibility,
+        "title": project.title, "tagline": profile.tagline, "synopsis": profile.synopsis,
+        "logline": project.logline, "genre": project.genre, "category": project.category,
+        "format": project.format, "creator_name": owner.display_name if owner else "StoryForge creator",
+        "credits": credits, "trailers": trailers, "screenshots": screenshots,
+        "idea_feedback": _feedback_summary(db, profile.id, "idea", None),
+    }
+
+
+@router.get("/api/public/projects/{slug}/trailers/{asset_id}")
+def get_public_project_trailer(slug: str, asset_id: uuid.UUID, db: DbSession):
+    profile = _profile_by_slug(db, slug)
+    if str(asset_id) not in {str(item) for item in (profile.selected_trailer_ids or [])}:
+        raise HTTPException(status_code=404, detail="Trailer not found.")
+    asset = _validated_video(db, profile.project_id, asset_id)
+    return FileResponse(_safe_path(asset.storage_key), media_type="video/mp4",
+        filename=f"{profile.slug}-trailer-{str(asset.id)[:8]}.mp4",
+        headers={"Cache-Control": "public, max-age=3600", "Accept-Ranges": "bytes"})
+
+
+@router.get("/api/public/projects/{slug}/screenshots/{index}")
+def get_public_project_screenshot(slug: str, index: int, db: DbSession):
+    profile = _profile_by_slug(db, slug)
+    screenshots = profile.screenshots or []
+    if index < 0 or index >= len(screenshots):
+        raise HTTPException(status_code=404, detail="Screenshot not found.")
+    item = screenshots[index]
+    asset = _validated_video(db, profile.project_id, uuid.UUID(str(item["asset_id"])))
+    path = _safe_path(asset.storage_key)
+    try:
+        result = subprocess.run([
+            "ffmpeg", "-hide_banner", "-loglevel", "error", "-ss",
+            f"{int(item['time_ms']) / 1000:.3f}", "-i", str(path),
+            "-frames:v", "1", "-f", "image2pipe", "-vcodec", "mjpeg", "-",
+        ], check=True, capture_output=True, timeout=30)
+    except (OSError, subprocess.SubprocessError):
+        raise HTTPException(status_code=503, detail="Screenshot frame could not be generated.")
+    if not result.stdout:
+        raise HTTPException(status_code=404, detail="Screenshot frame is unavailable.")
+    return Response(result.stdout, media_type="image/jpeg", headers={"Cache-Control": "public, max-age=86400"})
+
+
+def _feedback_target(db: Session, profile: ProjectShowcaseProfile, subject_type: str, trailer_asset_id: uuid.UUID | None):
+    if subject_type == "idea":
+        if trailer_asset_id is not None:
+            raise HTTPException(status_code=422, detail="Idea feedback cannot target a trailer.")
+        return "idea", None
+    if subject_type != "trailer" or trailer_asset_id is None:
+        raise HTTPException(status_code=422, detail="Trailer feedback requires a selected trailer.")
+    if str(trailer_asset_id) not in {str(item) for item in (profile.selected_trailer_ids or [])}:
+        raise HTTPException(status_code=404, detail="Trailer not found.")
+    _validated_video(db, profile.project_id, trailer_asset_id)
+    return str(trailer_asset_id), trailer_asset_id
+
+
+def _feedback_summary(db: Session, profile_id: uuid.UUID, subject_type: str, trailer_asset_id: uuid.UUID | None):
+    subject_key = "idea" if subject_type == "idea" else str(trailer_asset_id)
+    counts = db.execute(select(func.count(ShowcaseRating.id), func.avg(ShowcaseRating.score)).where(
+        ShowcaseRating.profile_id == profile_id, ShowcaseRating.subject_type == subject_type,
+        ShowcaseRating.subject_key == subject_key,
+    )).one()
+    reviews = db.scalars(select(ShowcaseReview).where(
+        ShowcaseReview.profile_id == profile_id, ShowcaseReview.subject_type == subject_type,
+        ShowcaseReview.subject_key == subject_key, ShowcaseReview.status == "visible",
+    ).order_by(ShowcaseReview.created_at.desc()).limit(50)).all()
+    output_reviews = []
+    for review in reviews:
+        author = db.get(User, review.user_id)
+        output_reviews.append({"id": str(review.id), "body": review.body,
+            "author_name": author.display_name if author else "StoryForge member",
+            "created_at": review.created_at.isoformat() if review.created_at else None})
+    return {"rating_count": int(counts[0] or 0),
+        "average_score": round(float(counts[1]), 2) if counts[1] is not None else None,
+        "reviews": output_reviews}
+
+
+@router.get("/api/public/projects/{slug}/feedback")
+def get_public_project_feedback(
+    slug: str, db: DbSession,
+    subject_type: str = Query(default="idea", pattern="^(idea|trailer)$"),
+    trailer_asset_id: uuid.UUID | None = None,
+):
+    profile = _profile_by_slug(db, slug)
+    _, trailer_id = _feedback_target(db, profile, subject_type, trailer_asset_id)
+    return _feedback_summary(db, profile.id, subject_type, trailer_id)
+
+
+@router.put("/api/public/projects/{slug}/rating")
+def upsert_public_project_rating(slug: str, payload: ShowcaseRatingUpsert, db: DbSession, user: CurrentUser):
+    profile = _profile_by_slug(db, slug)
+    subject_key, trailer_id = _feedback_target(db, profile, payload.subject_type, payload.trailer_asset_id)
+    rating = db.scalar(select(ShowcaseRating).where(
+        ShowcaseRating.profile_id == profile.id, ShowcaseRating.user_id == user.id,
+        ShowcaseRating.subject_key == subject_key,
+    ))
+    if rating is None:
+        db.add(ShowcaseRating(profile_id=profile.id, user_id=user.id,
+            subject_type=payload.subject_type, subject_key=subject_key,
+            trailer_asset_id=trailer_id, score=payload.score))
+    else:
+        rating.score = payload.score
+    db.commit()
+    return {"saved": True, "score": payload.score, "subject_type": payload.subject_type}
+
+
+@router.put("/api/public/projects/{slug}/review")
+def upsert_public_project_review(slug: str, payload: ShowcaseReviewUpsert, db: DbSession, user: CurrentUser):
+    profile = _profile_by_slug(db, slug)
+    subject_key, trailer_id = _feedback_target(db, profile, payload.subject_type, payload.trailer_asset_id)
+    review = db.scalar(select(ShowcaseReview).where(
+        ShowcaseReview.profile_id == profile.id, ShowcaseReview.user_id == user.id,
+        ShowcaseReview.subject_key == subject_key,
+    ))
+    if review is None:
+        db.add(ShowcaseReview(profile_id=profile.id, user_id=user.id,
+            subject_type=payload.subject_type, subject_key=subject_key,
+            trailer_asset_id=trailer_id, body=payload.body))
+    else:
+        review.body = payload.body
+        review.status = "visible"
+    db.commit()
+    return {"saved": True, "subject_type": payload.subject_type}
