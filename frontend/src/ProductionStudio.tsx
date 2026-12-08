@@ -38,7 +38,7 @@ type Take = {
 type EditItem = { id: string; take_id: string | null; ai_production_job_id?: string | null; scene_id: string | null; item_order: number; in_ms: number; out_ms: number; transition: string; title_overlay: string; effects: Record<string, unknown>; audio_cue: string };
 type ApprovedAIVideo = { id: string; package_id: string; shot_key: string; title: string; filename: string; duration_ms: number | null; width: number | null; height: number | null; provider_name: string | null; model_name: string | null; download_url: string };
 type EditItemDraft = { in_ms: string; out_ms: string; transition: "cut" | "fade" | "dissolve"; title_overlay: string; effects: string; audio_cue: string };
-type EditSequence = { id: string; name: string; status: string; revision_number: number; items: EditItem[] };
+type EditSequence = { id: string; name: string; sequence_type: "production" | "final_cut"; status: string; revision_number: number; items: EditItem[] };
 type Lease = { id: string; lease_token: string; expires_at: string; authority_epoch: number };
 type Props = { projectId: string; phase: string; scenes: SceneOption[]; members: Member[]; currentUserId: string | null; canManage: boolean; onPhaseChanged: () => Promise<void> };
 
@@ -67,6 +67,7 @@ export default function ProductionStudio({ projectId, phase, scenes, members, cu
   const [selectedSequenceId, setSelectedSequenceId] = useState("");
   const [sceneId, setSceneId] = useState("");
   const [sequenceName, setSequenceName] = useState("Assembly 01");
+  const [sequenceType, setSequenceType] = useState<"production" | "final_cut">("production");
   const [takeTitle, setTakeTitle] = useState("Take");
   const [eventType, setEventType] = useState<"transform" | "gesture" | "expression" | "voice_marker" | "camera" | "cue">("cue");
   const [eventTimestamp, setEventTimestamp] = useState("0");
@@ -384,9 +385,9 @@ export default function ProductionStudio({ projectId, phase, scenes, members, cu
     event.preventDefault();
     await perform(async () => {
       const created = await api<EditSequence>(`${root(projectId)}/edit-sequences`, {
-        method: "POST", body: JSON.stringify({ name: sequenceName }),
+        method: "POST", body: JSON.stringify({ name: sequenceName, sequence_type: sequenceType }),
       });
-      await refresh(); setSelectedSequenceId(created.id);
+      await refresh(); setSelectedSequenceId(created.id); setSequenceType("production");
     }, "Edit sequence created.");
   }
 
@@ -645,12 +646,16 @@ export default function ProductionStudio({ projectId, phase, scenes, members, cu
         <div className="casting-panel-heading"><div><div className="section-kicker">M3 · NON-DESTRUCTIVE EDITING</div><h3>Assembly timeline</h3></div><Film size={17} /></div>
         {writable && <form className="production-inline-form" onSubmit={createSequence}>
           <input value={sequenceName} onChange={event => setSequenceName(event.target.value)} aria-label="New edit sequence name" placeholder="Sequence name" />
+          <select aria-label="New sequence type" value={sequenceType} onChange={event => setSequenceType(event.target.value as "production" | "final_cut")}>
+            <option value="production">Production edit · takes + rendered clips</option>
+            <option value="final_cut">Final Cut · rendered clips only</option>
+          </select>
           <button className="secondary-button" disabled={busy || !sequenceName.trim()}><Plus size={12} /> New sequence</button>
         </form>}
-        <label className="production-select-label">Edit sequence<select value={selectedSequenceId} onChange={event => setSelectedSequenceId(event.target.value)}><option value="">Choose sequence</option>{sequences.map(item => <option key={item.id} value={item.id}>{item.name} · Rev {item.revision_number}</option>)}</select></label>
+        <label className="production-select-label">Edit sequence<select value={selectedSequenceId} onChange={event => setSelectedSequenceId(event.target.value)}><option value="">Choose sequence</option>{sequences.map(item => <option key={item.id} value={item.id}>{item.name} · {item.sequence_type === "final_cut" ? "Final Cut" : "Production"} · Rev {item.revision_number}</option>)}</select></label>
         {selectedSequence && <>
-          <div className="production-sequence-heading"><strong>{selectedSequence.name}</strong><span>Revision {selectedSequence.revision_number} · {selectedSequence.items.length} clips</span></div>
-          {writable && selectedTake?.status === "selected" && !!selectedTake.duration_ms && <button className="secondary-button" disabled={busy || selectedSequence.status !== "draft"} onClick={addSelectedTake}><Plus size={12} /> Add selected take to timeline</button>}
+          <div className="production-sequence-heading"><strong>{selectedSequence.name} · {selectedSequence.sequence_type === "final_cut" ? "Final Cut" : "Production Edit"}</strong><span>Revision {selectedSequence.revision_number} · {selectedSequence.items.length} clips</span></div>
+          {writable && selectedSequence.sequence_type !== "final_cut" && selectedTake?.status === "selected" && !!selectedTake.duration_ms && <button className="secondary-button" disabled={busy || selectedSequence.status !== "draft"} onClick={addSelectedTake}><Plus size={12} /> Add selected take to timeline</button>}
           {writable && selectedSequence.status === "draft" && approvedAIVideos.length > 0 && <div className="approved-ai-sources">
             <strong>Approved AI-generated footage</strong>
             {approvedAIVideos.map(source => <div className="approved-ai-source" key={source.id}>
@@ -659,7 +664,7 @@ export default function ProductionStudio({ projectId, phase, scenes, members, cu
             </div>)}
           </div>}
           <div className="edit-timeline">
-            {selectedSequence.items.length === 0 && <p className="muted-note">Add a selected take or approved AI-generated shot to this sequence.</p>}
+            {selectedSequence.items.length === 0 && <p className="muted-note">{selectedSequence.sequence_type === "final_cut" ? "Add approved rendered shots only. Raw takes and previs are intentionally excluded." : "Add a selected take or approved AI-generated shot to this sequence."}</p>}
             {[...selectedSequence.items].sort((a,b) => a.item_order-b.item_order).map(item => {
               const take = item.take_id ? takes.find(row => row.id === item.take_id) : null;
               const aiSource = item.ai_production_job_id ? approvedAIVideos.find(row => row.id === item.ai_production_job_id) : null;
@@ -681,21 +686,24 @@ export default function ProductionStudio({ projectId, phase, scenes, members, cu
           </div>
           {writable && selectedSequence.items.length > 0 && <button className="primary-button" disabled={busy} onClick={exportSequence}><Download size={13} /> Export edit decision list</button>}
           {exportManifest && <p className="muted-note">Last export: {exportManifest.duration_ms} ms · {exportManifest.clips?.length || 0} clips. Manifest downloaded as JSON.</p>}
-          <p className="muted-note">The timeline references immutable selected takes and approved AI-generated video outputs. Trims and editorial instructions never modify the original source footage or previs.</p>
+          <p className="muted-note">{selectedSequence.sequence_type === "final_cut" ? "Final Cut contains only approved rendered video. Raw takes, 3D previs and unapproved generations cannot enter this sequence." : "The production edit can combine immutable selected takes and approved AI-generated video outputs. Trims never modify source footage or previs."}</p>
           <AudioTimeline
             projectId={projectId}
             sequenceId={selectedSequence.id}
             editable={writable && selectedSequence.status === "draft"}
             videoDurationMs={selectedSequence.items.reduce((total, item) => total + item.out_ms - item.in_ms, 0)}
           />
-          <ProductionVideoExport
+          {selectedSequence.sequence_type === "production" ? <ProductionVideoExport
             projectId={projectId}
             sequenceId={selectedSequence.id}
             sequenceName={selectedSequence.name}
             sequenceRevision={selectedSequence.revision_number}
             items={selectedSequence.items}
             scenes={scenes}
-          />
+          /> : <div className="final-cut-render-notice">
+            <strong>Final Cut workspace</strong>
+            <p>Only approved, AI-rendered clips can be assembled here. Add shots, trim them, arrange the cut and mix audio independently from the production/previs edit. Final master video rendering is the next pipeline stage.</p>
+          </div>}
         </>}
       </section>
     </div>
