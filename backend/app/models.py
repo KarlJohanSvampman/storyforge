@@ -1639,3 +1639,34 @@ class AIProductionShotPackage(Base):
     manifest_sha256: Mapped[str] = mapped_column(String(64), nullable=False)
     created_by_user_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("users.id", ondelete="RESTRICT"), nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+
+class AIProductionJob(Base):
+    """Durable queue entry for one generation attempt against an immutable shot package."""
+    __tablename__ = "ai_production_jobs"
+    __table_args__ = (
+        CheckConstraint("status IN ('queued', 'claimed', 'processing', 'review', 'approved', 'rejected', 'failed', 'cancel_requested', 'cancelled')", name="ck_ai_production_job_status"),
+        CheckConstraint("progress >= 0 AND progress <= 100", name="ck_ai_production_job_progress"),
+        UniqueConstraint("idempotency_key", name="uq_ai_production_job_idempotency"),
+        Index("ix_ai_production_jobs_project_created", "project_id", "created_at"),
+        Index("ix_ai_production_jobs_status_created", "status", "created_at"),
+        Index("ix_ai_production_jobs_package_attempt", "package_id", "attempt"),
+    )
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    project_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("projects.id", ondelete="CASCADE"), nullable=False, index=True)
+    package_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("ai_production_shot_packages.id", ondelete="RESTRICT"), nullable=False, index=True)
+    attempt: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    idempotency_key: Mapped[str] = mapped_column(String(160), nullable=False)
+    status: Mapped[str] = mapped_column(String(24), nullable=False, default="queued")
+    progress: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    remote_job_id: Mapped[str | None] = mapped_column(String(200), nullable=True, index=True)
+    provider_name: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    model_name: Mapped[str | None] = mapped_column(String(160), nullable=True)
+    result_json: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    error_message: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    created_by_user_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("users.id", ondelete="RESTRICT"), nullable=False)
+    reviewed_by_user_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    claimed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
