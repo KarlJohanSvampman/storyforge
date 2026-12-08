@@ -2385,3 +2385,50 @@ class CharacterVisualProfileRead(BaseModel):
     references: list[CharacterVisualProfileReferenceRead] = Field(default_factory=list)
     created_by_user_id: uuid.UUID
     created_at: datetime
+
+
+class AIProductionShotCreate(BaseModel):
+    shot_key: str = Field(min_length=1, max_length=100)
+    shot_order: int = Field(ge=1, le=9999)
+    title: str = Field(min_length=1, max_length=200)
+    duration_ms: int = Field(gt=0, le=600000)
+    shot_intent: str = Field(default="", max_length=10000)
+    prompt: str = Field(default="", max_length=20000)
+    camera_spec: dict = Field(default_factory=dict)
+    generation_constraints: dict = Field(default_factory=dict)
+    performance_composition_revision_ids: list[uuid.UUID] = Field(default_factory=list, max_length=100)
+    continuity_reference_asset_ids: list[uuid.UUID] = Field(default_factory=list, max_length=100)
+    production_asset_ids: list[uuid.UUID] = Field(default_factory=list, max_length=100)
+    previs_video_asset_ids: list[uuid.UUID] = Field(default_factory=list, max_length=20)
+
+    @field_validator("shot_key", "title")
+    @classmethod
+    def clean_shot_labels(cls, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("Shot key and title cannot be blank.")
+        return cleaned
+
+    @field_validator("shot_key")
+    @classmethod
+    def validate_shot_key(cls, value: str) -> str:
+        import re
+        if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,99}", value):
+            raise ValueError("Shot key may contain letters, numbers, dots, underscores and hyphens.")
+        return value
+
+
+class AIProductionShotPackageRead(BaseModel):
+    id: uuid.UUID
+    project_id: uuid.UUID
+    scene_run_id: uuid.UUID
+    shot_key: str
+    shot_order: int
+    revision: int
+    title: str
+    duration_ms: int
+    status: Literal["prepared", "queued", "processing", "generated", "approved", "rejected"]
+    manifest_json: dict
+    manifest_sha256: str
+    created_by_user_id: uuid.UUID
+    created_at: datetime
