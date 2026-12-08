@@ -61,7 +61,7 @@ def _validated_video(db: Session, project_id: uuid.UUID, asset_id: uuid.UUID) ->
     if (job is None or job.sequence_id != asset.sequence_id
         or job.sequence_revision != asset.sequence_revision
         or job.output_sha256 != asset.sha256 or job.output_storage_key != asset.storage_key
-        or job.output_size_bytes != asset.size_bytes or job.output_content_type != asset.content_type):
+        or job.output_size_bytes != asset.size_bytes or job.output_content_type != asset.content_type\n        or job.duration_ms != asset.duration_ms or job.width != asset.width or job.height != asset.height):
         raise HTTPException(status_code=409, detail="The selected video does not match a completed render.")
     path = _safe_path(asset.storage_key)
     if not path.is_file():
@@ -191,8 +191,20 @@ def get_public_project_showcase(slug: str, db: DbSession):
         ProjectCreditConsent.project_id == project.id,
         ProjectCreditConsent.revoked_at.is_(None),
     ).order_by(ProjectCreditConsent.category, ProjectCreditConsent.role_label, ProjectCreditConsent.public_name)).all()
-    credits = [{"category": item.category, "role_label": item.role_label, "public_name": item.public_name}
-               for item in consents]
+    credits = []
+    for item in consents:
+        credit = {"category": item.category, "role_label": item.role_label, "public_name": item.public_name}
+        if item.category == "cast":
+            assignment = db.scalar(select(CastingAssignment).where(
+                CastingAssignment.project_id == project.id,
+                CastingAssignment.actor_id == item.actor_id,
+                CastingAssignment.status == "active",
+            ))
+            if assignment is None:
+                continue
+            character = db.get(ProjectCharacter, assignment.character_id)
+            credit["character_name"] = character.name if character else None
+        credits.append(credit)
     trailers = []
     for asset_id in profile.selected_trailer_ids or []:
         try:
