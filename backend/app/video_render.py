@@ -391,8 +391,14 @@ def create_final_cut_render(
         AudioTrack.sequence_id == sequence.id,
     ).order_by(AudioTrack.track_order, AudioTrack.created_at)).all()
     has_solo = any(track.solo for track in track_rows)
+    ducking_source_ids = {
+        str((track.ducking or {}).get("source_track_id"))
+        for track in track_rows
+        if track.role == "music" and track.ducking and track.ducking.get("enabled", True)
+    }
     for track in track_rows:
-        if track.muted or (has_solo and not track.solo):
+        sidechain_only = str(track.id) in ducking_source_ids and (track.muted or (has_solo and not track.solo))
+        if (track.muted and not sidechain_only) or (has_solo and not track.solo and not sidechain_only):
             continue
         rows = db.execute(
             select(AudioClip, ProductionMediaAsset)
@@ -418,7 +424,13 @@ def create_final_cut_render(
                 "gain": audio_clip.gain, "fade_in_ms": audio_clip.fade_in_ms, "fade_out_ms": audio_clip.fade_out_ms,
             })
         if audio_clips:
-            audio_tracks.append({"name": track.name, "gain": track.gain, "pan": track.pan, "clips": audio_clips})
+            audio_tracks.append({
+                "id": str(track.id), "name": track.name, "role": track.role,
+                "gain": track.gain, "pan": track.pan,
+                "gain_automation": track.gain_automation or [],
+                "ducking": track.ducking, "sidechain_only": sidechain_only,
+                "clips": audio_clips,
+            })
 
     total_duration_ms = cursor_ms
     if total_duration_ms <= 0 or total_duration_ms > MAX_VIDEO_DURATION_MS:
