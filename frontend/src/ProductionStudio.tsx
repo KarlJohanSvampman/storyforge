@@ -701,8 +701,10 @@ export default function ProductionStudio({ projectId, phase, scenes, members, cu
             items={selectedSequence.items}
             scenes={scenes}
           /> : <div className="final-cut-render-notice">
-            <strong>Final Cut workspace</strong>
-            <p>Only approved, AI-rendered clips can be assembled here. Add shots, trim them, arrange the cut and mix audio independently from the production/previs edit. Final master video rendering is the next pipeline stage.</p>
+            <strong>{selectedSequence.sequence_type === "final_cut" ? "Final Cut workspace" : "Rendered clips in this edit"}</strong>
+            <p>{selectedSequence.sequence_type === "final_cut"
+              ? "Only approved, AI-rendered clips can be assembled here. Add shots, trim them, arrange the cut and mix audio independently from the production/previs edit. Final master video rendering is the next pipeline stage."
+              : "This production edit contains rendered footage. Use a Final Cut sequence for a rendered-only assembly; the previs renderer is reserved for sequences made entirely from performance takes."}</p>
           </div>}
         </>}
       </section>
