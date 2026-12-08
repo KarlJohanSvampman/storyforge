@@ -1752,6 +1752,7 @@ class PerformanceTakeSelect(BaseModel):
 
 class EditSequenceCreate(BaseModel):
     name: str = Field(min_length=1, max_length=160)
+    sequence_type: Literal["production", "final_cut"] = "production"
 
     @field_validator("name")
     @classmethod
@@ -1803,6 +1804,7 @@ class EditSequenceRead(BaseModel):
     id: uuid.UUID
     project_id: uuid.UUID
     name: str
+    sequence_type: Literal["production", "final_cut"] = "production"
     status: str
     revision_number: int
     created_by_user_id: uuid.UUID
