@@ -233,7 +233,7 @@ export default function CharacterVisualIdentityPanel({ projectId, characters, ca
           {assets.map(asset => <label className="character-reference-row" key={asset.id}>
             <input type="checkbox" checked={selectedAssetIds.includes(asset.id)} disabled={!canManage} onChange={event => setSelectedAssetIds(current => event.target.checked ? [...current, asset.id] : current.filter(id => id !== asset.id))} />
             <span className="character-reference-icon">{asset.media_type === "video" ? <Video size={15} /> : <ImagePlus size={15} />}</span>
-            <span className="character-reference-meta"><strong>{asset.label} {asset.version > 1 ? `· v${asset.version}` : ""}</strong><small>{asset.reference_role.replaceAll("_", " ")} · {asset.media_type} · {asset.original_filename}</small></span>
+            <span className="character-reference-meta"><strong>{asset.label} {asset.version > 1 ? `· v${asset.version}` : ""}</strong><small>{asset.reference_role.replace(/_/g, " ")} · {asset.media_type} · {asset.original_filename}</small></span>
             <a href={asset.download_url} target="_blank" rel="noreferrer">Open</a>
           </label>)}
           {!assets.length && <p className="muted-note">No reference assets uploaded yet.</p>}
