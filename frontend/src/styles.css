@@ -1490,3 +1490,15 @@ a { color: inherit; text-decoration: none; }
   line-height: 1.35;
 }
 .final-cut-live-subtitle strong { font-size: .78rem; }
+
+
+.audio-mix-automation { display: grid; grid-template-columns: minmax(240px,1fr) minmax(220px,1fr); gap: 8px; margin: 8px 0; padding: 8px; border: 1px solid #394738; border-radius: 4px; background: #1a241c; }
+.audio-mix-automation > label { display: grid; gap: 5px; color: #b6c4a9; font-size: 8px; }
+.audio-mix-automation textarea { width: 100%; min-height: 52px; resize: vertical; padding: 7px; border: 1px solid #465541; border-radius: 4px; background: #111a13; color: #dce8d2; font: 10px/1.45 ui-monospace, monospace; }
+.audio-mix-automation small { color: #91a187; font-size: 7px; }
+.audio-ducking-controls { display: flex; align-items: end; flex-wrap: wrap; gap: 8px; }
+.audio-ducking-controls label { display: grid; gap: 4px; color: #b6c4a9; font-size: 8px; }
+.audio-ducking-controls select, .audio-ducking-controls input { max-width: 180px; padding: 5px; border: 1px solid #465541; border-radius: 4px; background: #111a13; color: #dce8d2; font-size: 8px; }
+@media (max-width: 760px) {
+  .audio-mix-automation { grid-template-columns: 1fr; }
+}
