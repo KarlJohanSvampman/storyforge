@@ -692,6 +692,8 @@ export default function ProductionStudio({ projectId, phase, scenes, members, cu
           {exportManifest && <p className="muted-note">Last export: {exportManifest.duration_ms} ms · {exportManifest.clips?.length || 0} clips. Manifest downloaded as JSON.</p>}
           <p className="muted-note">{selectedSequence.sequence_type === "final_cut" ? "Final Cut contains only approved rendered video. Raw takes, 3D previs and unapproved generations cannot enter this sequence." : "The production edit can combine immutable selected takes and approved AI-generated video outputs. Trims never modify source footage or previs."}</p>
           {selectedSequence.sequence_type === "final_cut" && <FinalCutTimeline
+            projectId={projectId}
+            sequenceId={selectedSequence.id}
             items={selectedSequence.items}
             sources={renderedVideoSources}
           />}
