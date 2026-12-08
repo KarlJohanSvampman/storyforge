@@ -1766,7 +1766,7 @@ class EditSequenceItemCreate(BaseModel):
     production_video_asset_id: uuid.UUID | None = None
     in_ms: int = Field(default=0, ge=0)
     out_ms: int = Field(gt=0)
-    transition: Literal["cut", "fade", "dissolve"] = "cut"
+    transition: Literal["cut", "fade", "dissolve", "wipeleft", "wiperight", "slideleft", "slideright", "smoothleft", "smoothright", "circleopen", "circleclose", "fadeblack", "fadewhite", "pixelize"] = "cut"
     title_overlay: str = Field(default="", max_length=500)
     effects: dict = Field(default_factory=dict)
     audio_cue: str = Field(default="", max_length=5000)
@@ -1775,7 +1775,7 @@ class EditSequenceItemCreate(BaseModel):
 class EditSequenceItemUpdate(BaseModel):
     in_ms: int | None = Field(default=None, ge=0)
     out_ms: int | None = Field(default=None, gt=0)
-    transition: Literal["cut", "fade", "dissolve"] | None = None
+    transition: Literal["cut", "fade", "dissolve", "wipeleft", "wiperight", "slideleft", "slideright", "smoothleft", "smoothright", "circleopen", "circleclose", "fadeblack", "fadewhite", "pixelize"] | None = None
     title_overlay: str | None = Field(default=None, max_length=500)
     effects: dict | None = None
     audio_cue: str | None = Field(default=None, max_length=5000)
