@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient
 from app.main import app
 from app.database import SessionLocal
 from app.models import VideoRenderJob
-from app.video_render_worker import _probe_video, _run_ffmpeg, process_job
+from app.video_render_worker import _probe_video, _render_final_cut_manifest, _run_ffmpeg, process_job
 from test_audio_pipeline import _production_sequence
 
 client = TestClient(app)
@@ -173,3 +173,27 @@ def test_video_render_worker_persists_mp4_asset_and_authenticated_download(monke
     assert final_clip["source_type"] == "rendered_scene_video"
     assert final_clip["production_video_asset_id"] == assets.json()[0]["id"]
     assert final_clip["source_in_ms"] == 100 and final_clip["source_out_ms"] == 900
+
+    final_render = client.post(
+        f"/api/projects/{project_id}/edit-sequences/{final_cut_id}/final-cut-renders",
+    )
+    assert final_render.status_code == 202, final_render.text
+    final_job_data = final_render.json()
+    assert final_job_data["render_source"] == "final_cut"
+    with SessionLocal() as db:
+        final_job = db.get(VideoRenderJob, final_job_data["id"])
+        final_snapshot = {
+            "project_id": str(final_job.project_id), "sequence_id": str(final_job.sequence_id),
+            "sequence_revision": final_job.sequence_revision, "title": final_job.title,
+            "source_filename": final_job.source_filename, "render_source": final_job.render_source,
+            "render_manifest": final_job.render_manifest, "input_storage_key": final_job.input_storage_key,
+            "input_sha256": final_job.input_sha256, "created_by_user_id": str(final_job.created_by_user_id),
+        }
+    process_job(uuid.UUID(final_job_data["id"]), final_snapshot)
+    finished = client.get(f"/api/projects/{project_id}/edit-sequences/{final_cut_id}/video-renders")
+    completed_final = next(row for row in finished.json() if row["id"] == final_job_data["id"])
+    assert completed_final["status"] == "completed", completed_final
+    assert completed_final["duration_ms"] is not None
+    final_download = client.get(completed_final["download_url"])
+    assert final_download.status_code == 200
+    assert final_download.content[4:8] == b"ftyp"
