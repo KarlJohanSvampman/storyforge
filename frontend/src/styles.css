@@ -1554,3 +1554,22 @@ a { color: inherit; text-decoration: none; }
 .final-cut-subtitle-style select { min-height: 32px; }
 .final-cut-subtitle-style small { font-size: .68rem; }
 @media (max-width: 640px) { .title-card-row { grid-template-columns: 1fr; } }
+
+
+.final-cut-live-title-card {
+  position: absolute;
+  z-index: 4;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1rem;
+  padding: 2rem;
+  text-align: center;
+  pointer-events: none;
+}
+.final-cut-live-title-card strong { max-width: 90%; font-size: clamp(1.3rem, 5vw, 3.2rem); line-height: 1.15; }
+.final-cut-live-title-card span { max-width: 85%; font-size: clamp(.85rem, 2vw, 1.3rem); }
+.final-cut-live-title-card.style-minimal strong { font-weight: 400; letter-spacing: .12em; text-transform: uppercase; }
+.final-cut-live-title-card.style-credits strong { font-size: clamp(1rem, 3vw, 2rem); font-weight: 500; }
