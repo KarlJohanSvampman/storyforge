@@ -155,12 +155,42 @@ def _effect_filters(effects: dict) -> list[str]:
         filters.append(
             "eq=" + ":".join(f"{key}={value:.4f}" for key, value in numeric.items())
         )
+    # Secondary colour-grade controls are deliberately bounded: edit metadata is
+    # user-authored JSON and must never be interpolated into an FFmpeg expression.
+    gamma = effects.get("gamma")
+    if isinstance(gamma, (int, float)) and not isinstance(gamma, bool):
+        filters.append(f"eq=gamma={max(0.5, min(2.0, float(gamma))):.4f}")
+    temperature = effects.get("temperature")
+    if isinstance(temperature, (int, float)) and not isinstance(temperature, bool):
+        amount = max(-1.0, min(1.0, float(temperature)))
+        filters.append(f"colorbalance=rs={amount * 0.18:.4f}:bs={-amount * 0.18:.4f}")
+    tint = effects.get("tint")
+    if isinstance(tint, (int, float)) and not isinstance(tint, bool):
+        amount = max(-1.0, min(1.0, float(tint)))
+        filters.append(f"colorbalance=gs={amount * 0.14:.4f}:ms={amount * 0.08:.4f}")
+    sharpen = effects.get("sharpen")
+    if isinstance(sharpen, (int, float)) and not isinstance(sharpen, bool) and sharpen > 0:
+        amount = max(0.0, min(2.0, float(sharpen)))
+        filters.append(f"unsharp=5:5:{amount:.3f}:5:5:0")
+    if effects.get("vignette") is True:
+        filters.append("vignette=PI/5")
     blur = effects.get("blur")
     if isinstance(blur, (int, float)) and not isinstance(blur, bool) and blur > 0:
         filters.append(f"boxblur={max(1, min(10, int(blur)))}:1")
     if effects.get("grayscale") is True:
         filters.append("hue=s=0")
     return filters
+
+
+def _loudness_target(profile: str | None) -> int:
+    # Integrated loudness targets: web/social are consumer playback targets;
+    # broadcast follows the common -23 LUFS programme target; archive stays conservative.
+    return {
+        "web_streaming": -16,
+        "broadcast": -23,
+        "archive": -18,
+        "social": -14,
+    }.get(str(profile or "web_streaming"), -16)
 
 
 def _render_final_cut_manifest(manifest: dict, work_dir: Path, output_path: Path) -> None:
@@ -243,9 +273,9 @@ def _render_final_cut_manifest(manifest: dict, work_dir: Path, output_path: Path
         transition = clip.get("transition", "cut")
         overlap_ms = max(0, int(clip.get("transition_duration_ms", 0)))
         next_label = f"vm{index}"
-        if transition in ("fade", "dissolve") and overlap_ms > 0:
+        if transition in ("fade", "dissolve", "wipeleft", "wiperight", "slideleft", "slideright", "smoothleft", "smoothright", "circleopen", "circleclose", "fadeblack", "fadewhite", "pixelize") and overlap_ms > 0:
             filters.append(
-                f"[{merged}][{incoming}]xfade=transition={'dissolve' if transition == 'dissolve' else 'fade'}:"
+                f"[{merged}][{incoming}]xfade=transition={transition}:"
                 f"duration={overlap_ms / 1000:.6f}:offset={int(clip['timeline_start_ms']) / 1000:.6f}[{next_label}]"
             )
             elapsed_ms += int(clip["duration_ms"]) - overlap_ms
@@ -379,7 +409,9 @@ def _render_final_cut_manifest(manifest: dict, work_dir: Path, output_path: Path
         filters.append(
             f"{joined}amix=inputs={len(audio_labels)}:duration=longest:dropout_transition=0:normalize=0,"
             f"apad=whole_dur={duration_ms / 1000:.6f},atrim=duration={duration_ms / 1000:.6f},"
-            "alimiter=limit=0.98:level=false,asetpts=PTS-STARTPTS[aout]"
+            "alimiter=limit=0.98:level=false,"
+            f"loudnorm=I={_loudness_target(manifest.get('delivery_profile'))}:TP=-1.5:LRA=11,"
+            "asetpts=PTS-STARTPTS[aout]"
         )
 
     command.extend([
@@ -394,8 +426,10 @@ def _render_final_cut_manifest(manifest: dict, work_dir: Path, output_path: Path
     command.extend([
         "-t", f"{duration_ms / 1000:.6f}",
         "-c:v", "libx264", "-preset", os.getenv("STORYFORGE_VIDEO_PRESET", "medium"),
-        "-crf", os.getenv("STORYFORGE_VIDEO_CRF", "18"), "-pix_fmt", "yuv420p",
+        "-crf", str({"web_streaming": 19, "broadcast": 18, "archive": 16, "social": 21}.get(str(manifest.get("delivery_profile") or "web_streaming"), 19)),
+        "-profile:v", "high", "-pix_fmt", "yuv420p",
         "-movflags", "+faststart", "-metadata", f"title={str(manifest.get('title') or 'StoryForge Final Cut')[:200]}",
+        "-metadata", f"comment=StoryForge delivery profile: {str(manifest.get('delivery_profile') or 'web_streaming')}",
         str(temporary),
     ])
     try:

@@ -259,7 +259,7 @@ def create_headless_scene_render(
     transition_ms = 450
     total_duration = sum(clip["duration_ms"] for clip in clips)
     for index in range(1, len(clips)):
-        if clips[index]["transition"] in ("fade", "dissolve"):
+        if clips[index]["transition"] in ("fade", "dissolve", "wipeleft", "wiperight", "slideleft", "slideright", "smoothleft", "smoothright", "circleopen", "circleclose", "fadeblack", "fadewhite", "pixelize"):
             overlap = min(transition_ms, clips[index - 1]["duration_ms"] // 3, clips[index]["duration_ms"] // 3)
             clips[index]["transition_duration_ms"] = max(0, overlap)
             total_duration -= max(0, overlap)
@@ -463,7 +463,7 @@ def create_final_cut_render(
             raise HTTPException(status_code=409, detail=f'Rendered source "{source_title}" is missing from storage.')
         transition = item.transition if index > 0 else "cut"
         overlap_ms = 0
-        if index > 0 and transition in ("fade", "dissolve"):
+        if index > 0 and transition in ("fade", "dissolve", "wipeleft", "wiperight", "slideleft", "slideright", "smoothleft", "smoothright", "circleopen", "circleclose", "fadeblack", "fadewhite", "pixelize"):
             overlap_ms = min(500, previous_duration_ms // 3, (item.out_ms - item.in_ms) // 3)
         clip_start_ms = max(0, cursor_ms - overlap_ms)
         duration_ms = item.out_ms - item.in_ms
@@ -567,6 +567,7 @@ def create_final_cut_render(
             "box_opacity": options.subtitle_box_opacity,
             "text_color": options.subtitle_text_color,
         },
+        "delivery_profile": options.delivery_profile,
     }
     job = VideoRenderJob(
         project_id=project.id, sequence_id=sequence.id,
