@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Download, Film, LoaderCircle, RefreshCw } from "lucide-react";
 
 type VideoRenderJob = {
@@ -41,6 +41,9 @@ export default function FinalCutRenderer({
   const [activeJobId, setActiveJobId] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const onCompletedRef = useRef(onCompleted);
+  const notifiedJobsRef = useRef(new Set<string>());
+  useEffect(() => { onCompletedRef.current = onCompleted; }, [onCompleted]);
 
   const refresh = useCallback(async () => {
     const rows = await api<VideoRenderJob[]>(
@@ -84,7 +87,12 @@ export default function FinalCutRenderer({
         setJobs(finalJobs);
         setActiveJobId(current => current && finalJobs.some(job => job.id === current)
           ? current : finalJobs[0]?.id || "");
-        if (finalJobs.some(job => job.status === "completed")) await onCompleted?.();
+        for (const job of finalJobs) {
+          if (job.status === "completed" && !notifiedJobsRef.current.has(job.id)) {
+            notifiedJobsRef.current.add(job.id);
+            await onCompletedRef.current?.();
+          }
+        }
       } catch (err) {
         if (alive) setError(err instanceof Error ? err.message : "Could not refresh render status.");
       }
@@ -92,7 +100,7 @@ export default function FinalCutRenderer({
     const timer = window.setInterval(() => { void poll(); }, 2500);
     void poll();
     return () => { alive = false; window.clearInterval(timer); };
-  }, [isProcessing, projectId, sequenceId, onCompleted]);
+  }, [isProcessing, projectId, sequenceId]);
 
   async function renderFinalCut() {
     setBusy(true);
