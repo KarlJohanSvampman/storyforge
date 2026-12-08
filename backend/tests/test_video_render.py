@@ -206,9 +206,31 @@ def test_video_render_worker_persists_mp4_asset_and_authenticated_download(monke
     assert final_edl_with_subtitles.status_code == 201
     assert len(final_edl_with_subtitles.json()["manifest"]["subtitles"]) == 3
 
+    title_card_url = f"/api/projects/{project_id}/edit-sequences/{final_cut_id}/title-cards"
+    title_card = client.post(title_card_url, json={
+        "start_ms": 0, "end_ms": 700, "kind": "opening",
+        "title": "The Story Begins", "subtitle": "A StoryForge Film",
+        "style": "cinematic", "background_color": "#101820", "text_color": "#f0e6d2",
+    })
+    assert title_card.status_code == 201, title_card.text
+    card_id = title_card.json()["id"]
+    invalid_card = client.post(title_card_url, json={
+        "start_ms": 500, "end_ms": 400, "title": "Invalid timing",
+    })
+    assert invalid_card.status_code == 422
+    card_update = client.patch(f"{title_card_url}/{card_id}", json={"subtitle": "An independent production"})
+    assert card_update.status_code == 200
+    assert card_update.json()["subtitle"] == "An independent production"
+    cards = client.get(title_card_url)
+    assert cards.status_code == 200 and len(cards.json()) == 1
+
     final_render = client.post(
         f"/api/projects/{project_id}/edit-sequences/{final_cut_id}/final-cut-renders",
-        json={"resolution": "720p", "frame_rate": 30},
+        json={
+            "resolution": "720p", "frame_rate": 30, "subtitle_font_size": 42,
+            "subtitle_position": "top", "subtitle_box_opacity": 0.55,
+            "subtitle_text_color": "#ffeecc",
+        },
     )
     assert final_render.status_code == 202, final_render.text
     final_job_data = final_render.json()
@@ -218,6 +240,11 @@ def test_video_render_worker_persists_mp4_asset_and_authenticated_download(monke
         assert final_job.render_manifest["width"] == 1280
         assert final_job.render_manifest["height"] == 720
         assert final_job.render_manifest["fps"] == 30
+        assert final_job.render_manifest["title_cards"][0]["title"] == "The Story Begins"
+        assert final_job.render_manifest["title_cards"][0]["subtitle"] == "An independent production"
+        assert final_job.render_manifest["subtitle_style"] == {
+            "font_size": 42, "position": "top", "box_opacity": 0.55, "text_color": "#ffeecc",
+        }
         assert final_job.render_manifest["subtitles"][0]["text"] == "We should get moving."
         assert final_job.render_manifest["subtitles"][0]["end_ms"] == 800
         assert len(final_job.render_manifest["subtitles"]) == 3
@@ -308,6 +335,15 @@ def test_final_cut_renderer_composes_transitions_titles_effects_and_audio(monkey
         ],
         "subtitles": [
             {"start_ms": 200, "end_ms": 1300, "speaker": "Test", "text": "A subtitle overlay"},
+        ],
+        "subtitle_style": {"font_size": 40, "position": "middle", "box_opacity": 0.6, "text_color": "#eeddcc"},
+        "title_cards": [
+            {"start_ms": 0, "end_ms": 700, "kind": "opening", "title": "The Beginning",
+             "subtitle": "A short film", "style": "cinematic",
+             "background_color": "#101820", "text_color": "#f0e6d2"},
+            {"start_ms": 1300, "end_ms": 1750, "kind": "closing", "title": "Directed by",
+             "subtitle": "StoryForge", "style": "credits",
+             "background_color": "#08090d", "text_color": "#ffffff"},
         ],
         "audio_tracks": [
             {
