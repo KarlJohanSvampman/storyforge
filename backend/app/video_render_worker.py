@@ -275,7 +275,7 @@ def _render_final_cut_manifest(manifest: dict, work_dir: Path, output_path: Path
         next_label = f"vm{index}"
         if transition in ("fade", "dissolve") and overlap_ms > 0:
             filters.append(
-                f"[{merged}][{incoming}]xfade=transition={'dissolve' if transition == 'dissolve' else 'fade'}:"
+                f"[{merged}][{incoming}]xfade=transition={transition}:"
                 f"duration={overlap_ms / 1000:.6f}:offset={int(clip['timeline_start_ms']) / 1000:.6f}[{next_label}]"
             )
             elapsed_ms += int(clip["duration_ms"]) - overlap_ms
