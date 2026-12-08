@@ -693,7 +693,7 @@ export default function ProductionStudio({ projectId, phase, scenes, members, cu
             editable={writable && selectedSequence.status === "draft"}
             videoDurationMs={selectedSequence.items.reduce((total, item) => total + item.out_ms - item.in_ms, 0)}
           />
-          {selectedSequence.sequence_type === "production" ? <ProductionVideoExport
+          {selectedSequence.sequence_type === "production" && selectedSequence.items.every(item => !!item.take_id) ? <ProductionVideoExport
             projectId={projectId}
             sequenceId={selectedSequence.id}
             sequenceName={selectedSequence.name}
