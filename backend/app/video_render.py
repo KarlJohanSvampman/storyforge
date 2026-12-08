@@ -10,9 +10,9 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from .audio import _project_access, _safe_path, _sequence_or_404
-from .models import AIProductionJob, AudioClip, AudioTrack, CastMemberInstance, EditSequence, EditSequenceItem, PerformanceEvent, PerformanceTake, ProductionAsset, ProductionAssetBinding, ProductionMediaAsset, ProductionVideoAsset, SceneRun, StoryboardScene, SubtitleCue, VideoRenderJob
+from .models import AIProductionJob, AudioClip, AudioTrack, CastMemberInstance, EditSequence, EditSequenceItem, PerformanceEvent, PerformanceTake, ProductionAsset, ProductionAssetBinding, ProductionMediaAsset, ProductionVideoAsset, SceneRun, StoryboardScene, SubtitleCue, TitleCard, VideoRenderJob
 from .projects import CurrentUser, DbSession, _membership, _project_or_404
-from .schemas import FinalCutRenderCreate, ProductionVideoAssetRead, VideoRenderJobRead
+from .schemas import FinalCutRenderCreate, ProductionVideoAssetRead, TitleCardCreate, TitleCardRead, TitleCardUpdate, VideoRenderJobRead
 
 router = APIRouter(tags=["production video"])
 
@@ -293,6 +293,99 @@ def create_headless_scene_render(
     db.commit()
     db.refresh(job)
     return _job_read(job)
+
+
+@router.get(
+    "/api/projects/{project_id}/edit-sequences/{sequence_id}/title-cards",
+    response_model=list[TitleCardRead],
+)
+def list_title_cards(project_id: uuid.UUID, sequence_id: uuid.UUID, db: DbSession, user: CurrentUser):
+    _project_access(db, project_id, user.id)
+    sequence = _sequence_or_404(db, project_id, sequence_id)
+    if sequence.sequence_type != "final_cut":
+        raise HTTPException(status_code=409, detail="Title cards are available on Final Cut sequences.")
+    rows = db.scalars(select(TitleCard).where(
+        TitleCard.sequence_id == sequence.id,
+    ).order_by(TitleCard.start_ms, TitleCard.created_at)).all()
+    return rows
+
+
+@router.post(
+    "/api/projects/{project_id}/edit-sequences/{sequence_id}/title-cards",
+    response_model=TitleCardRead,
+    status_code=status.HTTP_201_CREATED,
+)
+def create_title_card(
+    project_id: uuid.UUID, sequence_id: uuid.UUID, payload: TitleCardCreate,
+    db: DbSession, user: CurrentUser,
+):
+    _project_access(db, project_id, user.id, write=True)
+    sequence = _sequence_or_404(db, project_id, sequence_id)
+    if sequence.sequence_type != "final_cut" or sequence.status != "draft":
+        raise HTTPException(status_code=409, detail="Title cards require a draft Final Cut sequence.")
+    if payload.end_ms <= payload.start_ms:
+        raise HTTPException(status_code=422, detail="Title card end must be after its start.")
+    card = TitleCard(
+        sequence_id=sequence.id, created_by_user_id=user.id,
+        **payload.model_dump(),
+    )
+    db.add(card)
+    sequence.revision_number += 1
+    db.commit()
+    db.refresh(card)
+    return card
+
+
+@router.patch(
+    "/api/projects/{project_id}/edit-sequences/{sequence_id}/title-cards/{card_id}",
+    response_model=TitleCardRead,
+)
+def update_title_card(
+    project_id: uuid.UUID, sequence_id: uuid.UUID, card_id: uuid.UUID,
+    payload: TitleCardUpdate, db: DbSession, user: CurrentUser,
+):
+    _project_access(db, project_id, user.id, write=True)
+    sequence = _sequence_or_404(db, project_id, sequence_id)
+    if sequence.sequence_type != "final_cut" or sequence.status != "draft":
+        raise HTTPException(status_code=409, detail="Only draft Final Cut title cards can be edited.")
+    card = db.scalar(select(TitleCard).where(
+        TitleCard.id == card_id, TitleCard.sequence_id == sequence.id,
+    ))
+    if card is None:
+        raise HTTPException(status_code=404, detail="Title card not found.")
+    values = payload.model_dump(exclude_unset=True)
+    start_ms = values.get("start_ms", card.start_ms)
+    end_ms = values.get("end_ms", card.end_ms)
+    if end_ms <= start_ms:
+        raise HTTPException(status_code=422, detail="Title card end must be after its start.")
+    for key, value in values.items():
+        setattr(card, key, value)
+    sequence.revision_number += 1
+    db.commit()
+    db.refresh(card)
+    return card
+
+
+@router.delete(
+    "/api/projects/{project_id}/edit-sequences/{sequence_id}/title-cards/{card_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+)
+def delete_title_card(
+    project_id: uuid.UUID, sequence_id: uuid.UUID, card_id: uuid.UUID,
+    db: DbSession, user: CurrentUser,
+):
+    _project_access(db, project_id, user.id, write=True)
+    sequence = _sequence_or_404(db, project_id, sequence_id)
+    if sequence.sequence_type != "final_cut" or sequence.status != "draft":
+        raise HTTPException(status_code=409, detail="Only draft Final Cut title cards can be removed.")
+    card = db.scalar(select(TitleCard).where(
+        TitleCard.id == card_id, TitleCard.sequence_id == sequence.id,
+    ))
+    if card is None:
+        raise HTTPException(status_code=404, detail="Title card not found.")
+    db.delete(card)
+    sequence.revision_number += 1
+    db.commit()
 
 
 @router.post(
