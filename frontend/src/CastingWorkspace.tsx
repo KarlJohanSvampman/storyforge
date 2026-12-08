@@ -1,5 +1,6 @@
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import { Bot, Clapperboard, Plus, Save, UserRound, Users } from "lucide-react";
+import CharacterVisualIdentityPanel from "./CharacterVisualIdentityPanel";
 
 type ProjectCharacter = { id: string; name: string; description: string; status: string };
 type Actor = { id: string; display_name: string; biography: string; performance_notes: string; status: string };
@@ -276,6 +277,8 @@ export default function CastingWorkspace({ projectId, phase, characters, current
           </details>}
         </section>
       </div>
+
+      <CharacterVisualIdentityPanel projectId={projectId} characters={characters} canManage={canManage && phase !== "published"} />
 
       <form className="casting-settings-panel" onSubmit={saveSettings}>
         <div className="casting-panel-heading"><div><div className="section-kicker">PROJECT-WIDE DEFAULTS</div><h3>Performance policy</h3></div><Users size={17} /></div>
