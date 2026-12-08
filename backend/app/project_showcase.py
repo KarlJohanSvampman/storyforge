@@ -7,7 +7,7 @@ import uuid
 
 from fastapi import APIRouter, HTTPException, Query
 from fastapi.responses import FileResponse, Response
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
 from .audio import _safe_path
@@ -195,6 +195,14 @@ def list_public_project_showcases(
 @router.get("/api/public/projects/{slug}")
 def get_public_project_showcase(slug: str, db: DbSession):
     profile = _profile_by_slug(db, slug)
+    db.execute(update(ProjectShowcaseProfile).where(
+        ProjectShowcaseProfile.id == profile.id,
+    ).values(
+        view_count=ProjectShowcaseProfile.view_count + 1,
+        last_viewed_at=func.now(),
+    ))
+    db.commit()
+    db.refresh(profile)
     project = db.get(Project, profile.project_id)
     if project is None:
         raise HTTPException(status_code=404, detail="Project profile not found.")
@@ -237,6 +245,41 @@ def get_public_project_showcase(slug: str, db: DbSession):
         "format": project.format, "creator_name": owner.display_name if owner else "StoryForge creator",
         "credits": credits, "trailers": trailers, "screenshots": screenshots,
         "idea_feedback": _feedback_summary(db, profile.id, "idea", None),
+    }
+
+
+@router.get("/api/projects/{project_id}/showcase/analytics")
+def get_project_showcase_analytics(project_id: uuid.UUID, db: DbSession, user: CurrentUser):
+    project = db.get(Project, project_id)
+    if project is None:
+        raise HTTPException(status_code=404, detail="Project not found.")
+    membership = _membership(db, project_id, user.id)
+    if membership.role != "owner":
+        raise HTTPException(status_code=403, detail="Only the project owner can view showcase analytics.")
+    profile = db.scalar(select(ProjectShowcaseProfile).where(
+        ProjectShowcaseProfile.project_id == project_id,
+    ))
+    if profile is None:
+        raise HTTPException(status_code=404, detail="Project showcase not found.")
+    ratings = db.execute(select(
+        func.count(ShowcaseRating.id), func.avg(ShowcaseRating.score),
+    ).where(
+        ShowcaseRating.profile_id == profile.id,
+        ShowcaseRating.subject_type == "idea",
+        ShowcaseRating.subject_key == "idea",
+    )).one()
+    visible_reviews = db.scalar(select(func.count(ShowcaseReview.id)).where(
+        ShowcaseReview.profile_id == profile.id,
+        ShowcaseReview.subject_type == "idea",
+        ShowcaseReview.subject_key == "idea",
+        ShowcaseReview.status == "visible",
+    )) or 0
+    return {
+        "profile_views": profile.view_count,
+        "last_viewed_at": profile.last_viewed_at.isoformat() if profile.last_viewed_at else None,
+        "idea_rating_count": int(ratings[0] or 0),
+        "idea_average_score": round(float(ratings[1]), 2) if ratings[1] is not None else None,
+        "visible_idea_review_count": int(visible_reviews),
     }
 
 
