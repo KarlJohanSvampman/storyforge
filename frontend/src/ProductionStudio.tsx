@@ -7,6 +7,7 @@ import ProductionVideoExport from "./ProductionVideoExport";
 import FinalCutRenderer from "./FinalCutRenderer";
 import FinalCutTimeline from "./FinalCutTimeline";
 import SubtitleTimeline from "./SubtitleTimeline";
+import TitleCardTimeline from "./TitleCardTimeline";
 import MotionCaptureSetup from "./MotionCaptureSetup";
 import FaceCapturePanel from "./FaceCapturePanel";
 import BodyMotionTestPanel from "./BodyMotionTestPanel";
@@ -696,6 +697,11 @@ export default function ProductionStudio({ projectId, phase, scenes, members, cu
             sequenceId={selectedSequence.id}
             items={selectedSequence.items}
             sources={renderedVideoSources}
+          />}
+          {selectedSequence.sequence_type === "final_cut" && <TitleCardTimeline
+            projectId={projectId}
+            sequenceId={selectedSequence.id}
+            editable={writable && selectedSequence.status === "draft"}
           />}
           {selectedSequence.sequence_type === "final_cut" && <SubtitleTimeline
             projectId={projectId}
