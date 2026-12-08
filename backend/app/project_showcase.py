@@ -12,8 +12,8 @@ from sqlalchemy.orm import Session
 
 from .audio import _safe_path
 from .models import (
-    Project, ProjectCreditConsent, ProjectShowcaseProfile, ProductionVideoAsset,
-    ShowcaseRating, ShowcaseReview, User, VideoRenderJob,
+    CastingAssignment, Project, ProjectCharacter, ProjectCreditConsent, ProjectShowcaseProfile,
+    ProductionVideoAsset, ShowcaseRating, ShowcaseReview, User, VideoRenderJob,
 )
 from .projects import CurrentUser, DbSession, _membership
 from .schemas import ShowcaseProfileUpdate, ShowcaseRatingUpsert, ShowcaseReviewUpsert
@@ -61,7 +61,8 @@ def _validated_video(db: Session, project_id: uuid.UUID, asset_id: uuid.UUID) ->
     if (job is None or job.sequence_id != asset.sequence_id
         or job.sequence_revision != asset.sequence_revision
         or job.output_sha256 != asset.sha256 or job.output_storage_key != asset.storage_key
-        or job.output_size_bytes != asset.size_bytes or job.output_content_type != asset.content_type\n        or job.duration_ms != asset.duration_ms or job.width != asset.width or job.height != asset.height):
+        or job.output_size_bytes != asset.size_bytes or job.output_content_type != asset.content_type
+        or job.duration_ms != asset.duration_ms or job.width != asset.width or job.height != asset.height):
         raise HTTPException(status_code=409, detail="The selected video does not match a completed render.")
     path = _safe_path(asset.storage_key)
     if not path.is_file():
