@@ -4,7 +4,7 @@ import ThreeSceneViewport from "./ThreeSceneViewport";
 
 type SceneOption = { id: string; title: string };
 type EditItem = {
-  id: string; take_id: string; scene_id: string; item_order: number;
+  id: string; take_id: string | null; ai_production_job_id?: string | null; scene_id: string | null; item_order: number;
   in_ms: number; out_ms: number; transition: string; title_overlay: string;
 };
 type ReplayEvent = {
