@@ -112,7 +112,7 @@ export default function FinalCutTimeline({ projectId, sequenceId, items, sources
       const duration = Math.max(0, item.out_ms - item.in_ms);
       const sourceId = item.ai_production_job_id || item.production_video_asset_id || "";
       const source = sources.find(row => row.id === sourceId) || null;
-      const overlap = index > 0 && ["fade", "dissolve"].includes(item.transition)
+      const overlap = index > 0 && ["fade", "dissolve", "wipeleft", "wiperight", "slideleft", "slideright", "smoothleft", "smoothright", "circleopen", "circleclose", "fadeblack", "fadewhite", "pixelize"].includes(item.transition)
         ? Math.min(500, Math.floor(previousDuration / 3), Math.floor(duration / 3)) : 0;
       const start = Math.max(0, cursor - overlap);
       const end = start + duration;
