@@ -262,11 +262,25 @@ def _render_final_cut_manifest(manifest: dict, work_dir: Path, output_path: Path
         duration = int(clip["source_out_ms"]) - source_in
         delay = max(0, int(clip.get("timeline_start_ms", 0)))
         label = f"va{index}"
-        filters.append(
-            f"[{index}:a:0]atrim=start={source_in / 1000:.6f}:duration={duration / 1000:.6f},"
-            f"asetpts=PTS-STARTPTS,aformat=sample_fmts=fltp:channel_layouts=stereo,"
-            f"adelay={delay}|{delay}[{label}]"
+        audio_chain = [
+            f"atrim=start={source_in / 1000:.6f}:duration={duration / 1000:.6f}",
+            "asetpts=PTS-STARTPTS", "aformat=sample_fmts=fltp:channel_layouts=stereo",
+        ]
+        fade_in_ms = max(0, int(clip.get("transition_duration_ms", 0)))
+        next_clip = clips[index + 1] if index + 1 < len(clips) else None
+        fade_out_ms = (
+            max(0, int(next_clip.get("transition_duration_ms", 0)))
+            if next_clip and next_clip.get("transition") in ("fade", "dissolve") else 0
         )
+        if fade_in_ms:
+            audio_chain.append(f"afade=t=in:st=0:d={fade_in_ms / 1000:.6f}")
+        if fade_out_ms:
+            fade_out_ms = min(fade_out_ms, duration)
+            audio_chain.append(
+                f"afade=t=out:st={(duration - fade_out_ms) / 1000:.6f}:d={fade_out_ms / 1000:.6f}"
+            )
+        audio_chain.append(f"adelay={delay}|{delay}")
+        filters.append(f"[{index}:a:0]{','.join(audio_chain)}[{label}]")
         audio_labels.append(label)
 
     if audio_mix_path is not None:
