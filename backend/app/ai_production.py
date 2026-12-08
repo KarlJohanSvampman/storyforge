@@ -47,7 +47,7 @@ def _access(db: Session, project_id: uuid.UUID, user_id: uuid.UUID, *, write: bo
     member = _membership(db, project_id, user_id)
     if write and member.role not in ("owner", "editor"):
         raise HTTPException(status_code=403, detail="Only project owners and editors can prepare AI production shots.")
-    if write and project.current_phase not in ("production", "published"):
+    if write and project.current_phase != "production":
         raise HTTPException(status_code=409, detail="AI production shots require a project in production.")
     return project
 
@@ -393,6 +393,28 @@ def _build_manifest(
     if not previs:
         readiness_warnings.append("No previs video has been attached; camera and performance tracks will be the motion guide.")
 
+    audio_ids = set(payload.audio_reference_asset_ids)
+    audio_assets = {}
+    if audio_ids:
+        rows = db.scalars(select(ProductionMediaAsset).where(
+            ProductionMediaAsset.id.in_(audio_ids),
+            ProductionMediaAsset.project_id == project.id,
+            ProductionMediaAsset.status == "active",
+        )).all()
+        audio_assets = {item.id: item for item in rows}
+        if len(audio_assets) != len(audio_ids):
+            raise HTTPException(status_code=422, detail="Every audio reference must be an active audio asset belonging to this project.")
+        if any(not item.content_type.startswith("audio/") for item in audio_assets.values()):
+            raise HTTPException(status_code=422, detail="Shot audio references must be audio media assets.")
+    audio_references = [{
+        "id": str(item.id), "title": item.title, "filename": item.original_filename,
+        "content_type": item.content_type, "duration_ms": item.duration_ms,
+        "size_bytes": item.size_bytes, "sha256": item.sha256,
+        "download_url": f"/api/projects/{project.id}/production/media/{item.id}/download",
+    } for item in audio_assets.values()]
+    if not audio_references:
+        readiness_warnings.append("No separate ambience, music or sound-effect references have been attached; dialogue audio can still be supplied through performance compositions.")
+
     if payload.continuity_reference_asset_ids:
         pass
     elif any(
@@ -447,6 +469,10 @@ def _build_manifest(
         "production_assets": list(production_asset_snapshots.values()),
         "performances": performances,
         "previs": previs,
+        "audio": {
+            "reference_assets": audio_references,
+            "mixing_note": "Audio assets are reference/source material. Final timing, gain, fades and mix decisions remain in StoryForge editorial.",
+        },
         "continuity": {
             "previous_shot_references": continuity,
             "continuity_policy": "Use the same identity, facial structure, hair, wardrobe, props and environment as the pinned references. Do not redesign returning characters between shots.",
