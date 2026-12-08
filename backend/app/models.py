@@ -1066,11 +1066,13 @@ class EditSequence(Base):
     __tablename__ = "edit_sequences"
     __table_args__ = (
         CheckConstraint("status IN ('draft', 'locked')", name="ck_edit_sequences_status"),
+        CheckConstraint("sequence_type IN ('production', 'final_cut')", name="ck_edit_sequences_type"),
         UniqueConstraint("project_id", "name", name="uq_edit_sequences_project_name"),
     )
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
     project_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("projects.id", ondelete="CASCADE"), nullable=False, index=True)
     name: Mapped[str] = mapped_column(String(160), nullable=False)
+    sequence_type: Mapped[str] = mapped_column(String(20), default="production", nullable=False)
     status: Mapped[str] = mapped_column(String(20), default="draft", nullable=False)
     revision_number: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
     created_by_user_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("users.id", ondelete="RESTRICT"), nullable=False)
