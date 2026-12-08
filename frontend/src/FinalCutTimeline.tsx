@@ -112,8 +112,8 @@ export default function FinalCutTimeline({ items, sources }: Props) {
       return { item, source, start_ms: start, end_ms: end, duration_ms: duration, overlap_ms: overlap };
     });
   }, [orderedItems, sources]);
-  const durationMs = positioned.at(-1)?.end_ms || 0;
-  const activeIndex = positioned.findIndex(clip => playheadMs >= clip.start_ms && (playheadMs < clip.end_ms || clip === positioned.at(-1)));
+  const durationMs = positioned.length ? positioned[positioned.length - 1].end_ms : 0;
+  const activeIndex = positioned.findIndex((clip, index) => playheadMs >= clip.start_ms && (playheadMs < clip.end_ms || index === positioned.length - 1));
   const safeIndex = activeIndex < 0 ? Math.max(0, positioned.findIndex(clip => clip.start_ms >= playheadMs)) : activeIndex;
   const activeClip = positioned[safeIndex] || null;
 
@@ -137,8 +137,8 @@ export default function FinalCutTimeline({ items, sources }: Props) {
     }
     const seekAndPlay = () => {
       const sourceTime = (activeClip.item.in_ms + Math.max(0, playheadMs - activeClip.start_ms)) / 1000;
-      if (Math.abs(video.currentTime - sourceTime) > 0.25) video.currentTime = sourceTime;
-      if (isPlaying) void video.play().catch(() => setIsPlaying(false));
+      if (!isPlaying && Math.abs(video.currentTime - sourceTime) > 0.25) video.currentTime = sourceTime;
+      if (isPlaying && video.paused) void video.play().catch(() => setIsPlaying(false));
     };
     if (video.readyState >= 1) seekAndPlay();
     else video.addEventListener("loadedmetadata", seekAndPlay, { once: true });
@@ -148,7 +148,7 @@ export default function FinalCutTimeline({ items, sources }: Props) {
   function seekTo(value: number) {
     const next = Math.max(0, Math.min(durationMs, value));
     setPlayheadMs(next);
-    const clip = positioned.find(row => next >= row.start_ms && next < row.end_ms) || positioned.at(-1);
+    const clip = positioned.find(row => next >= row.start_ms && next < row.end_ms) || positioned[positioned.length - 1];
     const video = videoRef.current;
     if (clip && video && video.dataset.sourceUrl === clip.source?.download_url && video.readyState >= 1) {
       video.currentTime = (clip.item.in_ms + Math.max(0, next - clip.start_ms)) / 1000;
@@ -165,7 +165,7 @@ export default function FinalCutTimeline({ items, sources }: Props) {
   function onEnded() {
     if (!activeClip) return;
     const next = positioned[safeIndex + 1];
-    if (next) setPlayheadMs(next.start_ms);
+    if (next) setPlayheadMs(activeClip.end_ms);
     else { setIsPlaying(false); setPlayheadMs(durationMs); }
   }
 
