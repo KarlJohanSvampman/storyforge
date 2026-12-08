@@ -1137,3 +1137,16 @@ a { color: inherit; text-decoration: none; }
   .ai-shot-fields { grid-template-columns: 1fr; }
   .ai-shot-package-summary { align-items: flex-start; flex-direction: column; }
 }
+
+
+/* M2.4.4 AI-generated footage review */
+.ai-shot-queue-button { margin-top: 12px; }
+.ai-shot-jobs { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line); }
+.ai-shot-job-card { display: grid; gap: 8px; margin-top: 10px; padding: 12px; border: 1px solid var(--line); border-radius: 6px; background: #191d18; }
+.ai-shot-job-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.ai-shot-job-heading strong { color: #dce4d2; font-size: 10px; }
+.ai-shot-job-card > small { color: #899382; font-size: 8px; overflow-wrap: anywhere; }
+.ai-shot-job-progress { height: 5px; overflow: hidden; border-radius: 5px; background: #30372b; }
+.ai-shot-job-progress span { display: block; height: 100%; background: #a9bd78; transition: width .2s ease; }
+.ai-shot-generated-video { display: block; width: min(100%, 720px); max-height: 405px; background: #090b09; border: 1px solid var(--line); border-radius: 4px; }
+.ai-shot-review-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
