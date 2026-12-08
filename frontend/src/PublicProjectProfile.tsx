@@ -35,21 +35,25 @@ function AudienceFeedback({ slug, subjectType, trailerId, title }: {
   }
   useEffect(() => { refresh().catch(error => setNotice(error.message)); }, [slug, subjectType, trailerId]);
 
-  async function submit(event: FormEvent) {
+  async function submitRating(event: FormEvent) {
     event.preventDefault(); setBusy(true); setNotice("");
     try {
-      const target = { subject_type: subjectType, trailer_asset_id: trailerId || null };
       await jsonRequest(`/api/public/projects/${encodeURIComponent(slug)}/rating`, {
-        method: "PUT", body: JSON.stringify({ ...target, score: Number(score) }),
+        method: "PUT", body: JSON.stringify({ subject_type: subjectType, trailer_asset_id: trailerId || null, score: Number(score) }),
       });
-      if (body.trim()) {
-        await jsonRequest(`/api/public/projects/${encodeURIComponent(slug)}/review`, {
-          method: "PUT", body: JSON.stringify({ ...target, body }),
-        });
-        setBody("");
-      }
-      await refresh(); setNotice("Your feedback has been saved.");
-    } catch (error) { setNotice(error instanceof Error ? error.message : "Could not save feedback."); }
+      await refresh(); setNotice("Your score has been saved separately from written reviews.");
+    } catch (error) { setNotice(error instanceof Error ? error.message : "Could not save score."); }
+    finally { setBusy(false); }
+  }
+
+  async function submitReview(event: FormEvent) {
+    event.preventDefault(); setBusy(true); setNotice("");
+    try {
+      await jsonRequest(`/api/public/projects/${encodeURIComponent(slug)}/review`, {
+        method: "PUT", body: JSON.stringify({ subject_type: subjectType, trailer_asset_id: trailerId || null, body }),
+      });
+      setBody(""); await refresh(); setNotice("Your written review has been saved.");
+    } catch (error) { setNotice(error instanceof Error ? error.message : "Could not save review."); }
     finally { setBusy(false); }
   }
 
@@ -60,10 +64,13 @@ function AudienceFeedback({ slug, subjectType, trailerId, title }: {
       <strong style={{ fontSize: 30 }}>{feedback?.average_score?.toFixed(1) ?? "—"}</strong>
       <span style={{ color: "#99958e", fontSize: 13 }}>out of 10 · {feedback?.rating_count ?? 0} scores</span>
     </div>
-    <form onSubmit={submit} style={{ display: "grid", gap: 10, maxWidth: 680 }}>
-      <label>Separate score<select value={score} onChange={event => setScore(event.target.value)}>{Array.from({ length: 10 }, (_, i) => i + 1).map(value => <option key={value} value={value}>{value} / 10</option>)}</select></label>
-      <label>Review<textarea rows={3} maxLength={10000} value={body} onChange={event => setBody(event.target.value)} placeholder={subjectType === "idea" ? "What do you think of the concept, premise and potential?" : "What do you think of this trailer as a presentation of the idea?"} /></label>
-      <button type="submit" disabled={busy}>{busy ? "Saving…" : "Submit score and review"}</button>
+    <form onSubmit={submitRating} style={{ display: "flex", flexWrap: "wrap", alignItems: "end", gap: 10, maxWidth: 680 }}>
+      <label>Score<select value={score} onChange={event => setScore(event.target.value)}>{Array.from({ length: 10 }, (_, i) => i + 1).map(value => <option key={value} value={value}>{value} / 10</option>)}</select></label>
+      <button type="submit" disabled={busy}>{busy ? "Saving…" : "Save score"}</button>
+    </form>
+    <form onSubmit={submitReview} style={{ display: "grid", gap: 10, maxWidth: 680, marginTop: 12 }}>
+      <label>Written review<textarea rows={3} maxLength={10000} required value={body} onChange={event => setBody(event.target.value)} placeholder={subjectType === "idea" ? "What do you think of the concept, premise and potential?" : "What do you think of this trailer as a presentation of the idea?"} /></label>
+      <button type="submit" disabled={busy || !body.trim()}>{busy ? "Saving…" : "Publish review"}</button>
     </form>
     {notice && <p role="status" style={{ color: "#c9a77b", fontSize: 13 }}>{notice}</p>}
     <div style={{ display: "grid", gap: 12, marginTop: 18 }}>
