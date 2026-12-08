@@ -4,6 +4,8 @@ import { AlertTriangle, Download, Film, PackagePlus, RefreshCw } from "lucide-re
 type CastMember = { id: string; character_id?: string; character_name_snapshot: string };
 type Reference = { id: string; label: string; reference_role: string; version: number; sha256: string };
 type VideoAsset = { id: string; title: string; duration_ms: number; sha256: string };
+type ProductionAsset = { id: string; name: string; asset_kind: string; version: number };
+type AudioAsset = { id: string; title: string; duration_ms: number | null; content_type: string };
 type ShotPackage = {
   id: string; shot_key: string; shot_order: number; revision: number; title: string;
   duration_ms: number; manifest_sha256: string; manifest_json: Record<string, any>;
@@ -28,6 +30,8 @@ export default function AIShotPackagePanel({ projectId, sceneRunId, castMembers,
   const [packages, setPackages] = useState<ShotPackage[]>([]);
   const [references, setReferences] = useState<Reference[]>([]);
   const [videos, setVideos] = useState<VideoAsset[]>([]);
+  const [productionAssets, setProductionAssets] = useState<ProductionAsset[]>([]);
+  const [audioAssets, setAudioAssets] = useState<AudioAsset[]>([]);
   const [shotKey, setShotKey] = useState("shot-01");
   const [shotOrder, setShotOrder] = useState("1");
   const [title, setTitle] = useState("Opening shot");
@@ -38,6 +42,8 @@ export default function AIShotPackagePanel({ projectId, sceneRunId, castMembers,
   const [constraints, setConstraints] = useState('{"aspect_ratio":"16:9","frame_rate":24,"preserve_character_identity":true}');
   const [selectedReferences, setSelectedReferences] = useState<string[]>([]);
   const [selectedVideos, setSelectedVideos] = useState<string[]>([]);
+  const [selectedProductionAssets, setSelectedProductionAssets] = useState<string[]>([]);
+  const [selectedAudioAssets, setSelectedAudioAssets] = useState<string[]>([]);
   const [selectedPackage, setSelectedPackage] = useState<ShotPackage | null>(null);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -62,11 +68,15 @@ export default function AIShotPackagePanel({ projectId, sceneRunId, castMembers,
         request<Reference[]>(`${root}/characters/${member.character_id}/references`)
       )),
       request<VideoAsset[]>(`${root}/production/videos`),
-    ]).then(([rows, refGroups, videoRows]) => {
+      request<ProductionAsset[]>(`${root}/production-assets`),
+      request<AudioAsset[]>(`${root}/production/media`),
+    ]).then(([rows, refGroups, videoRows, assetRows, audioRows]) => {
       if (!alive) return;
       setPackages(rows);
       setReferences(refGroups.flat());
       setVideos(videoRows);
+      setProductionAssets(assetRows);
+      setAudioAssets(audioRows);
     }).catch(err => {
       if (alive) setError(err instanceof Error ? err.message : "Could not load AI production sources.");
     }).finally(() => { if (alive) setLoading(false); });
@@ -93,6 +103,8 @@ export default function AIShotPackagePanel({ projectId, sceneRunId, castMembers,
           camera_spec: cameraSpec, generation_constraints: generationConstraints,
           continuity_reference_asset_ids: selectedReferences,
           previs_video_asset_ids: selectedVideos,
+          production_asset_ids: selectedProductionAssets,
+          audio_reference_asset_ids: selectedAudioAssets,
         }),
       });
       setPackages(current => [...current.filter(item => item.shot_key !== created.shot_key), created].sort((a, b) => a.shot_order - b.shot_order));
@@ -147,6 +159,16 @@ export default function AIShotPackagePanel({ projectId, sceneRunId, castMembers,
         <label>Previs video guides
           <select multiple value={selectedVideos} onChange={event => setSelectedVideos(Array.from(event.target.selectedOptions, option => option.value))}>
             {videos.map(video => <option key={video.id} value={video.id}>{video.title} · {Math.round(video.duration_ms / 1000)}s</option>)}
+          </select>
+        </label>
+        <label>Props and extra 3D assets
+          <select multiple value={selectedProductionAssets} onChange={event => setSelectedProductionAssets(Array.from(event.target.selectedOptions, option => option.value))}>
+            {productionAssets.filter(asset => asset.asset_kind === "prop").map(asset => <option key={asset.id} value={asset.id}>{asset.name} · v{asset.version}</option>)}
+          </select>
+        </label>
+        <label>Dialogue, ambience, music and SFX
+          <select multiple value={selectedAudioAssets} onChange={event => setSelectedAudioAssets(Array.from(event.target.selectedOptions, option => option.value))}>
+            {audioAssets.map(asset => <option key={asset.id} value={asset.id}>{asset.title} · {asset.content_type}</option>)}
           </select>
         </label>
       </div>
