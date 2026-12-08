@@ -418,7 +418,7 @@ export default function ProductionStudio({ projectId, phase, scenes, members, cu
         }),
       });
       await refresh();
-    }, "Approved AI-generated footage added to the edit timeline.");
+    }, "Rendered footage added to the edit timeline.");
   }
 
   async function saveEditItem(item: EditItem) {
