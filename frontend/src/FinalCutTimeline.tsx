@@ -123,15 +123,27 @@ export default function FinalCutTimeline({ projectId, sequenceId, items, sources
 
   useEffect(() => {
     let alive = true;
-    setSubtitles([]);
-    fetch(`/api/projects/${projectId}/edit-sequences/${sequenceId}/subtitles`, { credentials: "same-origin" })
-      .then(async response => {
+    const loadSubtitles = async () => {
+      try {
+        const response = await fetch(`/api/projects/${projectId}/edit-sequences/${sequenceId}/subtitles`, { credentials: "same-origin" });
         if (!response.ok) throw new Error("Could not load subtitle preview.");
-        return response.json() as Promise<SubtitleCue[]>;
-      })
-      .then(rows => { if (alive) setSubtitles(rows); })
-      .catch(() => { if (alive) setSubtitles([]); });
-    return () => { alive = false; };
+        const rows = await response.json() as SubtitleCue[];
+        if (alive) setSubtitles(rows);
+      } catch {
+        if (alive) setSubtitles([]);
+      }
+    };
+    const handleSubtitleUpdate = (event: Event) => {
+      const detail = (event as CustomEvent<{ sequenceId: string }>).detail;
+      if (detail?.sequenceId === sequenceId) void loadSubtitles();
+    };
+    setSubtitles([]);
+    void loadSubtitles();
+    window.addEventListener("storyforge:subtitles-updated", handleSubtitleUpdate);
+    return () => {
+      alive = false;
+      window.removeEventListener("storyforge:subtitles-updated", handleSubtitleUpdate);
+    };
   }, [projectId, sequenceId]);
   const activeIndex = positioned.findIndex((clip, index) => playheadMs >= clip.start_ms && (playheadMs < clip.end_ms || index === positioned.length - 1));
   const safeIndex = activeIndex < 0 ? Math.max(0, positioned.findIndex(clip => clip.start_ms >= playheadMs)) : activeIndex;
