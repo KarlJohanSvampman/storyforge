@@ -277,3 +277,10 @@ Final master export settings can be selected per render:
 - 24, 25, 30, 48, 50 or 60 FPS
 
 The selected resolution and frame rate are captured in the immutable render manifest, so changing export settings or editing the sequence does not alter previous masters.
+
+
+### Final Cut subtitle track
+
+Final Cut sequences now have a separate, editable subtitle track. Editors can create, revise and remove timed cues, add an optional speaker label, or import an `.srt` file in one bulk request. Subtitle cue changes increment the edit-sequence revision.
+
+The final-cut render request snapshots the complete subtitle cue list alongside the clips and audio mix. The FFmpeg worker burns the captions into the finished MP4 at their timeline timestamps. The original source footage remains untouched, and previous masters retain their original subtitle snapshot.
