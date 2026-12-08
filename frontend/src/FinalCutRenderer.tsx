@@ -132,7 +132,7 @@ export default function FinalCutRenderer({
       <Film size={18} />
     </div>
     <p className="muted-note">Current edit revision: {sequenceRevision}. The server assembles the approved rendered clips directly. It applies clip trims, fades/dissolves,
-      supported image effects, title overlays and the Final Cut audio tracks, then encodes an H.264 MP4.
+      supported image effects, independent full-frame title and credit cards, styled subtitles and the Final Cut audio tracks, then encodes an H.264 MP4.
       It does not rebuild or capture the 3D previs scene.
     </p>
     {error && <p className="production-error">{error}</p>}
