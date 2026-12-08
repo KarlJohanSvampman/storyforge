@@ -1,0 +1,109 @@
+# AI Production Bridge
+
+**Status:** Foundation in progress  
+**Current increment:** M2.4.1 — Persistent character identity and reference registry
+
+StoryForge is the production controller. A separate AI video server will generate photorealistic footage from immutable shot packages, then return generated revisions for review and editorial use. StoryForge's 3D scene, manikins, animation, camera and audio remain production guides and editable source material.
+
+## Character identity is persistent
+
+A character is a story identity (`ProjectCharacter`), not the actor currently performing it. Actor casting and recorded performances remain separate. The character visual profile is the stable visual/voice/performance specification used to condition AI generation.
+
+Each profile revision stores:
+
+- **Appearance:** age appearance, skin, face, hair, eyes, body proportions and distinguishing features.
+- **Wardrobe:** default outfit and explicit continuity rules.
+- **Voice:** language, voice quality, accent and notes.
+- **Performance identity:** posture, gestures, expressions and mannerisms.
+- **Prompt guidance:** invariants that should remain true across shots.
+- **Reference selection:** ordered references with an explicit use, such as identity portrait, turnaround, expression, wardrobe, movement, approved render, previous shot or voice sample.
+
+Profile revisions are append-only. A new revision never overwrites an earlier one. This matters because a generated shot must be reproducible against the exact character identity definition that was current when the shot was prepared.
+
+## Reference asset library
+
+Each character can own versioned reference assets:
+
+| Media | Intended use |
+|---|---|
+| Images | Master portraits, turnarounds, expressions, wardrobe, approved stills |
+| Video | Movement, performance, approved shots and previous-shot continuity |
+| Audio | Voice samples |
+
+Re-uploading a reference with the same label creates a new asset version. The old file remains available and retains its SHA-256 checksum. Archiving hides a reference from the active library but does not break historical profile revisions that already reference it.
+
+Reference assets are project- and character-scoped. The API rejects attempts to attach another project's or another character's asset to a profile.
+
+## API
+
+Base path: `/api/projects/{project_id}/characters/{character_id}`
+
+| Method | Path | Purpose |
+|---|---|---|
+| GET | `/visual-profile` | Read the current profile revision, or null if none exists |
+| GET | `/visual-profile/versions` | Read immutable profile history |
+| POST | `/visual-profile` | Create a new profile revision |
+| GET | `/references` | List active reference assets |
+| POST | `/references` | Upload an image, video or voice reference |
+| GET | `/references/{asset_id}/download` | Download a reference |
+| PATCH | `/references/{asset_id}/archive` | Archive a reference without deleting history |
+
+Profile writes use `expected_revision` for optimistic concurrency. Send 0 when creating the first revision; otherwise send the revision currently being edited. A stale write returns HTTP 409 instead of silently overwriting another contributor's work.
+
+Example profile payload:
+
+~~~json
+{
+  "expected_revision": 0,
+  "appearance_json": {
+    "age_appearance": "early thirties",
+    "hair_colour": "dark brown",
+    "hair_style": "shoulder length",
+    "eyes": "green",
+    "distinguishing_features": "small scar over the left eyebrow"
+  },
+  "wardrobe_json": {
+    "default_outfit": "dark wool coat",
+    "continuity_rules": ["silver ring on right hand"]
+  },
+  "voice_json": {
+    "language": "English",
+    "quality": "low, warm, slightly breathy"
+  },
+  "performance_json": {
+    "posture": "guarded",
+    "gestures": ["small precise hand movements"]
+  },
+  "prompt_guidance": "Preserve the exact facial identity and eyebrow scar.",
+  "references": [
+    {
+      "asset_id": "00000000-0000-0000-0000-000000000000",
+      "usage_role": "identity_portrait",
+      "order_index": 0
+    }
+  ]
+}
+~~~
+
+The example UUID is illustrative; profile references must use an uploaded asset ID belonging to the same character and project.
+
+## Next increment: M2.4.2 — Versioned shot production package
+
+The next step is a per-shot immutable package that joins the existing StoryForge production systems with these persistent identity references.
+
+It should snapshot:
+
+1. Storyboard scene, screenplay/dialogue and shot intent.
+2. SceneRun and selected cast-member instances.
+3. Character visual profile revision IDs and reference asset IDs, versions and checksums.
+4. Location, prop and character GLB asset versions from the existing production asset library.
+5. Selected body, facial and voice performance composition revisions.
+6. Camera track revision, lens/framing/movement and shot timing.
+7. Previs video and storyboard reference images.
+8. Audio/dialogue timing and intended effects.
+9. Continuity links to adjacent shots, including approved previous-shot footage and the relevant final frame.
+10. Prompt instructions and provider-neutral generation constraints.
+
+The exporter must preserve the exact reference selection used for each shot. The AI server adapter can later translate the provider-neutral package into the model-specific image, video, pose, depth, segmentation or audio conditioning inputs supported by the selected model.
+
+**Non-negotiable continuity rule:** a shot package must never point only to a mutable "latest character profile". It must pin the exact profile revision and exact reference asset versions/checksums used to create it.
