@@ -1,0 +1,104 @@
+from urllib.parse import urlsplit
+
+from fastapi.testclient import TestClient
+
+from app.main import app
+from test_ai_production import _identity_and_asset, _production_run
+
+client = TestClient(app)
+
+
+def test_worker_gets_signed_pinned_media_and_can_upload_reviewable_video(monkeypatch, tmp_path):
+    project_id, _, character_id, run_id = _production_run("AI production media handoff")
+    _, portrait, _, character_asset = _identity_and_asset(project_id, character_id, monkeypatch, tmp_path)
+    monkeypatch.setenv("STORYFORGE_PRODUCTION_MEDIA_DIR", str(tmp_path / "media"))
+    monkeypatch.setenv("STORYFORGE_AI_WORKER_TOKEN", "test-worker-secret-token")
+    monkeypatch.setenv("STORYFORGE_PUBLIC_BASE_URL", "https://storyforge.example.test")
+
+    package_response = client.post(
+        f"/api/projects/{project_id}/scene-runs/{run_id}/ai-shots",
+        json={
+            "shot_key": "shot-01",
+            "shot_order": 1,
+            "title": "Mara enters",
+            "duration_ms": 2400,
+        },
+    )
+    assert package_response.status_code == 201, package_response.text
+    package = package_response.json()
+
+    queued = client.post(
+        f"/api/projects/{project_id}/ai-production/jobs",
+        json={"package_id": package["id"], "idempotency_key": "media-test-attempt-01"},
+    )
+    assert queued.status_code == 201, queued.text
+    job_id = queued.json()["id"]
+
+    claim = client.post(
+        "/api/ai-production/worker/claim",
+        headers={"X-StoryForge-Worker-Token": "test-worker-secret-token"},
+    )
+    assert claim.status_code == 200, claim.text
+    manifest = claim.json()["package"]["manifest"]
+    assert claim.json()["media_base_url"] == "https://storyforge.example.test"
+
+    reference = manifest["characters"][0]["visual_identity"]["references"][0]
+    asset = manifest["characters"][0]["production_asset"]
+    assert reference["download_url"].startswith("https://storyforge.example.test/api/ai-production/worker/")
+    assert asset["download_url"].startswith("https://storyforge.example.test/api/ai-production/worker/")
+
+    reference_path = urlsplit(reference["download_url"]).path + "?" + urlsplit(reference["download_url"]).query
+    downloaded_reference = client.get(reference_path)
+    assert downloaded_reference.status_code == 200
+    assert downloaded_reference.content == b"mara-portrait-v1"
+
+    asset_path = urlsplit(asset["download_url"]).path + "?" + urlsplit(asset["download_url"]).query
+    downloaded_asset = client.get(asset_path)
+    assert downloaded_asset.status_code == 200
+    assert downloaded_asset.content.startswith(b"glTF")
+
+    invalid = reference_path.rsplit("=", 1)[0] + "=invalid"
+    assert client.get(invalid).status_code == 401
+
+    processing = client.post(
+        f"/api/ai-production/worker/jobs/{job_id}/update",
+        headers={"X-StoryForge-Worker-Token": "test-worker-secret-token"},
+        json={"status": "processing", "progress": 63, "provider_name": "generic-test"},
+    )
+    assert processing.status_code == 200, processing.text
+
+    mp4 = b"\x00\x00\x00\x18ftypisom\x00\x00\x02\x00isomiso2"
+    uploaded = client.post(
+        f"/api/ai-production/worker/jobs/{job_id}/output",
+        headers={"X-StoryForge-Worker-Token": "test-worker-secret-token"},
+        data={"duration_ms": "2400", "width": "1920", "height": "1080", "model_name": "test-video-model"},
+        files={"file": ("mara-shot.mp4", mp4, "video/mp4")},
+    )
+    assert uploaded.status_code == 201, uploaded.text
+    output = uploaded.json()["output"]
+    assert uploaded.json()["status"] == "review"
+    assert output["size_bytes"] == len(mp4)
+    assert output["width"] == 1920
+    assert len(output["sha256"]) == 64
+
+    preview = client.get(f"/api/projects/{project_id}/ai-production/jobs/{job_id}/output")
+    assert preview.status_code == 200
+    assert preview.content == mp4
+
+    approved = client.post(
+        f"/api/projects/{project_id}/ai-production/jobs/{job_id}/review",
+        json={"decision": "approved", "notes": "Identity and motion continuity look good."},
+    )
+    assert approved.status_code == 200, approved.text
+    assert approved.json()["status"] == "approved"
+
+    references = client.get(f"/api/projects/{project_id}/characters/{character_id}/references")
+    assert references.status_code == 200, references.text
+    generated = [
+        item for item in references.json()
+        if item["reference_role"] == "approved_render"
+        and item["metadata_json"].get("ai_production_job_id") == job_id
+    ]
+    assert len(generated) == 1
+    assert generated[0]["media_type"] == "video"
+    assert generated[0]["sha256"] == output["sha256"]
