@@ -349,6 +349,9 @@ def create_final_cut_render(
             ))
             if asset is None:
                 raise HTTPException(status_code=409, detail="A rendered scene video is missing or archived.")
+            source_sequence = db.get(EditSequence, asset.sequence_id)
+            if source_sequence is None or source_sequence.sequence_type == "final_cut":
+                raise HTTPException(status_code=409, detail="A Final Cut master cannot be used as an input scene source.")
             source_key, source_hash = asset.storage_key, asset.sha256
             source_title, source_duration_ms = asset.title, asset.duration_ms
             source_type = "rendered_scene_video"
