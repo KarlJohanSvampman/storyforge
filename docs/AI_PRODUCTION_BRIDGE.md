@@ -329,3 +329,17 @@ The final audio bus receives an FFmpeg EBU-style `loudnorm` pass after summing a
 Per-clip effect metadata supports bounded grading controls for brightness, contrast, saturation, gamma, temperature, tint, sharpening and vignette, in addition to the existing blur and monochrome options. Values are clamped in the renderer before becoming FFmpeg filter arguments. The existing independent opening/intertitle/closing cards remain revision-snapshotted. Final Cut now supports native FFmpeg xfade transitions including wipe, slide, smooth, circle, fade-through-black/white and pixelize variants in addition to cuts, fades and dissolves; transition overlaps are reflected in the timeline duration.
 
 The delivery profile is part of the immutable render manifest, so changing a later export choice cannot alter an already queued or completed master.
+
+
+## M2.4.12 — Final master preview & quality control
+
+Completed Final Cut masters can be inspected through an authenticated on-demand quality-control endpoint. The report is computed from the immutable render manifest and the stored MP4; it does not rewrite the render job, manifest, or master file. It includes:
+
+- MP4/container readability and SHA-256 integrity.
+- Encoded resolution, frame rate and runtime compared with the render snapshot.
+- Audio stream presence and profile-target integrated loudness/peak measurements.
+- Availability and checksum verification for every referenced source clip.
+- FFmpeg black-segment and frozen-frame detection. These are review flags, not automatic failures, because intentional fades and still shots may be creative choices.
+- Subtitle cue range and overlap validation.
+
+The Final Cut review panel provides the in-browser master preview, a technical report with pass/warning/fail states, and a browser-local pre-publication checklist for full playback, picture flags, subtitles, audio balance, rights/credits, and delivery settings. A failed technical report blocks the UI's review-complete indication; warnings require human review. The checklist is a local review aid, not a server-side publication permission or approval record.
