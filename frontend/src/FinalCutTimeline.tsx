@@ -30,7 +30,10 @@ type PositionedClip = {
   overlap_ms: number;
 };
 
+type SubtitleCue = { id: string; start_ms: number; end_ms: number; speaker: string; text: string };
 type Props = {
+  projectId: string;
+  sequenceId: string;
   items: EditItem[];
   sources: VideoSource[];
 };
@@ -92,10 +95,11 @@ function ClipThumbnail({ url, inMs, outMs }: { url: string; inMs: number; outMs:
     : <span className="final-cut-clip-thumbnail-placeholder"><Film size={20} /></span>;
 }
 
-export default function FinalCutTimeline({ items, sources }: Props) {
+export default function FinalCutTimeline({ projectId, sequenceId, items, sources }: Props) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const [playheadMs, setPlayheadMs] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
+  const [subtitles, setSubtitles] = useState<SubtitleCue[]>([]);
   const orderedItems = useMemo(() => [...items].sort((a, b) => a.item_order - b.item_order), [items]);
   const positioned = useMemo<PositionedClip[]>(() => {
     let cursor = 0;
@@ -114,6 +118,20 @@ export default function FinalCutTimeline({ items, sources }: Props) {
     });
   }, [orderedItems, sources]);
   const durationMs = positioned.length ? positioned[positioned.length - 1].end_ms : 0;
+  const activeSubtitle = subtitles.find(cue => playheadMs >= cue.start_ms && playheadMs < cue.end_ms) || null;
+
+  useEffect(() => {
+    let alive = true;
+    setSubtitles([]);
+    fetch(`/api/projects/${projectId}/edit-sequences/${sequenceId}/subtitles`, { credentials: "same-origin" })
+      .then(async response => {
+        if (!response.ok) throw new Error("Could not load subtitle preview.");
+        return response.json() as Promise<SubtitleCue[]>;
+      })
+      .then(rows => { if (alive) setSubtitles(rows); })
+      .catch(() => { if (alive) setSubtitles([]); });
+    return () => { alive = false; };
+  }, [projectId, sequenceId]);
   const activeIndex = positioned.findIndex((clip, index) => playheadMs >= clip.start_ms && (playheadMs < clip.end_ms || index === positioned.length - 1));
   const safeIndex = activeIndex < 0 ? Math.max(0, positioned.findIndex(clip => clip.start_ms >= playheadMs)) : activeIndex;
   const activeClip = positioned[safeIndex] || null;
@@ -196,6 +214,10 @@ export default function FinalCutTimeline({ items, sources }: Props) {
         onEnded={onEnded}
         onPause={() => { if (isPlaying && videoRef.current?.ended) setIsPlaying(false); }}
       /> : <div className="final-cut-monitor-empty"><Film size={28} /><span>Select a rendered clip to preview it.</span></div>}
+      {activeSubtitle && <div className="final-cut-live-subtitle">
+        {activeSubtitle.speaker && <strong>{activeSubtitle.speaker}</strong>}
+        <span>{activeSubtitle.text}</span>
+      </div>}
       <div className="final-cut-monitor-caption">
         <strong>{activeClip?.source?.title || "No clip selected"}</strong>
         <span>{activeClip ? `Source ${formatTime(activeClip.item.in_ms)} → ${formatTime(activeClip.item.out_ms)}` : "Add rendered footage to begin"}</span>
