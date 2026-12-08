@@ -331,7 +331,7 @@ def test_final_cut_renderer_composes_transitions_titles_effects_and_audio(monkey
             {
                 "storage_key": sources[1].name, "sha256": hashlib.sha256(sources[1].read_bytes()).hexdigest(),
                 "title": "Blue scene", "source_in_ms": 0, "source_out_ms": 1000,
-                "duration_ms": 1000, "timeline_start_ms": 800, "transition": "dissolve",
+                "duration_ms": 1000, "timeline_start_ms": 800, "transition": "wipeleft",
                 "transition_duration_ms": 200, "title_overlay": "", "effects": {"grayscale": True},
             },
         ],
