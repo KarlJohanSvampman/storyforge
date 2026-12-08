@@ -237,3 +237,10 @@ The sequence type is persisted and included in the edit decision list. The API e
 Final Cut has its own source list, clip trims, ordering, transitions, title/effect instructions and independent audio tracks/mix. It does not invoke the old Three.js take-replay renderer: that renderer is only appropriate for previs/performance takes. The Final Cut workspace will be rendered by the dedicated media assembly pipeline, which must decode the approved video sources and compose the final master.
 
 The separation is intentional: changing the final edit must never alter a shot's generated master, production takes, storyboard, or previs. A generated shot can be reused in multiple cuts, and the same approved clip can be trimmed differently in each sequence.
+
+
+Final Cut's rendered source pool includes both:
+- approved AI-generated shot outputs; and
+- active finalized MP4 video assets produced by StoryForge's server-side render pipeline (for example, a rendered scene or previously assembled scene master).
+
+Both are immutable source files with project-scoped download endpoints and duration/dimension/checksum metadata. A Final Cut clip stores a reference to the source asset plus its own trim range. It never edits or overwrites the rendered master.
