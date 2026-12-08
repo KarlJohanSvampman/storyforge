@@ -1542,3 +1542,73 @@ class PhonemeAlignmentJob(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class CharacterVisualProfileRevision(Base):
+    """Immutable visual identity and generation guidance snapshot for one story character."""
+    __tablename__ = "character_visual_profile_revisions"
+    __table_args__ = (
+        UniqueConstraint("character_id", "revision", name="uq_character_visual_profile_revision"),
+        CheckConstraint("revision >= 1", name="ck_character_visual_profile_revision"),
+        Index("ix_character_visual_profile_revisions_character", "character_id", "revision"),
+    )
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    project_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("projects.id", ondelete="CASCADE"), nullable=False)
+    character_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("project_characters.id", ondelete="CASCADE"), nullable=False, index=True)
+    revision: Mapped[int] = mapped_column(Integer, nullable=False)
+    appearance_json: Mapped[dict] = mapped_column(JSON, default=dict, nullable=False)
+    wardrobe_json: Mapped[dict] = mapped_column(JSON, default=dict, nullable=False)
+    voice_json: Mapped[dict] = mapped_column(JSON, default=dict, nullable=False)
+    performance_json: Mapped[dict] = mapped_column(JSON, default=dict, nullable=False)
+    prompt_guidance: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    created_by_user_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("users.id", ondelete="RESTRICT"), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+
+class CharacterReferenceAsset(Base):
+    """Versioned image, video or voice reference used to preserve character identity."""
+    __tablename__ = "character_reference_assets"
+    __table_args__ = (
+        CheckConstraint("reference_role IN ('identity_portrait','turnaround','expression','wardrobe','movement','approved_render','previous_shot','voice_sample','other')", name="ck_character_reference_role"),
+        CheckConstraint("media_type IN ('image','video','audio')", name="ck_character_reference_media_type"),
+        CheckConstraint("status IN ('active','archived')", name="ck_character_reference_status"),
+        CheckConstraint("size_bytes > 0 AND version >= 1", name="ck_character_reference_size_version"),
+        UniqueConstraint("character_id", "label", "version", name="uq_character_reference_asset_version"),
+        UniqueConstraint("storage_key", name="uq_character_reference_storage_key"),
+        Index("ix_character_reference_assets_character", "character_id", "status"),
+        Index("ix_character_reference_assets_project_created", "project_id", "created_at"),
+    )
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    project_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("projects.id", ondelete="CASCADE"), nullable=False, index=True)
+    character_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("project_characters.id", ondelete="CASCADE"), nullable=False, index=True)
+    label: Mapped[str] = mapped_column(String(160), nullable=False)
+    reference_role: Mapped[str] = mapped_column(String(32), nullable=False)
+    media_type: Mapped[str] = mapped_column(String(12), nullable=False)
+    original_filename: Mapped[str] = mapped_column(String(255), nullable=False)
+    file_format: Mapped[str] = mapped_column(String(8), nullable=False)
+    content_type: Mapped[str] = mapped_column(String(100), nullable=False)
+    size_bytes: Mapped[int] = mapped_column(Integer, nullable=False)
+    sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    storage_key: Mapped[str] = mapped_column(String(500), nullable=False)
+    version: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
+    metadata_json: Mapped[dict] = mapped_column(JSON, default=dict, nullable=False)
+    status: Mapped[str] = mapped_column(String(20), default="active", nullable=False)
+    created_by_user_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("users.id", ondelete="RESTRICT"), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+
+class CharacterVisualProfileReference(Base):
+    """Immutable reference selection and intended conditioning role for one profile revision."""
+    __tablename__ = "character_visual_profile_references"
+    __table_args__ = (
+        CheckConstraint("usage_role IN ('identity_portrait','turnaround','expression','wardrobe','movement','approved_render','previous_shot','voice_sample','other')", name="ck_character_visual_profile_reference_role"),
+        CheckConstraint("order_index >= 0", name="ck_character_visual_profile_reference_order"),
+        UniqueConstraint("revision_id", "asset_id", name="uq_character_visual_profile_reference_asset"),
+        Index("ix_character_visual_profile_references_revision", "revision_id", "order_index"),
+    )
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    revision_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("character_visual_profile_revisions.id", ondelete="CASCADE"), nullable=False, index=True)
+    asset_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("character_reference_assets.id", ondelete="RESTRICT"), nullable=False)
+    usage_role: Mapped[str] = mapped_column(String(32), nullable=False)
+    order_index: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    notes: Mapped[str] = mapped_column(Text, default="", nullable=False)
