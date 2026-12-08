@@ -5,6 +5,7 @@ import type { SceneProductionAsset } from "./productionScene";
 import AudioTimeline from "./AudioTimeline";
 import ProductionVideoExport from "./ProductionVideoExport";
 import FinalCutRenderer from "./FinalCutRenderer";
+import FinalCutTimeline from "./FinalCutTimeline";
 import MotionCaptureSetup from "./MotionCaptureSetup";
 import FaceCapturePanel from "./FaceCapturePanel";
 import BodyMotionTestPanel from "./BodyMotionTestPanel";
@@ -689,6 +690,10 @@ export default function ProductionStudio({ projectId, phase, scenes, members, cu
           {writable && selectedSequence.items.length > 0 && <button className="primary-button" disabled={busy} onClick={exportSequence}><Download size={13} /> Export edit decision list</button>}
           {exportManifest && <p className="muted-note">Last export: {exportManifest.duration_ms} ms · {exportManifest.clips?.length || 0} clips. Manifest downloaded as JSON.</p>}
           <p className="muted-note">{selectedSequence.sequence_type === "final_cut" ? "Final Cut contains only approved rendered video. Raw takes, 3D previs and unapproved generations cannot enter this sequence." : "The production edit can combine immutable selected takes and approved AI-generated video outputs. Trims never modify source footage or previs."}</p>
+          {selectedSequence.sequence_type === "final_cut" && <FinalCutTimeline
+            items={selectedSequence.items}
+            sources={renderedVideoSources}
+          />}
           <AudioTimeline
             projectId={projectId}
             sequenceId={selectedSequence.id}
