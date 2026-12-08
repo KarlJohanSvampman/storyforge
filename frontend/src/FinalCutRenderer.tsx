@@ -12,6 +12,7 @@ type VideoRenderJob = {
   height: number | null;
   error_message: string;
   download_url: string | null;
+  preview_url: string | null;
   created_at: string;
 };
 
@@ -146,7 +147,7 @@ export default function FinalCutRenderer({
         <span className={`render-status render-status-${activeJob.status}`}>{activeJob.status}</span>
       </div>
       {activeJob.status === "completed" && <>
-        <video controls preload="metadata" src={activeJob.download_url || undefined} />
+        <video controls preload="metadata" src={activeJob.preview_url || undefined} />
         <p>{activeJob.width}×{activeJob.height} · {((activeJob.duration_ms || 0) / 1000).toFixed(1)} s · {((activeJob.output_size_bytes || 0) / 1024 / 1024).toFixed(1)} MiB</p>
         {activeJob.download_url && <a className="secondary-button" href={activeJob.download_url}>
           <Download size={13} /> Download MP4 master
