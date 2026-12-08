@@ -121,7 +121,8 @@ export default function SubtitleTimeline({ projectId, sequenceId, editable }: Pr
   }
 
   async function importSrt(event: FormEvent<HTMLInputElement>) {
-    const file = event.currentTarget.files?.[0];
+    const input = event.currentTarget;
+    const file = input.files?.[0];
     if (!file) return;
     setBusy(true); setError(""); setNotice("");
     try {
@@ -133,7 +134,7 @@ export default function SubtitleTimeline({ projectId, sequenceId, editable }: Pr
       await refresh();
       setNotice(`Imported ${parsed.length} subtitle cues from ${file.name}.`);
     } catch (err) { setError(err instanceof Error ? err.message : "SRT import failed."); }
-    finally { setBusy(false); event.currentTarget.value = ""; }
+    finally { setBusy(false); input.value = ""; }
   }
 
   return <section className="subtitle-timeline">
