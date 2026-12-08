@@ -153,3 +153,84 @@ def test_ffmpeg_renderer_produces_a_stereo_24_bit_wav(tmp_path, monkeypatch):
         assert rendered.getsampwidth() == 3
         assert rendered.getframerate() == sample_rate
         assert rendered.getnframes() == 60000
+
+
+def test_ffmpeg_command_applies_gain_automation_and_dialogue_sidechain(monkeypatch, tmp_path):
+    dialogue = tmp_path / "dialogue.wav"
+    music = tmp_path / "music.wav"
+    dialogue.write_bytes(b"dialogue")
+    music.write_bytes(b"music")
+    monkeypatch.setenv("STORYFORGE_PRODUCTION_MEDIA_DIR", str(tmp_path))
+    monkeypatch.setattr("app.audio_render_worker.shutil.which", lambda _name: "/usr/bin/ffmpeg")
+    manifest = {
+        "duration_ms": 4000, "sample_rate": 48000, "channels": 2,
+        "tracks": [
+            {
+                "id": "dialogue-track", "role": "dialogue", "gain": 1, "pan": 0,
+                "clips": [{
+                    "storage_key": "dialogue.wav", "media_asset_id": "dialogue",
+                    "sha256": hashlib.sha256(b"dialogue").hexdigest(),
+                    "source_in_ms": 0, "source_out_ms": 3000, "timeline_start_ms": 0,
+                    "gain": 1, "fade_in_ms": 0, "fade_out_ms": 0,
+                }],
+            },
+            {
+                "id": "music-track", "role": "music", "gain": 0.8, "pan": 0,
+                "gain_automation": [{"time_ms": 0, "gain": 1}, {"time_ms": 2000, "gain": 0.4}],
+                "ducking": {
+                    "enabled": True, "source_track_id": "dialogue-track",
+                    "threshold_db": -24, "ratio": 4, "attack_ms": 20, "release_ms": 250,
+                },
+                "clips": [{
+                    "storage_key": "music.wav", "media_asset_id": "music",
+                    "sha256": hashlib.sha256(b"music").hexdigest(),
+                    "source_in_ms": 0, "source_out_ms": 3000, "timeline_start_ms": 0,
+                    "gain": 1, "fade_in_ms": 0, "fade_out_ms": 0,
+                }],
+            },
+        ],
+    }
+    command = _render_command(manifest, tmp_path / "mix.wav")
+    graph = command[command.index("-filter_complex") + 1]
+    assert "volume='0.800000*(if(" in graph
+    assert "sidechaincompress=threshold=" in graph
+    assert "ratio=4.0000:attack=20:release=250" in graph
+    assert "amix=inputs=2" in graph
+
+
+def test_ffmpeg_command_keeps_sidechain_only_track_out_of_mix(monkeypatch, tmp_path):
+    dialogue = tmp_path / "dialogue.wav"
+    music = tmp_path / "music.wav"
+    dialogue.write_bytes(b"dialogue")
+    music.write_bytes(b"music")
+    monkeypatch.setenv("STORYFORGE_PRODUCTION_MEDIA_DIR", str(tmp_path))
+    monkeypatch.setattr("app.audio_render_worker.shutil.which", lambda _name: "/usr/bin/ffmpeg")
+    manifest = {
+        "duration_ms": 1000, "tracks": [
+            {
+                "id": "dialogue-track", "role": "dialogue", "gain": 1, "pan": 0,
+                "sidechain_only": True,
+                "clips": [{
+                    "storage_key": "dialogue.wav", "media_asset_id": "dialogue",
+                    "sha256": hashlib.sha256(b"dialogue").hexdigest(),
+                    "source_in_ms": 0, "source_out_ms": 1000, "timeline_start_ms": 0, "gain": 1,
+                }],
+            },
+            {
+                "id": "music-track", "role": "music", "gain": 1, "pan": 0,
+                "ducking": {
+                    "enabled": True, "source_track_id": "dialogue-track",
+                    "threshold_db": -24, "ratio": 4, "attack_ms": 20, "release_ms": 250,
+                },
+                "clips": [{
+                    "storage_key": "music.wav", "media_asset_id": "music",
+                    "sha256": hashlib.sha256(b"music").hexdigest(),
+                    "source_in_ms": 0, "source_out_ms": 1000, "timeline_start_ms": 0, "gain": 1,
+                }],
+            },
+        ],
+    }
+    command = _render_command(manifest, tmp_path / "mix.wav")
+    graph = command[command.index("-filter_complex") + 1]
+    assert "sidechaincompress=" in graph
+    assert "amix=inputs=1" in graph
