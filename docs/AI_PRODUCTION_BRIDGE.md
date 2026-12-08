@@ -224,3 +224,16 @@ The Production Studio timeline now lists approved AI-generated footage alongside
 ### Current boundary
 
 This increment integrates generated footage into the editorial sequence and EDL. The existing EDL export remains a manifest export; final video assembly/rendering must still be extended to resolve `source_type: "ai_generated_video"` and fetch the referenced generated master. This is deliberately separate from the AI generation server and from the 3D previs renderer.
+
+## M2.4.6 — Separate rendered-only Final Cut
+
+StoryForge now distinguishes between two editorial sequence types:
+
+- **Production Edit** — the working edit may use selected performance takes and approved AI-rendered shots. This is useful while directing, comparing performances and assembling a rough cut.
+- **Final Cut** — a separate, rendered-only editorial sequence. It accepts approved AI-generated video outputs, never raw performance takes, unrendered previs, or unapproved generations.
+
+The sequence type is persisted and included in the edit decision list. The API enforces the restriction server-side, so a client cannot bypass the Final Cut source policy by submitting a performance take ID directly. Existing sequences default to Production Edit for backwards compatibility.
+
+Final Cut has its own source list, clip trims, ordering, transitions, title/effect instructions and independent audio tracks/mix. It does not invoke the old Three.js take-replay renderer: that renderer is only appropriate for previs/performance takes. The Final Cut workspace will be rendered by the dedicated media assembly pipeline, which must decode the approved video sources and compose the final master.
+
+The separation is intentional: changing the final edit must never alter a shot's generated master, production takes, storyboard, or previs. A generated shot can be reused in multiple cuts, and the same approved clip can be trimmed differently in each sequence.
