@@ -271,6 +271,15 @@ def test_video_render_worker_persists_mp4_asset_and_authenticated_download(monke
     assert preview.status_code == 200
     assert preview.headers["content-type"].startswith("video/mp4")
     assert preview.headers.get("content-disposition", "").startswith("inline")
+    quality = client.get(f"/api/projects/{project_id}/video-renders/{final_job_data['id']}/quality-control")
+    assert quality.status_code == 200, quality.text
+    quality_report = quality.json()
+    assert quality_report["status"] in ("passed", "review", "failed")
+    quality_checks = {item["key"]: item for item in quality_report["checks"]}
+    assert quality_checks["integrity"]["status"] == "pass"
+    assert quality_checks["resolution"]["status"] == "pass"
+    assert quality_checks["frame_rate"]["status"] == "pass"
+    assert quality_checks["source_media"]["status"] == "pass"
     with SessionLocal() as db:
         final_master_asset = db.query(ProductionVideoAsset).filter_by(render_job_id=final_job_data["id"]).one()
         final_master_asset_id = str(final_master_asset.id)
