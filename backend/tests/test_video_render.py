@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient
 
 from app.main import app
 from app.database import SessionLocal
-from app.models import VideoRenderJob
+from app.models import ProductionVideoAsset, VideoRenderJob
 from app.video_render_worker import _probe_video, _render_final_cut_manifest, _run_ffmpeg, process_job
 from test_audio_pipeline import _production_sequence
 
@@ -198,6 +198,12 @@ def test_video_render_worker_persists_mp4_asset_and_authenticated_download(monke
     final_download = client.get(completed_final["download_url"])
     assert final_download.status_code == 200
     assert final_download.content[4:8] == b"ftyp"
+    with SessionLocal() as db:
+        final_master_asset = db.query(ProductionVideoAsset).filter_by(render_job_id=final_job_data["id"]).one()
+        final_master_asset_id = str(final_master_asset.id)
+    source_library = client.get(f"/api/projects/{project_id}/ai-production/editorial-sources")
+    assert source_library.status_code == 200
+    assert all(row["id"] != final_master_asset_id for row in source_library.json())
 
 
 @pytest.mark.skipif(shutil.which("ffmpeg") is None or shutil.which("ffprobe") is None, reason="FFmpeg tools unavailable")
