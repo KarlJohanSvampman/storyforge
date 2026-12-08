@@ -184,7 +184,7 @@ Failure and cancellation states are tracked separately. Jobs retain progress, re
 Set `STORYFORGE_AI_WORKER_TOKEN` to a long random secret on the StoryForge API and the worker. The worker sends it in `X-StoryForge-Worker-Token`.
 
 - `POST /api/ai-production/worker/claim` atomically claims the oldest queued job and returns its immutable manifest and checksum.
-- `POST /api/ai-production/worker/jobs/{job_id}/update` reports claimed/processing/review/failed/cancelled state, progress, remote job ID, provider/model and result metadata.
+- `POST /api/ai-production/worker/jobs/{job_id}/update` reports claimed/processing/failed/cancelled state, progress, remote job ID and provider/model metadata. Completed footage is uploaded through the dedicated output endpoint.
 - A completed result enters `review`; only a project owner/editor can approve or reject it.
 - Cancellation of an active job sets `cancel_requested`; the worker must stop its remote task and report `cancelled`.
 
