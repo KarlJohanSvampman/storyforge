@@ -273,7 +273,7 @@ def _render_final_cut_manifest(manifest: dict, work_dir: Path, output_path: Path
         transition = clip.get("transition", "cut")
         overlap_ms = max(0, int(clip.get("transition_duration_ms", 0)))
         next_label = f"vm{index}"
-        if transition in ("fade", "dissolve") and overlap_ms > 0:
+        if transition in ("fade", "dissolve", "wipeleft", "wiperight", "slideleft", "slideright", "smoothleft", "smoothright", "circleopen", "circleclose", "fadeblack", "fadewhite", "pixelize") and overlap_ms > 0:
             filters.append(
                 f"[{merged}][{incoming}]xfade=transition={transition}:"
                 f"duration={overlap_ms / 1000:.6f}:offset={int(clip['timeline_start_ms']) / 1000:.6f}[{next_label}]"
