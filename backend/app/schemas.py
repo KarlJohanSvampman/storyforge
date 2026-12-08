@@ -2555,3 +2555,36 @@ class AIProductionShotPackageRead(BaseModel):
     manifest_sha256: str
     created_by_user_id: uuid.UUID
     created_at: datetime
+
+
+class ShowcaseProfileUpdate(BaseModel):
+    visibility: Literal["private", "unlisted", "public"] = "private"
+    tagline: str = Field(default="", max_length=300)
+    synopsis: str = Field(default="", max_length=20000)
+    selected_trailer_ids: list[uuid.UUID] = Field(default_factory=list, max_length=8)
+    screenshots: list[dict] = Field(default_factory=list, max_length=20)
+
+    @field_validator("tagline", "synopsis")
+    @classmethod
+    def clean_showcase_text(cls, value: str) -> str:
+        return value.strip()
+
+
+class ShowcaseRatingUpsert(BaseModel):
+    subject_type: Literal["idea", "trailer"] = "idea"
+    trailer_asset_id: uuid.UUID | None = None
+    score: int = Field(ge=1, le=10)
+
+
+class ShowcaseReviewUpsert(BaseModel):
+    subject_type: Literal["idea", "trailer"] = "idea"
+    trailer_asset_id: uuid.UUID | None = None
+    body: str = Field(min_length=1, max_length=10000)
+
+    @field_validator("body")
+    @classmethod
+    def clean_showcase_review(cls, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("Review text cannot be blank.")
+        return cleaned
