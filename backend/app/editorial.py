@@ -75,7 +75,7 @@ def list_approved_ai_editorial_sources(project_id: uuid.UUID, db: DbSession, use
 @router.post("/api/projects/{project_id}/edit-sequences", response_model=EditSequenceRead, status_code=status.HTTP_201_CREATED)
 def create_sequence(project_id: uuid.UUID, payload: EditSequenceCreate, db: DbSession, user: CurrentUser):
     _editor(db, project_id, user.id, write=True)
-    sequence = EditSequence(project_id=project_id, name=payload.name, created_by_user_id=user.id)
+    sequence = EditSequence(project_id=project_id, name=payload.name, sequence_type=payload.sequence_type, created_by_user_id=user.id)
     db.add(sequence)
     try:
         db.commit()
@@ -110,6 +110,8 @@ def add_item(project_id: uuid.UUID, sequence_id: uuid.UUID, payload: EditSequenc
         raise HTTPException(status_code=409, detail="Only draft sequences can be edited.")
     if bool(payload.take_id) == bool(payload.ai_production_job_id):
         raise HTTPException(status_code=422, detail="A clip must reference exactly one selected take or approved AI-generated shot.")
+    if sequence.sequence_type == "final_cut" and payload.take_id is not None:
+        raise HTTPException(status_code=422, detail="Final Cut sequences accept rendered, approved video clips only; performance takes and previs are not allowed.")
     take = None
     ai_job = None
     scene_id = None
@@ -320,7 +322,8 @@ def export_sequence(project_id: uuid.UUID, sequence_id: uuid.UUID, db: DbSession
         })
     number = (db.scalar(select(func.max(EditExport.export_number)).where(EditExport.sequence_id == sequence.id)) or 0) + 1
     manifest = {
-        "format": "storyforge-edit-decision-list", "format_version": 3,
+         "format": "storyforge-edit-decision-list", "format_version": 4,
+        "sequence_type": sequence.sequence_type,
         "project": {"id": str(project.id), "title": project.title, "format": project.format, "category": project.category},
         "sequence": {"id": str(sequence.id), "name": sequence.name, "revision": sequence.revision_number},
         "timebase": {"unit": "milliseconds", "frame_rate": None},
