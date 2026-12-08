@@ -1943,6 +1943,11 @@ class AudioRenderJobRead(BaseModel):
     completed_at: datetime | None
 
 
+class FinalCutRenderCreate(BaseModel):
+    resolution: Literal["720p", "1080p", "1440p", "4k"] = "1080p"
+    frame_rate: Literal[24, 25, 30, 48, 50, 60] = 24
+
+
 class VideoRenderJobRead(BaseModel):
     id: uuid.UUID
     project_id: uuid.UUID
