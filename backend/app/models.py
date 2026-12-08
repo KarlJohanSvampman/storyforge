@@ -1612,3 +1612,30 @@ class CharacterVisualProfileReference(Base):
     usage_role: Mapped[str] = mapped_column(String(32), nullable=False)
     order_index: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     notes: Mapped[str] = mapped_column(Text, default="", nullable=False)
+
+
+class AIProductionShotPackage(Base):
+    """Immutable, checksummed production brief for one AI-generated shot."""
+    __tablename__ = "ai_production_shot_packages"
+    __table_args__ = (
+        UniqueConstraint("scene_run_id", "shot_key", "revision", name="uq_ai_shot_package_revision"),
+        CheckConstraint("revision >= 1", name="ck_ai_shot_package_revision"),
+        CheckConstraint("shot_order >= 1", name="ck_ai_shot_package_order"),
+        CheckConstraint("duration_ms > 0", name="ck_ai_shot_package_duration"),
+        CheckConstraint("status IN ('prepared', 'queued', 'processing', 'generated', 'approved', 'rejected')", name="ck_ai_shot_package_status"),
+        Index("ix_ai_shot_packages_project_created", "project_id", "created_at"),
+        Index("ix_ai_shot_packages_run_order", "scene_run_id", "shot_order", "revision"),
+    )
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    project_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("projects.id", ondelete="CASCADE"), nullable=False, index=True)
+    scene_run_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("scene_runs.id", ondelete="CASCADE"), nullable=False, index=True)
+    shot_key: Mapped[str] = mapped_column(String(100), nullable=False)
+    shot_order: Mapped[int] = mapped_column(Integer, nullable=False)
+    revision: Mapped[int] = mapped_column(Integer, nullable=False)
+    title: Mapped[str] = mapped_column(String(200), nullable=False)
+    duration_ms: Mapped[int] = mapped_column(Integer, nullable=False)
+    status: Mapped[str] = mapped_column(String(20), default="prepared", nullable=False)
+    manifest_json: Mapped[dict] = mapped_column(JSON, nullable=False)
+    manifest_sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    created_by_user_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("users.id", ondelete="RESTRICT"), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
