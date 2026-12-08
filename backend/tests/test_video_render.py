@@ -208,6 +208,16 @@ def test_video_render_worker_persists_mp4_asset_and_authenticated_download(monke
     source_library = client.get(f"/api/projects/{project_id}/ai-production/editorial-sources")
     assert source_library.status_code == 200
     assert all(row["id"] != final_master_asset_id for row in source_library.json())
+    second_final_cut = client.post(
+        f"/api/projects/{project_id}/edit-sequences",
+        json={"name": "Second final cut", "sequence_type": "final_cut"},
+    )
+    assert second_final_cut.status_code == 201
+    recursive_source = client.post(
+        f"/api/projects/{project_id}/edit-sequences/{second_final_cut.json()['id']}/items",
+        json={"production_video_asset_id": final_master_asset_id, "in_ms": 0, "out_ms": 500},
+    )
+    assert recursive_source.status_code == 422
 
 
 @pytest.mark.skipif(shutil.which("ffmpeg") is None or shutil.which("ffprobe") is None, reason="FFmpeg tools unavailable")
