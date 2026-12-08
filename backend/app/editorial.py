@@ -5,7 +5,7 @@ from fastapi import APIRouter, HTTPException, status
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from .models import AudioClip, AudioTrack, EditExport, EditSequence, EditSequenceItem, PerformanceTake, ProductionMediaAsset, Project, SceneRun, StoryboardScene
+from .models import AIProductionJob, AIProductionShotPackage, AudioClip, AudioTrack, EditExport, EditSequence, EditSequenceItem, PerformanceTake, ProductionMediaAsset, Project, SceneRun, StoryboardScene
 from .projects import CurrentUser, DbSession, _membership, _project_or_404
 from .schemas import (
     EditExportRead, EditSequenceCreate, EditSequenceItemCreate, EditSequenceItemRead,
@@ -47,6 +47,31 @@ def _read_sequence(db: Session, sequence: EditSequence) -> EditSequenceRead:
     )
 
 
+@router.get("/api/projects/{project_id}/ai-production/editorial-sources")
+def list_approved_ai_editorial_sources(project_id: uuid.UUID, db: DbSession, user: CurrentUser):
+    _editor(db, project_id, user.id)
+    rows = db.scalars(select(AIProductionJob).where(
+        AIProductionJob.project_id == project_id,
+        AIProductionJob.status == "approved",
+        AIProductionJob.output_storage_key.is_not(None),
+    ).order_by(AIProductionJob.reviewed_at.desc(), AIProductionJob.created_at.desc())).all()
+    result = []
+    for row in rows:
+        package = db.get(AIProductionShotPackage, row.package_id)
+        manifest = package.manifest_json if package else {}
+        shot = manifest.get("shot", {}) if isinstance(manifest, dict) else {}
+        result.append({
+            "id": str(row.id), "package_id": str(row.package_id),
+            "shot_key": shot.get("shot_key") or "AI-generated shot",
+            "title": shot.get("title") or row.output_filename or "Generated shot",
+            "filename": row.output_filename, "duration_ms": row.output_duration_ms,
+            "width": row.output_width, "height": row.output_height,
+            "provider_name": row.provider_name, "model_name": row.model_name,
+            "download_url": f"/api/projects/{project_id}/ai-production/jobs/{row.id}/output",
+        })
+    return result
+
+
 @router.post("/api/projects/{project_id}/edit-sequences", response_model=EditSequenceRead, status_code=status.HTTP_201_CREATED)
 def create_sequence(project_id: uuid.UUID, payload: EditSequenceCreate, db: DbSession, user: CurrentUser):
     _editor(db, project_id, user.id, write=True)
@@ -83,17 +108,41 @@ def add_item(project_id: uuid.UUID, sequence_id: uuid.UUID, payload: EditSequenc
     sequence = _sequence(db, project_id, sequence_id)
     if sequence.status != "draft":
         raise HTTPException(status_code=409, detail="Only draft sequences can be edited.")
-    take = db.scalar(select(PerformanceTake).join(
-        SceneRun, SceneRun.id == PerformanceTake.scene_run_id,
-    ).where(PerformanceTake.id == payload.take_id, SceneRun.project_id == project_id))
-    if take is None or take.status != "selected":
-        raise HTTPException(status_code=422, detail="A clip must reference a selected take from this project.")
-    if take.duration_ms is None or payload.in_ms >= payload.out_ms or payload.out_ms > take.duration_ms:
-        raise HTTPException(status_code=422, detail="Clip source in/out points must be within the selected take duration.")
-    run = db.get(SceneRun, take.scene_run_id)
+    if bool(payload.take_id) == bool(payload.ai_production_job_id):
+        raise HTTPException(status_code=422, detail="A clip must reference exactly one selected take or approved AI-generated shot.")
+    take = None
+    ai_job = None
+    scene_id = None
+    source_duration_ms = None
+    if payload.take_id:
+        take = db.scalar(select(PerformanceTake).join(
+            SceneRun, SceneRun.id == PerformanceTake.scene_run_id,
+        ).where(PerformanceTake.id == payload.take_id, SceneRun.project_id == project_id))
+        if take is None or take.status != "selected":
+            raise HTTPException(status_code=422, detail="A clip must reference a selected take from this project.")
+        source_duration_ms = take.duration_ms
+        run = db.get(SceneRun, take.scene_run_id)
+        scene_id = run.scene_id if run else None
+    else:
+        ai_job = db.scalar(select(AIProductionJob).where(
+            AIProductionJob.id == payload.ai_production_job_id,
+            AIProductionJob.project_id == project_id,
+        ))
+        if ai_job is None or ai_job.status != "approved" or not ai_job.output_storage_key:
+            raise HTTPException(status_code=422, detail="Only approved AI-generated footage from this project can be added.")
+        source_duration_ms = ai_job.output_duration_ms
+        package = db.get(AIProductionShotPackage, ai_job.package_id)
+        manifest = package.manifest_json if package else {}
+        scene_value = (manifest.get("scene") or {}).get("id") if isinstance(manifest, dict) else None
+        try:
+            scene_id = uuid.UUID(str(scene_value)) if scene_value else None
+        except ValueError:
+            scene_id = None
+    if source_duration_ms is None or payload.in_ms >= payload.out_ms or payload.out_ms > source_duration_ms:
+        raise HTTPException(status_code=422, detail="Clip source in/out points must be within the source video duration.")
     order = (db.scalar(select(func.max(EditSequenceItem.item_order)).where(EditSequenceItem.sequence_id == sequence.id)) or 0) + 1
     db.add(EditSequenceItem(
-        sequence_id=sequence.id, take_id=take.id, scene_id=run.scene_id,
+        sequence_id=sequence.id, take_id=take.id if take else None, ai_production_job_id=ai_job.id if ai_job else None, scene_id=scene_id,
         item_order=order, in_ms=payload.in_ms, out_ms=payload.out_ms,
         transition=payload.transition, title_overlay=payload.title_overlay,
         effects=payload.effects, audio_cue=payload.audio_cue,
@@ -117,9 +166,18 @@ def update_item(project_id: uuid.UUID, sequence_id: uuid.UUID, item_id: uuid.UUI
         raise HTTPException(status_code=404, detail="Edit clip not found.")
     values = payload.model_dump(exclude_unset=True)
     in_ms, out_ms = values.get("in_ms", item.in_ms), values.get("out_ms", item.out_ms)
-    take = db.get(PerformanceTake, item.take_id)
-    if take is None or take.duration_ms is None or in_ms >= out_ms or out_ms > take.duration_ms:
-        raise HTTPException(status_code=422, detail="Clip source in/out points must be within the selected take duration.")
+    if item.take_id:
+        take = db.get(PerformanceTake, item.take_id)
+        source_duration_ms = take.duration_ms if take else None
+        if take is None or take.status != "selected":
+            raise HTTPException(status_code=409, detail="The selected source take is no longer available.")
+    else:
+        ai_job = db.get(AIProductionJob, item.ai_production_job_id) if item.ai_production_job_id else None
+        source_duration_ms = ai_job.output_duration_ms if ai_job and ai_job.status == "approved" else None
+        if ai_job is None or not ai_job.output_storage_key:
+            raise HTTPException(status_code=409, detail="The approved AI video source is no longer available.")
+    if source_duration_ms is None or in_ms >= out_ms or out_ms > source_duration_ms:
+        raise HTTPException(status_code=422, detail="Clip source in/out points must be within the source duration.")
     for key, value in values.items():
         if value is not None:
             setattr(item, key, value)
@@ -183,20 +241,41 @@ def export_sequence(project_id: uuid.UUID, sequence_id: uuid.UUID, db: DbSession
         EditSequenceItem.sequence_id == sequence.id,
     ).order_by(EditSequenceItem.item_order)).all()
     if not items:
-        raise HTTPException(status_code=409, detail="Add at least one selected take before exporting.")
+        raise HTTPException(status_code=409, detail="Add at least one selected take or approved AI-generated shot before exporting.")
     cursor = 0
     clips = []
     for item in items:
-        take = db.get(PerformanceTake, item.take_id)
-        run = db.get(SceneRun, take.scene_run_id) if take else None
-        scene = db.get(StoryboardScene, item.scene_id)
-        if take is None or take.status != "selected" or run is None or scene is None:
-            raise HTTPException(status_code=409, detail="Every clip must reference a valid selected take.")
         duration = item.out_ms - item.in_ms
+        if item.take_id:
+            take = db.get(PerformanceTake, item.take_id)
+            run = db.get(SceneRun, take.scene_run_id) if take else None
+            scene = db.get(StoryboardScene, item.scene_id) if item.scene_id else None
+            if take is None or take.status != "selected" or run is None:
+                raise HTTPException(status_code=409, detail="Every performance clip must reference a valid selected take.")
+            source = {
+                "source_type": "performance_take", "scene_id": str(scene.id) if scene else None,
+                "scene_title": scene.title if scene else "Scene", "scene_run_id": str(run.id),
+                "take_id": str(take.id), "take_number": take.take_number, "take_title": take.title,
+            }
+        else:
+            ai_job = db.get(AIProductionJob, item.ai_production_job_id) if item.ai_production_job_id else None
+            if ai_job is None or ai_job.project_id != project_id or ai_job.status != "approved" or not ai_job.output_storage_key:
+                raise HTTPException(status_code=409, detail="Every generated-video clip must reference an approved output in this project.")
+            package = db.get(AIProductionShotPackage, ai_job.package_id)
+            manifest_data = package.manifest_json if package else {}
+            shot = manifest_data.get("shot", {}) if isinstance(manifest_data, dict) else {}
+            source = {
+                "source_type": "ai_generated_video", "ai_production_job_id": str(ai_job.id),
+                "shot_package_id": str(ai_job.package_id), "shot_key": shot.get("shot_key"),
+                "provider_name": ai_job.provider_name, "model_name": ai_job.model_name,
+                "filename": ai_job.output_filename, "content_type": ai_job.output_content_type,
+                "sha256": ai_job.output_sha256,
+                "download_url": f"/api/projects/{project_id}/ai-production/jobs/{ai_job.id}/output",
+                "source_duration_ms": ai_job.output_duration_ms,
+            }
         clips.append({
-            "order": item.item_order, "scene_id": str(scene.id), "scene_title": scene.title,
-            "scene_run_id": str(run.id), "take_id": str(take.id), "take_number": take.take_number,
-            "take_title": take.title, "source_in_ms": item.in_ms, "source_out_ms": item.out_ms,
+            "order": item.item_order, **source,
+            "source_in_ms": item.in_ms, "source_out_ms": item.out_ms,
             "timeline_start_ms": cursor, "timeline_end_ms": cursor + duration,
             "duration_ms": duration, "transition": item.transition,
             "title_overlay": item.title_overlay, "effects": item.effects, "audio_cue": item.audio_cue,
