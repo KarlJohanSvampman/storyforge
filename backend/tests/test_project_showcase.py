@@ -93,3 +93,65 @@ def test_showcase_rejects_trailers_and_screenshots_from_other_projects(monkeypat
         "screenshots": [{"asset_id": asset_b, "time_ms": 0, "caption": ""}],
     })
     assert response.status_code == 404
+
+
+def test_showcase_review_reports_auto_hide_and_owner_can_restore(monkeypatch, tmp_path):
+    monkeypatch.setenv("STORYFORGE_PRODUCTION_MEDIA_DIR", str(tmp_path))
+    monkeypatch.setenv("STORYFORGE_DEV_USER_EMAIL", "showcase-owner@example.test")
+    monkeypatch.setenv("STORYFORGE_DEV_USER_NAME", "Showcase Owner")
+    project_id, _sequence = _production_sequence("Showcase moderation")
+    settings = client.get(f"/api/projects/{project_id}/showcase")
+    assert settings.status_code == 200, settings.text
+    slug = settings.json()["slug"]
+    saved = client.put(f"/api/projects/{project_id}/showcase", json={
+        "visibility": "public", "tagline": "An idea", "synopsis": "A public concept.",
+        "selected_trailer_ids": [], "screenshots": [],
+    })
+    assert saved.status_code == 200, saved.text
+
+    monkeypatch.setenv("STORYFORGE_DEV_USER_EMAIL", "showcase-reviewer@example.test")
+    monkeypatch.setenv("STORYFORGE_DEV_USER_NAME", "Review Author")
+    review_response = client.put(f"/api/public/projects/{slug}/review", json={
+        "subject_type": "idea", "body": "A thoughtful idea review.",
+    })
+    assert review_response.status_code == 200, review_response.text
+    feedback = client.get(f"/api/public/projects/{slug}/feedback?subject_type=idea").json()
+    review_id = feedback["reviews"][0]["id"]
+
+    for index in range(1, 4):
+        monkeypatch.setenv("STORYFORGE_DEV_USER_EMAIL", f"showcase-reporter-{index}@example.test")
+        monkeypatch.setenv("STORYFORGE_DEV_USER_NAME", f"Reporter {index}")
+        report = client.post(
+            f"/api/public/projects/{slug}/reviews/{review_id}/reports",
+            json={"reason": "Please review this content."},
+        )
+        assert report.status_code == 201, report.text
+        if index == 1:
+            duplicate = client.post(
+                f"/api/public/projects/{slug}/reviews/{review_id}/reports",
+                json={"reason": "Duplicate report."},
+            )
+            assert duplicate.status_code == 409
+        assert report.json()["review_hidden"] is (index >= 3)
+
+    feedback = client.get(f"/api/public/projects/{slug}/feedback?subject_type=idea").json()
+    assert feedback["reviews"] == []
+
+    # Only the project owner can inspect reports and restore a hidden review.
+    monkeypatch.setenv("STORYFORGE_DEV_USER_EMAIL", "showcase-owner@example.test")
+    monkeypatch.setenv("STORYFORGE_DEV_USER_NAME", "Showcase Owner")
+    queue = client.get(f"/api/projects/{project_id}/showcase/reports")
+    assert queue.status_code == 200, queue.text
+    assert queue.json()["reviews"][0]["status"] == "hidden"
+    assert len(queue.json()["reviews"][0]["reports"]) == 3
+
+    restored = client.put(
+        f"/api/projects/{project_id}/showcase/reviews/{review_id}/moderation",
+        json={"status": "visible"},
+    )
+    assert restored.status_code == 200, restored.text
+    assert restored.json()["status"] == "visible"
+    visible = client.get(f"/api/public/projects/{slug}/feedback?subject_type=idea").json()
+    assert visible["reviews"][0]["body"] == "A thoughtful idea review."
+    resolved = client.get(f"/api/projects/{project_id}/showcase/reports").json()
+    assert all(report["status"] == "resolved" for report in resolved["reviews"][0]["reports"])
