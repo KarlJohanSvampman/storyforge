@@ -157,7 +157,7 @@ export function buildPhonemeVisemeTrack(phonemes: TimedPhoneme[], frameMs = 20):
     // their following glide is represented by the next aligned phoneme when present.
     if (/^(AA|AE|AH|AX|IX|A|Aː|Ɑː|Æ|Ɛ|Ɛː|Ɐ|Ɜ|ɜː|ɐ)$/.test(p)) return finish({ ...VISEME_CHANNELS.AA });
     if (/^(AO|AW|OW|OY|O|Oː|Ɵ|Ø|Øː|Ө|Ɔ|Ɔː|Œ)$/.test(p)) return finish({ ...VISEME_CHANNELS.OH });
-    if (/^(AY|EY|EH|IY|IH|I|Iː|E|Eː|ɪ|Ɪ|J|Jː|Ç|ɕ|ʃ|ʒ|S|Z|SH|ZH|CH|JH|S̪|S̪ː|S̪ʲ|S̪ʰ|Ʂ)$/.test(p)) {
+    if (/^(AY|EY|EH|IY|IH|I|Iː|E|Eː|ɪ|Ɪ|J|Jː|Ç|ɕ|ʃ|ʂ|ʒ|Ʃ|S|Z|SH|ZH|CH|JH|S̪|S̪ː|S̪ʲ|S̪ʰ|Ʂ)$/.test(p)) {
       return finish({ ...VISEME_CHANNELS.EE });
     }
     if (/^(UW|UH|U|Uː|Ʊ|Ʊː|Ʉ|Ʉː|ʉː|ɵ|ʊ|Yː|ʏ)$/.test(p)) return finish({ ...VISEME_CHANNELS.OO });
