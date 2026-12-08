@@ -2400,6 +2400,7 @@ class AIProductionShotCreate(BaseModel):
     continuity_reference_asset_ids: list[uuid.UUID] = Field(default_factory=list, max_length=100)
     production_asset_ids: list[uuid.UUID] = Field(default_factory=list, max_length=100)
     previs_video_asset_ids: list[uuid.UUID] = Field(default_factory=list, max_length=20)
+    audio_reference_asset_ids: list[uuid.UUID] = Field(default_factory=list, max_length=100)
 
     @field_validator("shot_key", "title")
     @classmethod
