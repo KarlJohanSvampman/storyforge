@@ -1815,6 +1815,43 @@ class EditSequenceRead(BaseModel):
     items: list[EditSequenceItemRead] = Field(default_factory=list)
 
 
+class SubtitleCueCreate(BaseModel):
+    start_ms: int = Field(ge=0, le=28800000)
+    end_ms: int = Field(gt=0, le=28800000)
+    speaker: str = Field(default="", max_length=120)
+    text: str = Field(min_length=1, max_length=2000)
+
+    @field_validator("speaker", "text")
+    @classmethod
+    def clean_subtitle_text(cls, value: str) -> str:
+        return value.strip()
+
+
+class SubtitleCueUpdate(BaseModel):
+    start_ms: int | None = Field(default=None, ge=0, le=28800000)
+    end_ms: int | None = Field(default=None, gt=0, le=28800000)
+    speaker: str | None = Field(default=None, max_length=120)
+    text: str | None = Field(default=None, min_length=1, max_length=2000)
+
+    @field_validator("speaker", "text")
+    @classmethod
+    def clean_optional_subtitle_text(cls, value: str | None) -> str | None:
+        return value.strip() if value is not None else None
+
+
+class SubtitleCueRead(BaseModel):
+    id: uuid.UUID
+    sequence_id: uuid.UUID
+    cue_order: int
+    start_ms: int
+    end_ms: int
+    speaker: str
+    text: str
+    created_by_user_id: uuid.UUID
+    created_at: datetime
+    updated_at: datetime
+
+
 class EditExportRead(BaseModel):
     id: uuid.UUID
     sequence_id: uuid.UUID
