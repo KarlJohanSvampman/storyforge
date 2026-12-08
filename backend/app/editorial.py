@@ -166,6 +166,9 @@ def add_item(project_id: uuid.UUID, sequence_id: uuid.UUID, payload: EditSequenc
         ))
         if video_asset is None:
             raise HTTPException(status_code=422, detail="Only active rendered video assets from this project can be added.")
+        source_sequence = db.get(EditSequence, video_asset.sequence_id)
+        if source_sequence is None or source_sequence.sequence_type == "final_cut":
+            raise HTTPException(status_code=422, detail="A Final Cut master cannot be re-imported as a scene source.")
         source_duration_ms = video_asset.duration_ms
     if source_duration_ms is None or payload.in_ms >= payload.out_ms or payload.out_ms > source_duration_ms:
         raise HTTPException(status_code=422, detail="Clip source in/out points must be within the source video duration.")
@@ -208,8 +211,9 @@ def update_item(project_id: uuid.UUID, sequence_id: uuid.UUID, item_id: uuid.UUI
     else:
         video_asset = db.get(ProductionVideoAsset, item.production_video_asset_id) if item.production_video_asset_id else None
         source_duration_ms = video_asset.duration_ms if video_asset and video_asset.status == "active" and video_asset.project_id == project_id else None
-        if source_duration_ms is None:
-            raise HTTPException(status_code=409, detail="The rendered video asset is no longer available.")
+        source_sequence = db.get(EditSequence, video_asset.sequence_id) if video_asset else None
+        if source_duration_ms is None or source_sequence is None or source_sequence.sequence_type == "final_cut":
+            raise HTTPException(status_code=409, detail="The rendered video asset is no longer available as a scene source.")
     if source_duration_ms is None or in_ms >= out_ms or out_ms > source_duration_ms:
         raise HTTPException(status_code=422, detail="Clip source in/out points must be within the source duration.")
     for key, value in values.items():
