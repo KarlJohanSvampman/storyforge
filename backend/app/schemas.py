@@ -1891,11 +1891,27 @@ class ProductionMediaAssetRead(BaseModel):
     updated_at: datetime
 
 
+class AudioAutomationKeyframe(BaseModel):
+    time_ms: int = Field(ge=0, le=28_800_000)
+    gain: float = Field(ge=0, le=2)
+
+
+class AudioDuckingSettings(BaseModel):
+    enabled: bool = True
+    source_track_id: uuid.UUID
+    threshold_db: float = Field(default=-24.0, ge=-60, le=0)
+    ratio: float = Field(default=4.0, ge=1, le=20)
+    attack_ms: int = Field(default=20, ge=1, le=500)
+    release_ms: int = Field(default=250, ge=10, le=5000)
+
+
 class AudioTrackCreate(BaseModel):
     name: str = Field(min_length=1, max_length=160)
     role: AudioTrackRole = "effects"
     gain: float = Field(default=1.0, ge=0, le=2)
     pan: float = Field(default=0.0, ge=-1, le=1)
+    gain_automation: list[AudioAutomationKeyframe] = Field(default_factory=list, max_length=200)
+    ducking: AudioDuckingSettings | None = None
 
 
 class AudioTrackUpdate(BaseModel):
@@ -1905,6 +1921,8 @@ class AudioTrackUpdate(BaseModel):
     pan: float | None = Field(default=None, ge=-1, le=1)
     muted: bool | None = None
     solo: bool | None = None
+    gain_automation: list[AudioAutomationKeyframe] | None = Field(default=None, max_length=200)
+    ducking: AudioDuckingSettings | None = None
 
 
 class AudioClipCreate(BaseModel):
@@ -1955,6 +1973,8 @@ class AudioTrackRead(BaseModel):
     pan: float
     muted: bool
     solo: bool
+    gain_automation: list[AudioAutomationKeyframe] = Field(default_factory=list)
+    ducking: AudioDuckingSettings | None = None
     created_by_user_id: uuid.UUID
     created_at: datetime
     updated_at: datetime
