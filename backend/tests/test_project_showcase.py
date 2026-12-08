@@ -137,6 +137,11 @@ def test_showcase_review_reports_auto_hide_and_owner_can_restore(monkeypatch, tm
     feedback = client.get(f"/api/public/projects/{slug}/feedback?subject_type=idea").json()
     assert feedback["reviews"] == []
 
+    # A non-member cannot inspect the owner-only moderation queue.
+    monkeypatch.setenv("STORYFORGE_DEV_USER_EMAIL", "showcase-reporter-1@example.test")
+    denied_queue = client.get(f"/api/projects/{project_id}/showcase/reports")
+    assert denied_queue.status_code == 404
+
     # Only the project owner can inspect reports and restore a hidden review.
     monkeypatch.setenv("STORYFORGE_DEV_USER_EMAIL", "showcase-owner@example.test")
     monkeypatch.setenv("STORYFORGE_DEV_USER_NAME", "Showcase Owner")
@@ -155,3 +160,14 @@ def test_showcase_review_reports_auto_hide_and_owner_can_restore(monkeypatch, tm
     assert visible["reviews"][0]["body"] == "A thoughtful idea review."
     resolved = client.get(f"/api/projects/{project_id}/showcase/reports").json()
     assert all(report["status"] == "resolved" for report in resolved["reviews"][0]["reports"])
+
+    # Resolved historic reports do not count toward a fresh auto-hide cycle.
+    monkeypatch.setenv("STORYFORGE_DEV_USER_EMAIL", "showcase-reporter-4@example.test")
+    fresh_report = client.post(
+        f"/api/public/projects/{slug}/reviews/{review_id}/reports",
+        json={"reason": "A new concern after owner review."},
+    )
+    assert fresh_report.status_code == 201
+    assert fresh_report.json()["review_hidden"] is False
+    still_visible = client.get(f"/api/public/projects/{slug}/feedback?subject_type=idea").json()
+    assert len(still_visible["reviews"]) == 1
