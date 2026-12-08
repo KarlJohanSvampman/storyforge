@@ -10,7 +10,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from .audio import _project_access, _safe_path, _sequence_or_404
-from .models import CastMemberInstance, EditSequence, EditSequenceItem, PerformanceEvent, PerformanceTake, ProductionAsset, ProductionAssetBinding, ProductionVideoAsset, SceneRun, StoryboardScene, VideoRenderJob
+from .models import AIProductionJob, AudioClip, AudioTrack, CastMemberInstance, EditSequence, EditSequenceItem, PerformanceEvent, PerformanceTake, ProductionAsset, ProductionAssetBinding, ProductionMediaAsset, ProductionVideoAsset, SceneRun, StoryboardScene, VideoRenderJob
 from .projects import CurrentUser, DbSession, _membership, _project_or_404
 from .schemas import ProductionVideoAssetRead, VideoRenderJobRead
 
@@ -283,6 +283,153 @@ def create_headless_scene_render(
         title=sequence.name, source_filename=("storyforge-headless-3d" if renderer == "3d" else "storyforge-headless-animatic"),
         input_storage_key=None, input_size_bytes=None, input_sha256=None,
         input_content_type=None, expected_duration_ms=total_duration,
+        created_by_user_id=user.id,
+    )
+    db.add(job)
+    db.commit()
+    db.refresh(job)
+    return _job_read(job)
+
+
+@router.post(
+    "/api/projects/{project_id}/edit-sequences/{sequence_id}/final-cut-renders",
+    response_model=VideoRenderJobRead,
+    status_code=status.HTTP_202_ACCEPTED,
+)
+def create_final_cut_render(
+    project_id: uuid.UUID,
+    sequence_id: uuid.UUID,
+    db: DbSession,
+    user: CurrentUser,
+):
+    project = _project_or_404(db, project_id)
+    member = _membership(db, project_id, user.id)
+    if member.role not in ("owner", "editor"):
+        raise HTTPException(status_code=403, detail="Only project owners and editors can render a Final Cut.")
+    if project.current_phase not in ("production", "published"):
+        raise HTTPException(status_code=409, detail="Final Cut rendering requires a project in production.")
+    sequence = db.scalar(select(EditSequence).where(
+        EditSequence.id == sequence_id,
+        EditSequence.project_id == project_id,
+    ).with_for_update())
+    if sequence is None:
+        raise HTTPException(status_code=404, detail="Edit sequence not found.")
+    if sequence.sequence_type != "final_cut":
+        raise HTTPException(status_code=409, detail="The dedicated film renderer only accepts Final Cut sequences.")
+    if sequence.status != "draft":
+        raise HTTPException(status_code=409, detail="Only draft Final Cut sequences can be rendered.")
+    items = db.scalars(select(EditSequenceItem).where(
+        EditSequenceItem.sequence_id == sequence.id,
+    ).order_by(EditSequenceItem.item_order)).all()
+    if not items:
+        raise HTTPException(status_code=422, detail="Add at least one approved rendered clip before rendering the Final Cut.")
+
+    clips = []
+    cursor_ms = 0
+    previous_duration_ms = 0
+    for index, item in enumerate(items):
+        source_key = source_hash = source_title = source_duration_ms = source_type = None
+        if item.take_id is not None:
+            raise HTTPException(status_code=422, detail="Final Cut cannot contain performance takes or previs.")
+        if item.ai_production_job_id:
+            ai_job = db.scalar(select(AIProductionJob).where(
+                AIProductionJob.id == item.ai_production_job_id,
+                AIProductionJob.project_id == project_id,
+            ))
+            if ai_job is None or ai_job.status != "approved" or not ai_job.output_storage_key:
+                raise HTTPException(status_code=409, detail="Every Final Cut clip must reference approved AI footage.")
+            source_key, source_hash = ai_job.output_storage_key, ai_job.output_sha256
+            source_title, source_duration_ms = ai_job.output_filename or "AI generated shot", ai_job.output_duration_ms
+            source_type = "ai_generated_video"
+        elif item.production_video_asset_id:
+            asset = db.scalar(select(ProductionVideoAsset).where(
+                ProductionVideoAsset.id == item.production_video_asset_id,
+                ProductionVideoAsset.project_id == project_id,
+                ProductionVideoAsset.status == "active",
+            ))
+            if asset is None:
+                raise HTTPException(status_code=409, detail="A rendered scene video is missing or archived.")
+            source_key, source_hash = asset.storage_key, asset.sha256
+            source_title, source_duration_ms = asset.title, asset.duration_ms
+            source_type = "rendered_scene_video"
+        else:
+            raise HTTPException(status_code=422, detail="Final Cut clips must reference approved rendered video sources.")
+
+        if source_duration_ms is None or item.in_ms < 0 or item.out_ms <= item.in_ms or item.out_ms > source_duration_ms:
+            raise HTTPException(status_code=422, detail=f'Clip "{source_title}" has invalid source trim points.')
+        source_path = _safe_path(source_key)
+        if not source_path.is_file():
+            raise HTTPException(status_code=409, detail=f'Rendered source "{source_title}" is missing from storage.')
+        transition = item.transition if index > 0 else "cut"
+        overlap_ms = 0
+        if index > 0 and transition in ("fade", "dissolve"):
+            overlap_ms = min(500, previous_duration_ms // 3, (item.out_ms - item.in_ms) // 3)
+        clip_start_ms = max(0, cursor_ms - overlap_ms)
+        duration_ms = item.out_ms - item.in_ms
+        clips.append({
+            "order": item.item_order, "source_type": source_type,
+            "storage_key": source_key, "sha256": source_hash,
+            "title": source_title, "source_in_ms": item.in_ms, "source_out_ms": item.out_ms,
+            "duration_ms": duration_ms, "timeline_start_ms": clip_start_ms,
+            "transition": transition, "transition_duration_ms": overlap_ms,
+            "title_overlay": item.title_overlay or "", "effects": item.effects or {},
+        })
+        cursor_ms = clip_start_ms + duration_ms
+        previous_duration_ms = duration_ms
+
+    audio_tracks = []
+    audio_duration_ms = 0
+    track_rows = db.scalars(select(AudioTrack).where(
+        AudioTrack.sequence_id == sequence.id,
+    ).order_by(AudioTrack.track_order, AudioTrack.created_at)).all()
+    has_solo = any(track.solo for track in track_rows)
+    for track in track_rows:
+        if track.muted or (has_solo and not track.solo):
+            continue
+        rows = db.execute(
+            select(AudioClip, ProductionMediaAsset)
+            .join(ProductionMediaAsset, ProductionMediaAsset.id == AudioClip.media_asset_id)
+            .where(AudioClip.track_id == track.id)
+            .order_by(AudioClip.clip_order, AudioClip.timeline_start_ms)
+        ).all()
+        audio_clips = []
+        for audio_clip, media_asset in rows:
+            if media_asset.project_id != project_id or media_asset.status != "active":
+                raise HTTPException(status_code=409, detail="Final Cut audio must use active media from this project.")
+            clip_duration = audio_clip.source_out_ms - audio_clip.source_in_ms
+            if audio_clip.source_in_ms < 0 or clip_duration <= 0 or (media_asset.duration_ms and audio_clip.source_out_ms > media_asset.duration_ms):
+                raise HTTPException(status_code=422, detail=f'Audio clip "{media_asset.title}" has invalid trim points.')
+            audio_path = _safe_path(media_asset.storage_key)
+            if not audio_path.is_file():
+                raise HTTPException(status_code=409, detail=f'Audio source "{media_asset.title}" is missing from storage.')
+            audio_duration_ms = max(audio_duration_ms, audio_clip.timeline_start_ms + clip_duration)
+            audio_clips.append({
+                "storage_key": media_asset.storage_key, "sha256": media_asset.sha256,
+                "filename": media_asset.original_filename, "source_in_ms": audio_clip.source_in_ms,
+                "source_out_ms": audio_clip.source_out_ms, "timeline_start_ms": audio_clip.timeline_start_ms,
+                "gain": audio_clip.gain, "fade_in_ms": audio_clip.fade_in_ms, "fade_out_ms": audio_clip.fade_out_ms,
+            })
+        if audio_clips:
+            audio_tracks.append({"name": track.name, "gain": track.gain, "pan": track.pan, "clips": audio_clips})
+
+    total_duration_ms = cursor_ms
+    if total_duration_ms <= 0 or total_duration_ms > MAX_VIDEO_DURATION_MS:
+        raise HTTPException(status_code=422, detail="Final Cut duration must be between 1 ms and 8 hours.")
+    manifest = {
+        "format": "storyforge-final-cut-render", "format_version": 1,
+        "project_id": str(project.id), "sequence_id": str(sequence.id),
+        "sequence_revision": sequence.revision_number, "title": sequence.name,
+        "width": 1920, "height": 1080, "fps": 24,
+        "duration_ms": total_duration_ms, "audio_duration_ms": audio_duration_ms,
+        "clips": clips, "audio_tracks": audio_tracks,
+    }
+    job = VideoRenderJob(
+        project_id=project.id, sequence_id=sequence.id,
+        sequence_revision=sequence.revision_number, status="queued",
+        render_source="final_cut", render_manifest=manifest,
+        title=sequence.name, source_filename="storyforge-final-cut",
+        input_storage_key=None, input_size_bytes=None, input_sha256=None,
+        input_content_type=None, expected_duration_ms=total_duration_ms,
         created_by_user_id=user.id,
     )
     db.add(job)
