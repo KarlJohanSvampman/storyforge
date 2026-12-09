@@ -30,6 +30,7 @@ from .public_release import router as public_release_router
 from .release_credits import router as release_credits_router
 from .release_feedback import router as release_feedback_router
 from .project_showcase import router as project_showcase_router
+from .creator_profiles import router as creator_profiles_router
 from .projects import CurrentUser
 
 app = FastAPI(title="StoryForge API", description="Backend API for The StoryForge Collective.", version="0.15.0")
@@ -70,6 +71,7 @@ app.include_router(public_release_router)
 app.include_router(release_credits_router)
 app.include_router(release_feedback_router)
 app.include_router(project_showcase_router)
+app.include_router(creator_profiles_router)
 
 
 @app.get("/api/me", tags=["users"])
