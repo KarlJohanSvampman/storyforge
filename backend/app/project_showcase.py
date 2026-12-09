@@ -11,6 +11,7 @@ from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
 from .audio import _safe_path
+from .review_abuse import record_review_action
 from .models import (
     CastingAssignment, CreatorProfile, Project, ProjectCharacter, ProjectCreditConsent, ProjectShowcaseProfile,
     ProductionVideoAsset, ShowcaseRating, ShowcaseReview, ShowcaseReviewReport, ShowcaseReviewModerationEvent, User, VideoRenderJob,
@@ -417,6 +418,7 @@ def upsert_public_project_review(slug: str, payload: ShowcaseReviewUpsert, db: D
         ShowcaseReview.profile_id == profile.id, ShowcaseReview.user_id == user.id,
         ShowcaseReview.subject_key == subject_key,
     ))
+    record_review_action(db, user.id, "review_submit")
     if review is None:
         db.add(ShowcaseReview(profile_id=profile.id, user_id=user.id,
             subject_type=payload.subject_type, subject_key=subject_key,
@@ -448,6 +450,7 @@ def report_public_project_review(
     ))
     if existing is not None:
         raise HTTPException(status_code=409, detail="You have already reported this review.")
+    record_review_action(db, user.id, "review_report")
     db.add(ShowcaseReviewReport(
         review_id=review.id, reporter_user_id=user.id, reason=payload.reason,
     ))

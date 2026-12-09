@@ -5,6 +5,7 @@ from fastapi import APIRouter, HTTPException, status
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from .review_abuse import record_review_action
 from .models import (
     PublishedRelease, ReleaseRating, ReleaseReview, ReleaseReviewReaction,
     ReleaseReviewReport, User,
@@ -96,6 +97,7 @@ def upsert_release_review(slug: str, payload: ReleaseReviewUpsert, db: DbSession
     review = db.scalar(select(ReleaseReview).where(
         ReleaseReview.release_id == release.id, ReleaseReview.user_id == user.id,
     ).with_for_update())
+    record_review_action(db, user.id, "review_submit")
     if review is None:
         review = ReleaseReview(
             release_id=release.id, user_id=user.id, body=payload.body,
@@ -164,6 +166,7 @@ def report_release_review(slug: str, review_id: uuid.UUID, payload: ReleaseRevie
     ))
     if existing is not None:
         raise HTTPException(status_code=409, detail="You have already reported this review.")
+    record_review_action(db, user.id, "review_report")
     db.add(ReleaseReviewReport(review_id=review.id, reporter_user_id=user.id, reason=payload.reason))
     db.flush()
     report_count = db.scalar(select(func.count(ReleaseReviewReport.id)).where(

@@ -1834,3 +1834,16 @@ class ShowcaseReviewModerationEvent(Base):
     new_status: Mapped[str] = mapped_column(String(20), nullable=False)
     reason: Mapped[str] = mapped_column(String(500), default="", nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+
+class ReviewAbuseEvent(Base):
+    """Persistent account-scoped event used to enforce review action limits."""
+    __tablename__ = "review_abuse_events"
+    __table_args__ = (
+        CheckConstraint("action IN ('review_submit', 'review_report')", name="ck_review_abuse_events_action"),
+        Index("ix_review_abuse_events_user_action_created", "user_id", "action", "created_at"),
+    )
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    user_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    action: Mapped[str] = mapped_column(String(30), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)

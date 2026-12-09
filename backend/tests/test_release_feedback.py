@@ -70,3 +70,31 @@ def test_ratings_reviews_spoilers_reactions_and_report_threshold(monkeypatch, tm
     assert feedback.json()["average_score"] == 9
     assert feedback.json()["rating_distribution"]["9"] == 1
     assert feedback.json()["reviews"] == []
+
+
+def test_account_wide_review_report_rate_limit_returns_429():
+    from fastapi import HTTPException
+    from app.models import ReviewAbuseEvent, User
+    from app.review_abuse import record_review_action
+
+    with SessionLocal() as db:
+        user = db.query(User).filter(User.email == "review-author@example.test").first()
+        assert user is not None
+        user_id = user.id
+    with SessionLocal() as db:
+        for _ in range(10):
+            record_review_action(db, user_id, "review_report")
+            db.commit()
+    with SessionLocal() as db:
+        try:
+            record_review_action(db, user_id, "review_report")
+        except HTTPException as error:
+            assert error.status_code == 429
+            assert error.headers["Retry-After"] == "3600"
+        else:
+            raise AssertionError("The eleventh report action should be rate limited.")
+    with SessionLocal() as db:
+        assert db.query(ReviewAbuseEvent).filter(
+            ReviewAbuseEvent.user_id == user_id,
+            ReviewAbuseEvent.action == "review_report",
+        ).count() == 10
