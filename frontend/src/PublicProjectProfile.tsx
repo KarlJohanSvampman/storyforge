@@ -122,7 +122,7 @@ export default function PublicProjectProfile({ slug }: { slug: string }) {
     </header>
     <div style={{ color: "#c9a77b", fontSize: 12, letterSpacing: ".18em", textTransform: "uppercase" }}>{profile.genre || profile.category} · {profile.format === "tv_series" ? "TV series" : "Film idea"}</div>
     <h1 style={{ fontSize: "clamp(42px, 8vw, 82px)", lineHeight: 1.02, margin: "14px 0" }}>{profile.title}</h1>
-    {profile.hero_image_url && <img src={profile.hero_image_url} alt="" fetchPriority="high" style={{ width: "100%", maxHeight: 560, objectFit: "cover", aspectRatio: "16 / 9", borderRadius: 10, margin: "24px 0" }} />}
+    {profile.hero_image_url && <img src={profile.hero_image_url} alt="" loading="eager" style={{ width: "100%", maxHeight: 560, objectFit: "cover", aspectRatio: "16 / 9", borderRadius: 10, margin: "24px 0" }} />}
     {profile.tagline && <p style={{ fontSize: 22, color: "#d0cdc7", maxWidth: 800, lineHeight: 1.5 }}>{profile.tagline}</p>}
     <p style={{ color: "#99958e", fontSize: 13 }}>Created by {profile.creator_name}</p>
     {profile.logline && <p style={{ fontSize: 19, color: "#d0cdc7", maxWidth: 820, lineHeight: 1.7 }}>{profile.logline}</p>}
