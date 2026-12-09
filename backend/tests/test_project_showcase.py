@@ -171,3 +171,28 @@ def test_showcase_review_reports_auto_hide_and_owner_can_restore(monkeypatch, tm
     assert fresh_report.json()["review_hidden"] is False
     still_visible = client.get(f"/api/public/projects/{slug}/feedback?subject_type=idea").json()
     assert len(still_visible["reviews"]) == 1
+
+
+
+def test_showcase_analytics_counts_public_profile_views_for_owner():
+    project_id, _sequence = _production_sequence("Showcase analytics")
+    settings = client.get(f"/api/projects/{project_id}/showcase")
+    assert settings.status_code == 200, settings.text
+    slug = settings.json()["slug"]
+    published = client.put(f"/api/projects/{project_id}/showcase", json={
+        "visibility": "public",
+        "tagline": "An idea with measurable reach.",
+        "synopsis": "A public profile.",
+        "selected_trailer_ids": [],
+        "screenshots": [],
+    })
+    assert published.status_code == 200, published.text
+
+    assert client.get(f"/api/public/projects/{slug}").status_code == 200
+    assert client.get(f"/api/public/projects/{slug}").status_code == 200
+    analytics = client.get(f"/api/projects/{project_id}/showcase/analytics")
+    assert analytics.status_code == 200, analytics.text
+    assert analytics.json()["profile_views"] == 2
+    assert analytics.json()["last_viewed_at"] is not None
+    assert analytics.json()["idea_rating_count"] == 0
+    assert analytics.json()["visible_idea_review_count"] == 0

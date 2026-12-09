@@ -3,6 +3,7 @@ import { FormEvent, useEffect, useState } from "react";
 type VideoAsset = { id: string; title: string; duration_ms: number; width: number; height: number; status: string };
 type Screenshot = { asset_id: string; time_ms: number; caption: string };
 type ModeratedReview = { id: string; subject_type: string; subject_key: string; body: string; author_name: string; status: "visible" | "hidden"; reports: Array<{ reason: string; status: string; created_at: string | null }> };
+type ShowcaseAnalytics = { profile_views: number; last_viewed_at: string | null; idea_rating_count: number; idea_average_score: number | null; visible_idea_review_count: number };
 type ShowcaseSettings = {
   slug: string; visibility: "private" | "unlisted" | "public"; tagline: string; synopsis: string;
   selected_trailer_ids: string[]; screenshots: Screenshot[]; public_url: string | null;
@@ -26,14 +27,17 @@ export default function ProjectShowcaseSettings({ projectId, canManage }: { proj
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
   const [moderation, setModeration] = useState<ModeratedReview[]>([]);
+  const [analytics, setAnalytics] = useState<ShowcaseAnalytics | null>(null);
   const [moderationBusy, setModerationBusy] = useState(false);
 
   async function refresh() {
-    const [profile, assets] = await Promise.all([
+    const [profile, assets, analyticsData] = await Promise.all([
       request<ShowcaseSettings>(`/api/projects/${projectId}/showcase`),
       request<VideoAsset[]>(`/api/projects/${projectId}/production/videos`),
+      request<ShowcaseAnalytics>(`/api/projects/${projectId}/showcase/analytics`),
     ]);
     setSettings(profile);
+    setAnalytics(analyticsData);
     setVideos(assets.filter(item => item.status === "active"));
     setSelected(profile.selected_trailer_ids);
     setVisibility(profile.visibility);
@@ -142,6 +146,17 @@ export default function ProjectShowcaseSettings({ projectId, canManage }: { proj
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
         <div><h3 style={{ margin: "4px 0" }}>Review moderation</h3><p className="muted-note">Review audience reports and restore or hide reviews. Three distinct reports automatically hide a review pending your decision.</p></div>
         <button type="button" className="quiet-button" disabled={moderationBusy} onClick={loadModeration}>{moderationBusy ? "Loading…" : "Load reported reviews"}</button>
+      </div>
+      <div style={{ borderTop: "1px solid #303037", marginTop: 24, paddingTop: 18 }}>
+        <h3 style={{ margin: "4px 0" }}>Profile analytics</h3>
+        <p className="muted-note">Page loads are counted as views; this is not a unique-visitor estimate and visitor identities are not stored.</p>
+        {analytics && <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(130px, 1fr))", gap: 12 }}>
+          <div><strong style={{ fontSize: 24 }}>{analytics.profile_views}</strong><div className="muted-note">Profile views</div></div>
+          <div><strong style={{ fontSize: 24 }}>{analytics.idea_rating_count}</strong><div className="muted-note">Idea ratings</div></div>
+          <div><strong style={{ fontSize: 24 }}>{analytics.idea_average_score ?? "—"}</strong><div className="muted-note">Average idea score</div></div>
+          <div><strong style={{ fontSize: 24 }}>{analytics.visible_idea_review_count}</strong><div className="muted-note">Visible idea reviews</div></div>
+        </div>}
+        {analytics?.last_viewed_at && <p className="muted-note">Last viewed {new Date(analytics.last_viewed_at).toLocaleString()}</p>}
       </div>
       {moderation.map(review => <article key={review.id} style={{ borderTop: "1px solid #303037", padding: "14px 0", display: "grid", gap: 8 }}>
         <div style={{ display: "flex", justifyContent: "space-between", gap: 10, flexWrap: "wrap" }}>
