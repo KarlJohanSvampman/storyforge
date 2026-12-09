@@ -1817,3 +1817,20 @@ class ShowcaseReview(Base):
     status: Mapped[str] = mapped_column(String(20), default="visible", nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False)
+
+
+class ShowcaseReviewModerationEvent(Base):
+    """Append-only history of owner moderation decisions for public showcase reviews."""
+    __tablename__ = "showcase_review_moderation_events"
+    __table_args__ = (
+        CheckConstraint("previous_status IN ('visible', 'hidden')", name="ck_showcase_moderation_event_previous"),
+        CheckConstraint("new_status IN ('visible', 'hidden')", name="ck_showcase_moderation_event_new"),
+        Index("ix_showcase_moderation_events_review_created", "review_id", "created_at"),
+    )
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    review_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("showcase_reviews.id", ondelete="CASCADE"), nullable=False, index=True)
+    actor_user_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("users.id", ondelete="RESTRICT"), nullable=False, index=True)
+    previous_status: Mapped[str] = mapped_column(String(20), nullable=False)
+    new_status: Mapped[str] = mapped_column(String(20), nullable=False)
+    reason: Mapped[str] = mapped_column(String(500), default="", nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
