@@ -200,6 +200,7 @@ def test_showcase_analytics_counts_public_profile_views_for_owner():
 
 
 def test_showcase_hero_frame_and_gallery_search_facets(monkeypatch, tmp_path):
+    monkeypatch.setenv("STORYFORGE_PRODUCTION_MEDIA_DIR", str(tmp_path))
     project_id, sequence = _production_sequence("Hero image discovery test")
     asset_id, _owner_id = _completed_video(project_id, sequence["id"], tmp_path)
     settings = client.get(f"/api/projects/{project_id}/showcase")
