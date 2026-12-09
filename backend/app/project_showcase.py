@@ -216,7 +216,7 @@ def list_public_project_showcases(
         "cover_image_url": (f"/api/public/projects/{profile.slug}/screenshots/{profile.hero_screenshot_index}" if profile.hero_screenshot_index is not None else (f"/api/public/projects/{profile.slug}/screenshots/0" if profile.screenshots else None)),
         "idea_rating_count": int(rating_count or 0),
         "idea_average_score": round(float(average_score), 2) if average_score is not None else None,
-    } for profile, project, owner, rating_count, average_score in rows]
+        "creator_profile_url": f"/creators/{creator_slug}" if creator_slug and db.scalar(select(CreatorProfile.visibility).where(CreatorProfile.public_slug == creator_slug)) == "public" else None,\n    } for profile, project, owner, creator_slug, rating_count, average_score in rows]
 
 
 @router.get("/api/public/projects/{slug}")
