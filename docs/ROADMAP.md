@@ -236,7 +236,8 @@ See [docs/MOTION_CAPTURE_ARCHITECTURE.md](MOTION_CAPTURE_ARCHITECTURE.md) for ca
 - [x] Keep idea scores/reviews separate from each individual trailer's scores/reviews.
 - [x] Add unique user reports, automatic hiding after three distinct unresolved reports, and project-owner review moderation for idea/trailer feedback.
 - [ ] Add stronger rate limits, account-reputation weighting, appeals, staff escalation and moderation audit history.
-- [x] Add owner-only public-profile analytics for page views, last-viewed time, idea ratings, average score, and visible reviews; count views without storing visitor identities.\n- [ ] Add poster/hero-image selection and richer gallery search facets.
+- [x] Add owner-only public-profile analytics for page views, last-viewed time, idea ratings, average score, and visible reviews; count views without storing visitor identities.\n- [x] Allow owners to select a curated screenshot frame as the project hero/poster, with a first-frame fallback.
+- [x] Add public idea-gallery search across title, logline, tagline and synopsis, plus creator, genre, category, format, sorting and incremental pagination.
 - [ ] Complete local migration, API permission, FFmpeg frame extraction, browser and Docker regression verification.
 
 ### M4.3 — Credits and release presentation
