@@ -79,16 +79,16 @@ export default function PublicShowcaseGallery() {
     <div style={{ display: "flex", justifyContent: "space-between", color: "#99958e", fontSize: 13, marginBottom: 16 }}><span>{projects.length} ideas loaded</span><span>Public profiles only</span></div>
     {projects.length === 0 && !loading && !error ? <p style={{ color: "#99958e" }}>No public project ideas match those filters.</p> :
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(250px, 1fr))", gap: 14, marginTop: 22 }}>
-        {projects.map(project => <a key={project.slug} href={project.profile_url} style={{ display: "block", padding: 16, border: "1px solid #343438", borderRadius: 9, background: "#17171c", color: "#f5f3ef", textDecoration: "none" }}>
+        {projects.map(project => <article key={project.slug} style={{ display: "block", padding: 16, border: "1px solid #343438", borderRadius: 9, background: "#17171c", color: "#f5f3ef" }}>
           {project.cover_image_url ? <img src={project.cover_image_url} alt="" loading="lazy" style={{ width: "100%", aspectRatio: "16 / 9", objectFit: "cover", borderRadius: 6, marginBottom: 14 }} /> : <div style={{ width: "100%", aspectRatio: "16 / 9", display: "grid", placeItems: "center", background: "#24242b", borderRadius: 6, color: "#c9a77b", marginBottom: 14 }}>STORYFORGE</div>}
           <div style={{ color: "#c9a77b", fontSize: 11, letterSpacing: ".12em", textTransform: "uppercase" }}>{project.genre || project.category} · {project.format === "tv_series" ? "Series" : "Film"}</div>
-          <h3 style={{ fontSize: 22, margin: "10px 0" }}>{project.title}</h3>
+          <h3 style={{ fontSize: 22, margin: "10px 0" }}><a href={project.profile_url} style={{ color: "inherit", textDecoration: "none" }}>{project.title}</a></h3>
           {project.tagline && <p style={{ color: "#d0cdc7", lineHeight: 1.5 }}>{project.tagline}</p>}
           <p style={{ color: "#99958e", fontSize: 13, lineHeight: 1.6 }}>{project.synopsis.slice(0, 180)}{project.synopsis.length > 180 ? "…" : ""}</p>
           <div style={{ color: "#99958e", fontSize: 12, marginTop: 14 }}>{project.creator_profile_url ? <a href={project.creator_profile_url} onClick={event => event.stopPropagation()} style={{ color: "#d8c19d" }}>{project.creator_name}</a> : project.creator_name} · {project.trailer_count} trailer{project.trailer_count === 1 ? "" : "s"} · {project.screenshot_count} frame{project.screenshot_count === 1 ? "" : "s"}</div>
           <div style={{ color: "#e8c99b", fontSize: 13, marginTop: 8 }}>Idea score: {project.idea_average_score?.toFixed(1) ?? "—"} / 10 · {project.idea_rating_count} ratings</div>
           <span style={{ display: "inline-block", color: "#e8c99b", marginTop: 14, fontSize: 13 }}>Explore project →</span>
-        </a>)}
+        </article>)}
       </div>}
     {hasMore && <div style={{ textAlign: "center", marginTop: 26 }}><button type="button" onClick={loadMore} disabled={loading}>{loading ? "Loading…" : "Load more ideas"}</button></div>}
   </section>;
