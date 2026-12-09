@@ -1,10 +1,12 @@
 import { FormEvent, useEffect, useState } from "react";
 
+type DiscoveryFacets = { genres: string[]; creators: { slug: string; name: string; url: string }[] };
+
 type ProjectCard = {
   slug: string; title: string; tagline: string; synopsis: string; genre: string;
   category: string; format: string; creator_name: string; profile_url: string;
   trailer_count: number; screenshot_count: number; cover_image_url: string | null;
-  idea_rating_count: number; idea_average_score: number | null;
+  idea_rating_count: number; idea_average_score: number | null; creator_profile_url: string | null;
 };
 
 const PAGE_SIZE = 12;
