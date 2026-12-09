@@ -1,7 +1,8 @@
 import { FormEvent, useEffect, useState } from "react";
 import PublicShowcaseGallery from "./PublicShowcaseGallery";
 
-type DiscoveryFacets = { genres: string[]; creators: { slug: string; name: string; url: string }[] };\ntype DiscoveryRelease = {
+type DiscoveryFacets = { genres: string[]; creators: { slug: string; name: string; url: string }[] };
+type DiscoveryRelease = {
   slug: string; title: string; synopsis: string; project_title: string;
   creator_name: string; genre: string; category: string; format: string;
   published_at: string; poster_url: string | null; average_score: number | null;
@@ -9,7 +10,9 @@ type DiscoveryFacets = { genres: string[]; creators: { slug: string; name: strin
 };
 
 export default function PublicDiscovery() {
-  const [releases, setReleases] = useState<DiscoveryRelease[]>([]);\n  const [facets, setFacets] = useState<DiscoveryFacets>({ genres: [], creators: [] });\n  const [format, setFormat] = useState("");
+  const [releases, setReleases] = useState<DiscoveryRelease[]>([]);
+  const [facets, setFacets] = useState<DiscoveryFacets>({ genres: [], creators: [] });
+  const [format, setFormat] = useState("");
   const [genre, setGenre] = useState("");
   const [creator, setCreator] = useState("");
   const [category, setCategory] = useState("");
@@ -23,7 +26,8 @@ export default function PublicDiscovery() {
     const params = new URLSearchParams();
     if (genre.trim()) params.set("genre", genre.trim());
     if (creator.trim()) params.set("creator", creator.trim());
-    if (category) params.set("category", category);\n    if (format) params.set("format", format);
+    if (category) params.set("category", category);
+    if (format) params.set("format", format);
     params.set("sort", sort);
     try {
       const response = await fetch(`/api/public/releases?${params.toString()}`);
@@ -32,7 +36,10 @@ export default function PublicDiscovery() {
     } catch (reason) { setError(reason instanceof Error ? reason.message : "Could not load public releases."); }
     finally { setLoading(false); }
   }
-  useEffect(() => {\n    search();\n    fetch("/api/public/discovery/facets").then(response => response.ok ? response.json() : null).then(value => { if (value) setFacets(value); }).catch(() => undefined);\n  }, []);
+  useEffect(() => {
+    search();
+    fetch("/api/public/discovery/facets").then(response => response.ok ? response.json() : null).then(value => { if (value) setFacets(value); }).catch(() => undefined);
+  }, []);
 
   return <main style={{ minHeight: "100vh", background: "#101114", color: "#f5f3ef", padding: "clamp(24px, 6vw, 80px)", boxSizing: "border-box", fontFamily: "Inter, ui-sans-serif, system-ui, sans-serif" }}>
     <div style={{ maxWidth: 1160, margin: "0 auto" }}>
@@ -42,11 +49,13 @@ export default function PublicDiscovery() {
       </header>
       <div style={{ color: "#c9a77b", fontSize: 12, letterSpacing: ".18em" }}>THE COLLECTIVE'S PUBLIC WORKS</div>
       <h1 style={{ fontSize: "clamp(38px, 7vw, 72px)", margin: "12px 0" }}>Discover stories.</h1>
-      <p style={{ color: "#aaa69f", maxWidth: 650, lineHeight: 1.7 }}>Explore films, series and documentaries published by the StoryForge community.</p>\n      <PublicShowcaseGallery />
+      <p style={{ color: "#aaa69f", maxWidth: 650, lineHeight: 1.7 }}>Explore films, series and documentaries published by the StoryForge community.</p>
+      <PublicShowcaseGallery />
       <form onSubmit={search} style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: 12, padding: 18, background: "#17171c", borderRadius: 10, margin: "30px 0 38px" }}>
         <label>Genre<select value={genre} onChange={event => setGenre(event.target.value)}><option value="">All genres</option>{facets.genres.map(item => <option key={item} value={item}>{item}</option>)}</select></label>
         <label>Creator<select value={creator} onChange={event => setCreator(event.target.value)}><option value="">All creators</option>{facets.creators.map(item => <option key={item.slug} value={item.name}>{item.name}</option>)}</select></label>
-        <label>Category<select value={category} onChange={event => setCategory(event.target.value)}><option value="">All categories</option><option value="fiction">Fiction</option><option value="documentary">Documentary</option></select></label>\n        <label>Format<select value={format} onChange={event => setFormat(event.target.value)}><option value="">All formats</option><option value="movie">Film</option><option value="tv_series">TV series</option></select></label>
+        <label>Category<select value={category} onChange={event => setCategory(event.target.value)}><option value="">All categories</option><option value="fiction">Fiction</option><option value="documentary">Documentary</option></select></label>
+        <label>Format<select value={format} onChange={event => setFormat(event.target.value)}><option value="">All formats</option><option value="movie">Film</option><option value="tv_series">TV series</option></select></label>
         <label>Sort by<select value={sort} onChange={event => setSort(event.target.value)}><option value="recent">Recently published</option><option value="popular">Most popular</option><option value="top_rated">Top rated</option></select></label>
         <button type="submit" disabled={loading}>{loading ? "Searching…" : "Find releases"}</button>
       </form>
