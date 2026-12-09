@@ -21,10 +21,12 @@ class CreatorProfile(Base):
         UniqueConstraint("user_id", name="uq_creator_profiles_user"),
         UniqueConstraint("public_slug", name="uq_creator_profiles_public_slug"),
         CheckConstraint("length(trim(public_slug)) > 0", name="ck_creator_profiles_slug_nonempty"),
+        CheckConstraint("visibility IN ('private', 'public')", name="ck_creator_profiles_visibility"),
     )
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
     user_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
     public_slug: Mapped[str] = mapped_column(String(180), nullable=False)
+    visibility: Mapped[str] = mapped_column(String(20), default="private", nullable=False)
     bio: Mapped[str] = mapped_column(Text, default="", nullable=False)
     avatar_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
     website_url: Mapped[str | None] = mapped_column(String(500), nullable=True)

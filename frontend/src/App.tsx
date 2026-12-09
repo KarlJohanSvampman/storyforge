@@ -5,6 +5,7 @@ import ProjectPublication from "./ProjectPublication";
 import PublicRelease from "./PublicRelease";
 import PublicDiscovery from "./PublicDiscovery";
 import PublicCreator from "./PublicCreator";
+import CreatorProfileSettings from "./CreatorProfileSettings";
 import ProjectShowcaseSettings from "./ProjectShowcaseSettings";
 import PublicProjectProfile from "./PublicProjectProfile";
 import ProductionStudio from "./ProductionStudio";
@@ -2916,7 +2917,7 @@ function WorkspaceApp() {
               </section>
             </section>
           )}
-          <footer className="footer"><span>STORYFORGE COLLECTIVE</span><span>Built together, one story at a time.</span></footer>
+          <footer className="footer"><span>STORYFORGE COLLECTIVE</span><span><a href="/creator-settings">Creator profile</a> · Built together, one story at a time.</span></footer>
         </div>
       </section>
     </main>
@@ -2927,8 +2928,9 @@ function App() {
   const projectProfileMatch = window.location.pathname.match(/^\/projects\/([^/]+)\/?$/);
   if (projectProfileMatch) return <PublicProjectProfile slug={decodeURIComponent(projectProfileMatch[1])} />;
   if (window.location.pathname === "/discover" || window.location.pathname === "/discover/") return <PublicDiscovery />;
+  if (window.location.pathname === "/creator-settings" || window.location.pathname === "/creator-settings/") return <CreatorProfileSettings />;
   const creatorMatch = window.location.pathname.match(/^\/creators\/([^/]+)\/?$/);
-  if (creatorMatch) return <PublicCreator creatorName={decodeURIComponent(creatorMatch[1])} />;
+  if (creatorMatch) return <PublicCreator slug={decodeURIComponent(creatorMatch[1])} />;
   const match = window.location.pathname.match(/^\/releases\/([^/]+)\/?$/);
   return match ? <PublicRelease slug={decodeURIComponent(match[1])} /> : <WorkspaceApp />;
 }

@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 
 from .audio import _safe_path
 from .models import (
-    CastingAssignment, Project, ProjectCharacter, ProjectCreditConsent, ProjectShowcaseProfile,
+    CastingAssignment, CreatorProfile, Project, ProjectCharacter, ProjectCreditConsent, ProjectShowcaseProfile,
     ProductionVideoAsset, ShowcaseRating, ShowcaseReview, ShowcaseReviewReport, User, VideoRenderJob,
 )
 from .projects import CurrentUser, DbSession, _membership
@@ -177,11 +177,11 @@ def list_public_project_showcases(
         func.avg(ShowcaseRating.score).label("average_score"),
     ).where(ShowcaseRating.subject_type == "idea").group_by(ShowcaseRating.profile_id).subquery()
     statement = select(
-        ProjectShowcaseProfile, Project, User,
+        ProjectShowcaseProfile, Project, User, CreatorProfile.public_slug,
         func.coalesce(ratings.c.rating_count, 0), ratings.c.average_score,
     ).join(Project, Project.id == ProjectShowcaseProfile.project_id).join(
         User, User.id == Project.owner_user_id,
-    ).outerjoin(
+    ).outerjoin(CreatorProfile, CreatorProfile.user_id == User.id).outerjoin(
         ratings, ratings.c.profile_id == ProjectShowcaseProfile.id,
     ).where(ProjectShowcaseProfile.visibility == "public")
     if genre and genre.strip():
@@ -216,7 +216,8 @@ def list_public_project_showcases(
         "cover_image_url": (f"/api/public/projects/{profile.slug}/screenshots/{profile.hero_screenshot_index}" if profile.hero_screenshot_index is not None else (f"/api/public/projects/{profile.slug}/screenshots/0" if profile.screenshots else None)),
         "idea_rating_count": int(rating_count or 0),
         "idea_average_score": round(float(average_score), 2) if average_score is not None else None,
-    } for profile, project, owner, rating_count, average_score in rows]
+        "creator_profile_url": f"/creators/{creator_slug}" if creator_slug and db.scalar(select(CreatorProfile.visibility).where(CreatorProfile.public_slug == creator_slug)) == "public" else None,
+    } for profile, project, owner, creator_slug, rating_count, average_score in rows]
 
 
 @router.get("/api/public/projects/{slug}")
