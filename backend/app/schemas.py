@@ -2563,6 +2563,7 @@ class ShowcaseProfileUpdate(BaseModel):
     synopsis: str = Field(default="", max_length=20000)
     selected_trailer_ids: list[uuid.UUID] = Field(default_factory=list, max_length=8)
     screenshots: list[dict] = Field(default_factory=list, max_length=20)
+    hero_screenshot_index: int | None = Field(default=None, ge=0, le=19)
 
     @field_validator("tagline", "synopsis")
     @classmethod
