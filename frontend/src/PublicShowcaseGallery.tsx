@@ -10,7 +10,7 @@ type ProjectCard = {
 const PAGE_SIZE = 12;
 
 export default function PublicShowcaseGallery() {
-  const [projects, setProjects] = useState<ProjectCard[]>([]);
+  const [projects, setProjects] = useState<ProjectCard[]>([]);\n  const [facets, setFacets] = useState<DiscoveryFacets>({ genres: [], creators: [] });
   const [query, setQuery] = useState("");
   const [genre, setGenre] = useState("");
   const [creator, setCreator] = useState("");
@@ -60,7 +60,7 @@ export default function PublicShowcaseGallery() {
     finally { setLoading(false); }
   }
 
-  useEffect(() => { search(); }, []);
+  useEffect(() => {\n    search();\n    fetch("/api/public/discovery/facets").then(response => response.ok ? response.json() : null).then(value => { if (value) setFacets(value); }).catch(() => undefined);\n  }, []);
 
   return <section style={{ margin: "34px 0 52px" }}>
     <div style={{ color: "#c9a77b", fontSize: 12, letterSpacing: ".18em" }}>IDEAS IN DEVELOPMENT</div>
@@ -68,8 +68,8 @@ export default function PublicShowcaseGallery() {
     <p style={{ color: "#aaa69f", maxWidth: 700, lineHeight: 1.7 }}>Explore concepts at every stage. A project can be showcased long before a finished film exists, with optional cinematic trailers to bring the idea to life.</p>
     <form onSubmit={search} style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: 10, padding: 16, background: "#17171c", borderRadius: 10, margin: "22px 0" }}>
       <label>Search ideas<input value={query} onChange={event => setQuery(event.target.value)} placeholder="Title, logline or synopsis" /></label>
-      <label>Genre<input value={genre} onChange={event => setGenre(event.target.value)} placeholder="e.g. Science fiction" /></label>
-      <label>Creator<input value={creator} onChange={event => setCreator(event.target.value)} placeholder="Creator name" /></label>
+      <label>Genre<select value={genre} onChange={event => setGenre(event.target.value)}><option value="">All genres</option>{facets.genres.map(item => <option key={item} value={item}>{item}</option>)}</select></label>
+      <label>Creator<select value={creator} onChange={event => setCreator(event.target.value)}><option value="">All creators</option>{facets.creators.map(item => <option key={item.slug} value={item.name}>{item.name}</option>)}</select></label>
       <label>Category<select value={category} onChange={event => setCategory(event.target.value)}><option value="">All categories</option><option value="fiction">Fiction</option><option value="documentary">Documentary</option></select></label>
       <label>Format<select value={format} onChange={event => setFormat(event.target.value)}><option value="">All formats</option><option value="movie">Film</option><option value="tv_series">TV series</option></select></label>
       <label>Sort by<select value={sort} onChange={event => setSort(event.target.value)}><option value="recent">Recently updated</option><option value="popular">Most rated</option><option value="top_rated">Highest rated</option></select></label>
@@ -85,7 +85,7 @@ export default function PublicShowcaseGallery() {
           <h3 style={{ fontSize: 22, margin: "10px 0" }}>{project.title}</h3>
           {project.tagline && <p style={{ color: "#d0cdc7", lineHeight: 1.5 }}>{project.tagline}</p>}
           <p style={{ color: "#99958e", fontSize: 13, lineHeight: 1.6 }}>{project.synopsis.slice(0, 180)}{project.synopsis.length > 180 ? "…" : ""}</p>
-          <div style={{ color: "#99958e", fontSize: 12, marginTop: 14 }}>{project.creator_name} · {project.trailer_count} trailer{project.trailer_count === 1 ? "" : "s"} · {project.screenshot_count} frame{project.screenshot_count === 1 ? "" : "s"}</div>
+          <div style={{ color: "#99958e", fontSize: 12, marginTop: 14 }}>{project.creator_profile_url ? <a href={project.creator_profile_url} onClick={event => event.stopPropagation()} style={{ color: "#d8c19d" }}>{project.creator_name}</a> : project.creator_name} · {project.trailer_count} trailer{project.trailer_count === 1 ? "" : "s"} · {project.screenshot_count} frame{project.screenshot_count === 1 ? "" : "s"}</div>
           <div style={{ color: "#e8c99b", fontSize: 13, marginTop: 8 }}>Idea score: {project.idea_average_score?.toFixed(1) ?? "—"} / 10 · {project.idea_rating_count} ratings</div>
           <span style={{ display: "inline-block", color: "#e8c99b", marginTop: 14, fontSize: 13 }}>Explore project →</span>
         </a>)}
