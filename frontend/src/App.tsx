@@ -5,6 +5,7 @@ import ProjectPublication from "./ProjectPublication";
 import PublicRelease from "./PublicRelease";
 import PublicDiscovery from "./PublicDiscovery";
 import PublicCreator from "./PublicCreator";
+import CreatorProfileSettings from "./CreatorProfileSettings";
 import ProjectShowcaseSettings from "./ProjectShowcaseSettings";
 import PublicProjectProfile from "./PublicProjectProfile";
 import ProductionStudio from "./ProductionStudio";
@@ -2916,7 +2917,7 @@ function WorkspaceApp() {
               </section>
             </section>
           )}
-          <footer className="footer"><span>STORYFORGE COLLECTIVE</span><span>Built together, one story at a time.</span></footer>
+          <footer className="footer"><span>STORYFORGE COLLECTIVE</span><span><a href="/creator-settings">Creator profile</a> · Built together, one story at a time.</span></footer>
         </div>
       </section>
     </main>
