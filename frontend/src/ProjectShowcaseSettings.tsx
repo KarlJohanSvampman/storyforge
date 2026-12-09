@@ -6,7 +6,7 @@ type ModeratedReview = { id: string; subject_type: string; subject_key: string; 
 type ShowcaseAnalytics = { profile_views: number; last_viewed_at: string | null; idea_rating_count: number; idea_average_score: number | null; visible_idea_review_count: number };
 type ShowcaseSettings = {
   slug: string; visibility: "private" | "unlisted" | "public"; tagline: string; synopsis: string;
-  selected_trailer_ids: string[]; screenshots: Screenshot[]; public_url: string | null;
+  selected_trailer_ids: string[]; screenshots: Screenshot[]; hero_screenshot_index: number | null; public_url: string | null;
 };
 
 async function request<T>(url: string, init?: RequestInit): Promise<T> {
@@ -24,6 +24,7 @@ export default function ProjectShowcaseSettings({ projectId, canManage }: { proj
   const [tagline, setTagline] = useState("");
   const [synopsis, setSynopsis] = useState("");
   const [screenshots, setScreenshots] = useState<Screenshot[]>([]);
+  const [heroIndex, setHeroIndex] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
   const [moderation, setModeration] = useState<ModeratedReview[]>([]);
@@ -44,6 +45,7 @@ export default function ProjectShowcaseSettings({ projectId, canManage }: { proj
     setTagline(profile.tagline);
     setSynopsis(profile.synopsis);
     setScreenshots(profile.screenshots || []);
+    setHeroIndex(profile.hero_screenshot_index ?? null);
   }
   useEffect(() => { refresh().catch(error => setNotice(error.message)); }, [projectId]);
 
@@ -89,10 +91,11 @@ export default function ProjectShowcaseSettings({ projectId, canManage }: { proj
     try {
       const updated = await request<ShowcaseSettings>(`/api/projects/${projectId}/showcase`, {
         method: "PUT", body: JSON.stringify({
-          visibility, tagline, synopsis, selected_trailer_ids: selected, screenshots,
+          visibility, tagline, synopsis, selected_trailer_ids: selected, screenshots, hero_screenshot_index: heroIndex,
         }),
       });
       setSettings(updated);
+      setHeroIndex(updated.hero_screenshot_index ?? null);
       setNotice(visibility === "public" ? "Public project profile saved and visible in the gallery." :
         visibility === "unlisted" ? "Unlisted profile saved. Anyone with its link can view it." : "Profile saved privately.");
     } catch (error) { setNotice(error instanceof Error ? error.message : "Could not save profile."); }
@@ -135,8 +138,9 @@ export default function ProjectShowcaseSettings({ projectId, canManage }: { proj
           <label>Source<select style={fieldStyle} value={shot.asset_id} onChange={event => updateScreenshot(index, { asset_id: event.target.value })}>{videos.map(video => <option key={video.id} value={video.id}>{video.title}</option>)}</select></label>
           <label>Time (seconds)<input style={fieldStyle} type="number" min="0" step="0.1" value={(shot.time_ms / 1000).toFixed(1)} onChange={event => updateScreenshot(index, { time_ms: Math.max(0, Math.round(Number(event.target.value || 0) * 1000)) })} /></label>
           <label>Caption<input style={fieldStyle} maxLength={240} value={shot.caption} onChange={event => updateScreenshot(index, { caption: event.target.value })} placeholder="Optional caption" /></label>
-          <button type="button" className="quiet-button danger-button" onClick={() => setScreenshots(current => current.filter((_, i) => i !== index))}>Remove</button>
+          <button type="button" className="quiet-button danger-button" onClick={() => { setScreenshots(current => current.filter((_, i) => i !== index)); setHeroIndex(current => current === index ? null : current !== null && current > index ? current - 1 : current); }}>Remove</button>
         </div>)}
+        <label style={{ display: "block", marginTop: 14 }}>Profile hero / poster image<select style={fieldStyle} value={heroIndex === null ? "" : String(heroIndex)} onChange={event => setHeroIndex(event.target.value === "" ? null : Number(event.target.value))}><option value="">Automatic — first selected frame</option>{screenshots.map((shot, index) => <option key={index} value={index}>Frame {index + 1}{shot.caption ? ` — ${shot.caption}` : ""} ({(shot.time_ms / 1000).toFixed(1)}s)</option>)}</select><small className="muted-note">Choose one of the selected frames to represent the idea in the gallery and at the top of its public profile.</small></label>
       </div>
       <button className="primary-button" disabled={busy || selected.length > 8 || screenshots.length > 20} type="submit">{busy ? "Saving…" : "Save public profile settings"}</button>
       {notice && <p role="status" className="muted-note">{notice}</p>}
