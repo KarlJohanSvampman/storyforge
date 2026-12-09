@@ -256,7 +256,7 @@ See [docs/MOTION_CAPTURE_ARCHITECTURE.md](MOTION_CAPTURE_ARCHITECTURE.md) for ca
 - [x] Add public discovery filters for genre, category, and creator.
 - [x] Add recent, popular (rating count), and top-rated sorting with paginated results.
 - [x] Add an idea-first project gallery alongside finished release discovery.
-- [ ] Add richer creator profiles and search facets.
+- [x] Add opt-in public creator profiles with biographies, avatar/portfolio links, public ideas and published works.\n- [x] Add shared public discovery facets for genres, formats, categories and opted-in creators.
 - [x] Add baseline project-showcase review reporting and owner moderation.
 - [ ] Add stronger anti-brigading safeguards, abuse rate limits and public-review staff escalation.
 
