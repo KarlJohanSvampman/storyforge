@@ -212,7 +212,7 @@ def test_showcase_hero_frame_and_gallery_search_facets(monkeypatch, tmp_path):
         "selected_trailer_ids": [],
         "screenshots": [
             {"asset_id": asset_id, "time_ms": 1000, "caption": "Opening"},
-            {"asset_id": asset_id, "time_ms": 2000, "caption": "Hero frame"},
+            {"asset_id": asset_id, "time_ms": 900, "caption": "Hero frame"},
         ],
         "hero_screenshot_index": 1,
     }
