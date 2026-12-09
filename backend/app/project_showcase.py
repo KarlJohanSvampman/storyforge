@@ -91,6 +91,8 @@ def _profile_settings(profile: ProjectShowcaseProfile, db: Session) -> dict:
         "tagline": profile.tagline, "synopsis": profile.synopsis,
         "selected_trailer_ids": [item["id"] for item in trailers], "trailers": trailers,
         "screenshots": profile.screenshots or [],
+        "hero_screenshot_index": profile.hero_screenshot_index,
+        "hero_image_url": (f"/api/public/projects/{profile.slug}/screenshots/{profile.hero_screenshot_index}" if profile.hero_screenshot_index is not None else (f"/api/public/projects/{profile.slug}/screenshots/0" if profile.screenshots else None)),
         "public_url": f"/projects/{profile.slug}" if profile.visibility != "private" else None,
         "project": {"title": project.title, "logline": project.logline, "genre": project.genre,
             "format": project.format, "category": project.category} if project else None,
@@ -147,7 +149,11 @@ def update_project_showcase_settings(project_id: uuid.UUID, payload: ShowcasePro
     profile.tagline = payload.tagline
     profile.synopsis = payload.synopsis
     profile.selected_trailer_ids = [str(item) for item in trailer_ids]
+    hero_index = payload.hero_screenshot_index
+    if hero_index is not None and hero_index >= len(screenshots):
+        raise HTTPException(status_code=422, detail="Choose a hero image from the selected screenshots, or clear the selection.")
     profile.screenshots = screenshots
+    profile.hero_screenshot_index = hero_index
     db.commit()
     db.refresh(profile)
     return _profile_settings(profile, db)
@@ -159,7 +165,10 @@ def list_public_project_showcases(
     genre: str | None = Query(default=None, max_length=80),
     category: str | None = Query(default=None, max_length=20),
     format: str | None = Query(default=None, max_length=20),
-    limit: int = Query(default=40, ge=1, le=100),
+    creator: str | None = Query(default=None, max_length=120),
+    q: str | None = Query(default=None, max_length=160),
+    sort: str = Query(default="recent", pattern="^(recent|popular|top_rated)$"),
+    limit: int = Query(default=12, ge=1, le=40),
     offset: int = Query(default=0, ge=0, le=10000),
 ):
     ratings = select(
@@ -168,9 +177,11 @@ def list_public_project_showcases(
         func.avg(ShowcaseRating.score).label("average_score"),
     ).where(ShowcaseRating.subject_type == "idea").group_by(ShowcaseRating.profile_id).subquery()
     statement = select(
-        ProjectShowcaseProfile, Project,
+        ProjectShowcaseProfile, Project, User,
         func.coalesce(ratings.c.rating_count, 0), ratings.c.average_score,
-    ).join(Project, Project.id == ProjectShowcaseProfile.project_id).outerjoin(
+    ).join(Project, Project.id == ProjectShowcaseProfile.project_id).join(
+        User, User.id == Project.owner_user_id,
+    ).outerjoin(
         ratings, ratings.c.profile_id == ProjectShowcaseProfile.id,
     ).where(ProjectShowcaseProfile.visibility == "public")
     if genre and genre.strip():
@@ -179,17 +190,33 @@ def list_public_project_showcases(
         statement = statement.where(Project.category == category)
     if format in {"movie", "tv_series"}:
         statement = statement.where(Project.format == format)
-    rows = db.execute(statement.order_by(ProjectShowcaseProfile.updated_at.desc()).limit(limit).offset(offset)).all()
+    if creator and creator.strip():
+        statement = statement.where(User.display_name.ilike(f"%{creator.strip()}%"))
+    if q and q.strip():
+        term = f"%{q.strip()}%"
+        statement = statement.where(
+            Project.title.ilike(term) | Project.logline.ilike(term) |
+            ProjectShowcaseProfile.tagline.ilike(term) |
+            ProjectShowcaseProfile.synopsis.ilike(term)
+        )
+    if sort == "popular":
+        ordering = (func.coalesce(ratings.c.rating_count, 0).desc(), ProjectShowcaseProfile.updated_at.desc())
+    elif sort == "top_rated":
+        ordering = (ratings.c.average_score.desc().nullslast(), func.coalesce(ratings.c.rating_count, 0).desc(), ProjectShowcaseProfile.updated_at.desc())
+    else:
+        ordering = (ProjectShowcaseProfile.updated_at.desc(),)
+    rows = db.execute(statement.order_by(*ordering, ProjectShowcaseProfile.id).limit(limit).offset(offset)).all()
     return [{
         "slug": profile.slug, "title": project.title, "tagline": profile.tagline,
         "synopsis": profile.synopsis, "genre": project.genre, "category": project.category,
-        "format": project.format, "profile_url": f"/projects/{profile.slug}",
+        "format": project.format, "creator_name": owner.display_name,
+        "profile_url": f"/projects/{profile.slug}",
         "trailer_count": len(profile.selected_trailer_ids or []),
         "screenshot_count": len(profile.screenshots or []),
-        "cover_image_url": f"/api/public/projects/{profile.slug}/screenshots/0" if profile.screenshots else None,
+        "cover_image_url": (f"/api/public/projects/{profile.slug}/screenshots/{profile.hero_screenshot_index}" if profile.hero_screenshot_index is not None else (f"/api/public/projects/{profile.slug}/screenshots/0" if profile.screenshots else None)),
         "idea_rating_count": int(rating_count or 0),
         "idea_average_score": round(float(average_score), 2) if average_score is not None else None,
-    } for profile, project, rating_count, average_score in rows]
+    } for profile, project, owner, rating_count, average_score in rows]
 
 
 @router.get("/api/public/projects/{slug}")
@@ -244,6 +271,8 @@ def get_public_project_showcase(slug: str, db: DbSession):
         "logline": project.logline, "genre": project.genre, "category": project.category,
         "format": project.format, "creator_name": owner.display_name if owner else "StoryForge creator",
         "credits": credits, "trailers": trailers, "screenshots": screenshots,
+        "hero_image_index": profile.hero_screenshot_index,
+        "hero_image_url": (f"/api/public/projects/{profile.slug}/screenshots/{profile.hero_screenshot_index}" if profile.hero_screenshot_index is not None and profile.hero_screenshot_index < len(screenshots) else (screenshots[0]["image_url"] if screenshots else None)),
         "idea_feedback": _feedback_summary(db, profile.id, "idea", None),
     }
 
