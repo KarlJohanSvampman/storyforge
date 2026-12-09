@@ -10,7 +10,8 @@ type ProjectCard = {
 const PAGE_SIZE = 12;
 
 export default function PublicShowcaseGallery() {
-  const [projects, setProjects] = useState<ProjectCard[]>([]);\n  const [facets, setFacets] = useState<DiscoveryFacets>({ genres: [], creators: [] });
+  const [projects, setProjects] = useState<ProjectCard[]>([]);
+  const [facets, setFacets] = useState<DiscoveryFacets>({ genres: [], creators: [] });
   const [query, setQuery] = useState("");
   const [genre, setGenre] = useState("");
   const [creator, setCreator] = useState("");
@@ -60,7 +61,10 @@ export default function PublicShowcaseGallery() {
     finally { setLoading(false); }
   }
 
-  useEffect(() => {\n    search();\n    fetch("/api/public/discovery/facets").then(response => response.ok ? response.json() : null).then(value => { if (value) setFacets(value); }).catch(() => undefined);\n  }, []);
+  useEffect(() => {
+    search();
+    fetch("/api/public/discovery/facets").then(response => response.ok ? response.json() : null).then(value => { if (value) setFacets(value); }).catch(() => undefined);
+  }, []);
 
   return <section style={{ margin: "34px 0 52px" }}>
     <div style={{ color: "#c9a77b", fontSize: 12, letterSpacing: ".18em" }}>IDEAS IN DEVELOPMENT</div>
