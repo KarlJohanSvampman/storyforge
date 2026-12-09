@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 
 from .audio import _safe_path
 from .models import (
-    CastingAssignment, Project, ProjectCharacter, ProjectCreditConsent, ProjectShowcaseProfile,
+    CastingAssignment, CreatorProfile, Project, ProjectCharacter, ProjectCreditConsent, ProjectShowcaseProfile,
     ProductionVideoAsset, ShowcaseRating, ShowcaseReview, ShowcaseReviewReport, User, VideoRenderJob,
 )
 from .projects import CurrentUser, DbSession, _membership
@@ -177,11 +177,11 @@ def list_public_project_showcases(
         func.avg(ShowcaseRating.score).label("average_score"),
     ).where(ShowcaseRating.subject_type == "idea").group_by(ShowcaseRating.profile_id).subquery()
     statement = select(
-        ProjectShowcaseProfile, Project, User,
+        ProjectShowcaseProfile, Project, User, CreatorProfile.public_slug,
         func.coalesce(ratings.c.rating_count, 0), ratings.c.average_score,
     ).join(Project, Project.id == ProjectShowcaseProfile.project_id).join(
         User, User.id == Project.owner_user_id,
-    ).outerjoin(
+    ).outerjoin(CreatorProfile, CreatorProfile.user_id == User.id).outerjoin(
         ratings, ratings.c.profile_id == ProjectShowcaseProfile.id,
     ).where(ProjectShowcaseProfile.visibility == "public")
     if genre and genre.strip():
