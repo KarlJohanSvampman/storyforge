@@ -196,3 +196,40 @@ def test_showcase_analytics_counts_public_profile_views_for_owner():
     assert analytics.json()["last_viewed_at"] is not None
     assert analytics.json()["idea_rating_count"] == 0
     assert analytics.json()["visible_idea_review_count"] == 0
+
+
+
+def test_showcase_hero_frame_and_gallery_search_facets(monkeypatch, tmp_path):
+    project_id, sequence = _production_sequence("Hero image discovery test")
+    asset_id, _owner_id = _completed_video(project_id, sequence["id"], tmp_path)
+    settings = client.get(f"/api/projects/{project_id}/showcase")
+    assert settings.status_code == 200, settings.text
+    slug = settings.json()["slug"]
+    payload = {
+        "visibility": "public",
+        "tagline": "A searchable showcase.",
+        "synopsis": "A hidden city and a mystery beneath it.",
+        "selected_trailer_ids": [],
+        "screenshots": [
+            {"asset_id": asset_id, "time_ms": 1000, "caption": "Opening"},
+            {"asset_id": asset_id, "time_ms": 2000, "caption": "Hero frame"},
+        ],
+        "hero_screenshot_index": 1,
+    }
+    updated = client.put(f"/api/projects/{project_id}/showcase", json=payload)
+    assert updated.status_code == 200, updated.text
+    assert updated.json()["hero_screenshot_index"] == 1
+    assert updated.json()["hero_image_url"].endswith("/screenshots/1")
+
+    public = client.get(f"/api/public/projects/{slug}")
+    assert public.status_code == 200, public.text
+    assert public.json()["hero_image_url"].endswith("/screenshots/1")
+
+    gallery = client.get("/api/public/projects", params={"q": "hidden city", "sort": "recent", "limit": 12})
+    assert gallery.status_code == 200, gallery.text
+    result = next(item for item in gallery.json() if item["slug"] == slug)
+    assert result["cover_image_url"].endswith("/screenshots/1")
+    assert result["creator_name"]
+
+    invalid = client.put(f"/api/projects/{project_id}/showcase", json={**payload, "hero_screenshot_index": 5})
+    assert invalid.status_code == 422
