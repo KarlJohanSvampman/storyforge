@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 from .audio import _safe_path
 from .models import (
     CastingAssignment, CreatorProfile, Project, ProjectCharacter, ProjectCreditConsent, ProjectShowcaseProfile,
-    ProductionVideoAsset, ShowcaseRating, ShowcaseReview, ShowcaseReviewReport, User, VideoRenderJob,
+    ProductionVideoAsset, ShowcaseRating, ShowcaseReview, ShowcaseReviewReport, ShowcaseReviewModerationEvent, User, VideoRenderJob,
 )
 from .projects import CurrentUser, DbSession, _membership
 from .schemas import (ShowcaseProfileUpdate, ShowcaseRatingUpsert, ShowcaseReviewModerationUpdate,
@@ -489,7 +489,13 @@ def list_project_showcase_review_reports(
         reports = db.scalars(select(ShowcaseReviewReport).where(
             ShowcaseReviewReport.review_id == review.id,
         ).order_by(ShowcaseReviewReport.created_at.asc())).all()
-        if not reports and review.status == "visible":
+        events = db.execute(
+            select(ShowcaseReviewModerationEvent, User.display_name)
+            .join(User, User.id == ShowcaseReviewModerationEvent.actor_user_id)
+            .where(ShowcaseReviewModerationEvent.review_id == review.id)
+            .order_by(ShowcaseReviewModerationEvent.created_at.asc())
+        ).all()
+        if not reports and not events and review.status == "visible":
             continue
         reviews.append({
             "id": str(review.id), "subject_type": review.subject_type,
@@ -498,6 +504,11 @@ def list_project_showcase_review_reports(
             "reports": [{"reason": item.reason, "status": item.status,
                 "created_at": item.created_at.isoformat() if item.created_at else None}
                 for item in reports],
+            "moderation_history": [{
+                "actor_name": actor_name, "previous_status": event.previous_status,
+                "new_status": event.new_status, "reason": event.reason,
+                "created_at": event.created_at.isoformat() if event.created_at else None,
+            } for event, actor_name in events],
         })
     return {"reviews": reviews}
 
@@ -523,7 +534,13 @@ def moderate_project_showcase_review(
     ).with_for_update())
     if review is None:
         raise HTTPException(status_code=404, detail="Review not found.")
+    previous_status = review.status
     review.status = payload.status
+    db.add(ShowcaseReviewModerationEvent(
+        review_id=review.id, actor_user_id=user.id,
+        previous_status=previous_status, new_status=payload.status,
+        reason=payload.reason,
+    ))
     db.query(ShowcaseReviewReport).filter(
         ShowcaseReviewReport.review_id == review.id,
         ShowcaseReviewReport.status == "open",

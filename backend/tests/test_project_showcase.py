@@ -234,3 +234,43 @@ def test_showcase_hero_frame_and_gallery_search_facets(monkeypatch, tmp_path):
 
     invalid = client.put(f"/api/projects/{project_id}/showcase", json={**payload, "hero_screenshot_index": 5})
     assert invalid.status_code == 422
+
+
+
+def test_showcase_moderation_records_append_only_owner_audit_history(monkeypatch, tmp_path):
+    monkeypatch.setenv("STORYFORGE_PRODUCTION_MEDIA_DIR", str(tmp_path))
+    monkeypatch.setenv("STORYFORGE_DEV_USER_EMAIL", "audit-owner@example.test")
+    monkeypatch.setenv("STORYFORGE_DEV_USER_NAME", "Audit Owner")
+    project_id, _sequence = _production_sequence("Showcase audit history")
+    settings = client.get(f"/api/projects/{project_id}/showcase")
+    slug = settings.json()["slug"]
+    client.put(f"/api/projects/{project_id}/showcase", json={
+        "visibility": "public", "tagline": "Audit", "synopsis": "Audit test",
+        "selected_trailer_ids": [], "screenshots": [],
+    })
+
+    monkeypatch.setenv("STORYFORGE_DEV_USER_EMAIL", "audit-reviewer@example.test")
+    client.put(f"/api/public/projects/{slug}/review", json={
+        "subject_type": "idea", "body": "A review that needs moderation.",
+    })
+    review_id = client.get(f"/api/public/projects/{slug}/feedback").json()["reviews"][0]["id"]
+
+    monkeypatch.setenv("STORYFORGE_DEV_USER_EMAIL", "audit-owner@example.test")
+    hidden = client.put(
+        f"/api/projects/{project_id}/showcase/reviews/{review_id}/moderation",
+        json={"status": "hidden", "reason": "Contains personal information."},
+    )
+    assert hidden.status_code == 200, hidden.text
+    restored = client.put(
+        f"/api/projects/{project_id}/showcase/reviews/{review_id}/moderation",
+        json={"status": "visible", "reason": "The concern was resolved."},
+    )
+    assert restored.status_code == 200, restored.text
+
+    queue = client.get(f"/api/projects/{project_id}/showcase/reports")
+    assert queue.status_code == 200, queue.text
+    history = queue.json()["reviews"][0]["moderation_history"]
+    assert [item["new_status"] for item in history] == ["hidden", "visible"]
+    assert [item["previous_status"] for item in history] == ["visible", "hidden"]
+    assert all(item["actor_name"] == "Audit Owner" for item in history)
+    assert history[0]["reason"] == "Contains personal information."

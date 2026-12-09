@@ -24,3 +24,10 @@ Only the project owner can access the moderation queue or change review visibili
 - The auto-hide threshold uses distinct user accounts, not raw request count.
 - This is a basic first layer, not a complete trust-and-safety system. It does not yet include account-age/reputation weighting, IP/device-level abuse detection, rate limiting, staff escalation, appeals, or audit history of every owner action.
 - The current development identity provider is not suitable for public internet deployment. Real authentication, account verification and operational moderation staffing must be in place before exposing this to a broad public audience.
+
+
+## Moderation audit history
+
+Every owner hide/restore action is recorded in an append-only event table with the acting account, prior status, resulting status, optional moderator note and timestamp. The owner moderation queue returns this history alongside audience reports, including for reviews that are currently visible. Repeated actions are retained as separate events; the current review status remains the operational state.
+
+This is an accountability record, not a staff escalation or appeal workflow. The current development identity provider still does not establish real-world staff roles or verified account reputation.

@@ -2,7 +2,7 @@ import { FormEvent, useEffect, useState } from "react";
 
 type VideoAsset = { id: string; title: string; duration_ms: number; width: number; height: number; status: string };
 type Screenshot = { asset_id: string; time_ms: number; caption: string };
-type ModeratedReview = { id: string; subject_type: string; subject_key: string; body: string; author_name: string; status: "visible" | "hidden"; reports: Array<{ reason: string; status: string; created_at: string | null }> };
+type ModeratedReview = { id: string; subject_type: string; subject_key: string; body: string; author_name: string; status: "visible" | "hidden"; reports: Array<{ reason: string; status: string; created_at: string | null }>; moderation_history: Array<{ actor_name: string; previous_status: string; new_status: string; reason: string; created_at: string | null }> };
 type ShowcaseAnalytics = { profile_views: number; last_viewed_at: string | null; idea_rating_count: number; idea_average_score: number | null; visible_idea_review_count: number };
 type ShowcaseSettings = {
   slug: string; visibility: "private" | "unlisted" | "public"; tagline: string; synopsis: string;
@@ -62,8 +62,9 @@ export default function ProjectShowcaseSettings({ projectId, canManage }: { proj
   async function setReviewStatus(reviewId: string, status: "visible" | "hidden") {
     setModerationBusy(true); setNotice("");
     try {
+      const reason = window.prompt("Optional moderation note (recorded in the audit history):") || "";
       await request(`/api/projects/${projectId}/showcase/reviews/${reviewId}/moderation`, {
-        method: "PUT", body: JSON.stringify({ status }),
+        method: "PUT", body: JSON.stringify({ status, reason }),
       });
       await loadModeration();
       setNotice(status === "visible" ? "Review restored. Its open reports were marked resolved." : "Review hidden. Its open reports were marked resolved.");
@@ -169,6 +170,12 @@ export default function ProjectShowcaseSettings({ projectId, canManage }: { proj
         </div>
         <p style={{ margin: 0, whiteSpace: "pre-wrap" }}>{review.body}</p>
         {review.reports.map((report, index) => <p key={index} className="muted-note" style={{ margin: 0 }}>Report ({report.status}): {report.reason}</p>)}
+        {review.moderation_history.length > 0 && <div style={{ marginTop: 6, padding: 10, borderRadius: 8, background: "#1d1d23" }}>
+          <strong>Moderation history</strong>
+          {review.moderation_history.map((event, index) => <p key={index} className="muted-note" style={{ margin: "6px 0 0" }}>
+            {event.actor_name}: {event.previous_status} → {event.new_status}{event.reason ? ` — ${event.reason}` : ""}{event.created_at ? ` · ${new Date(event.created_at).toLocaleString()}` : ""}
+          </p>)}
+        </div>}
         <div style={{ display: "flex", gap: 8 }}>
           {review.status !== "hidden" && <button type="button" className="quiet-button danger-button" disabled={moderationBusy} onClick={() => setReviewStatus(review.id, "hidden")}>Hide review</button>}
           {review.status !== "visible" && <button type="button" className="quiet-button" disabled={moderationBusy} onClick={() => setReviewStatus(review.id, "visible")}>Restore review</button>}

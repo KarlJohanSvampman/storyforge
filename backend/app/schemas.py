@@ -2591,6 +2591,12 @@ class ShowcaseReviewReportCreate(BaseModel):
 
 class ShowcaseReviewModerationUpdate(BaseModel):
     status: Literal["visible", "hidden"]
+    reason: str = Field(default="", max_length=500)
+
+    @field_validator("reason")
+    @classmethod
+    def clean_moderation_reason(cls, value: str) -> str:
+        return value.strip()
 
 
 class ShowcaseReviewUpsert(BaseModel):
