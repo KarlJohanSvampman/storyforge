@@ -1,16 +1,19 @@
 import { FormEvent, useEffect, useState } from "react";
 
+type DiscoveryFacets = { genres: string[]; creators: { slug: string; name: string; url: string }[] };
+
 type ProjectCard = {
   slug: string; title: string; tagline: string; synopsis: string; genre: string;
   category: string; format: string; creator_name: string; profile_url: string;
   trailer_count: number; screenshot_count: number; cover_image_url: string | null;
-  idea_rating_count: number; idea_average_score: number | null;
+  idea_rating_count: number; idea_average_score: number | null; creator_profile_url: string | null;
 };
 
 const PAGE_SIZE = 12;
 
 export default function PublicShowcaseGallery() {
-  const [projects, setProjects] = useState<ProjectCard[]>([]);\n  const [facets, setFacets] = useState<DiscoveryFacets>({ genres: [], creators: [] });
+  const [projects, setProjects] = useState<ProjectCard[]>([]);
+  const [facets, setFacets] = useState<DiscoveryFacets>({ genres: [], creators: [] });
   const [query, setQuery] = useState("");
   const [genre, setGenre] = useState("");
   const [creator, setCreator] = useState("");
@@ -60,7 +63,10 @@ export default function PublicShowcaseGallery() {
     finally { setLoading(false); }
   }
 
-  useEffect(() => {\n    search();\n    fetch("/api/public/discovery/facets").then(response => response.ok ? response.json() : null).then(value => { if (value) setFacets(value); }).catch(() => undefined);\n  }, []);
+  useEffect(() => {
+    search();
+    fetch("/api/public/discovery/facets").then(response => response.ok ? response.json() : null).then(value => { if (value) setFacets(value); }).catch(() => undefined);
+  }, []);
 
   return <section style={{ margin: "34px 0 52px" }}>
     <div style={{ color: "#c9a77b", fontSize: 12, letterSpacing: ".18em" }}>IDEAS IN DEVELOPMENT</div>
