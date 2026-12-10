@@ -33,3 +33,20 @@ Creating a manifest does not submit a render job. It is a stable, reproducible i
 Submitting a frozen scene render manifest creates a durable logical job. The queue is ordered by a monotonically increasing position and survives API restarts. A queued submission for the same scene is coalesced in place: its manifest and revision advance while its queue position is retained. If that scene is already rendering, its running job is left untouched and the newest submission is held as one queued successor. Repeated submissions replace that successor's manifest and increment its revision.
 
 Every submission revision is retained in an append-only audit table. The queue currently records submission, queued, and terminal lifecycle data; Node registration, assignment, execution leases, and rendered-result ingestion are subsequent increments. No claim is made that a queued job is already rendering.
+
+
+## Render Nodes and scheduling
+
+Render Nodes are independent worker applications, not the internal FFmpeg final-cut renderer. A server operator configures `STORYFORGE_NODE_ENROLLMENT_TOKEN`; a Node enrolls with that secret and receives a one-time bearer credential. StoryForge stores only the SHA-256 hash of the credential. The credential is used for subsequent heartbeat, claim, progress, completion, and failure requests.
+
+Each Node advertises supported model identifiers, capability labels, hardware metadata, and `max_parallel_jobs` (default 1). A scene submission may optionally specify `requested_model` and required capability labels. A Node can claim only compatible jobs and only while it has available capacity. The scheduler preserves queue order, prevents two active renders for the same scene, and assigns a 120-second renewable lease. Nodes should heartbeat active jobs well within that interval. Expired leases are returned to the queue for another compatible Node; the old lease token is invalidated.
+
+Node API:
+- `POST /api/render-nodes/register` — enrollment using `X-Node-Enrollment-Token`.
+- `POST /api/render-nodes/{node_id}/heartbeat` — refresh inventory, capacity, and liveness.
+- `POST /api/render-nodes/{node_id}/claim` — claim one compatible queued job.
+- `POST /api/render-nodes/{node_id}/jobs/{job_id}/start` — acknowledge execution.
+- `POST /api/render-nodes/{node_id}/jobs/{job_id}/heartbeat` — report progress and renew lease.
+- `POST /api/render-nodes/{node_id}/jobs/{job_id}/complete` or `/fail` — report terminal outcome.
+
+All Node requests after enrollment use `Authorization: Bearer <node-token>`; job lifecycle requests also use `X-Job-Lease-Token`. The claim response includes the immutable manifest JSON and checksum. Completion currently stores result metadata on the logical scene job; promotion into a first-class rendered scene asset and notification delivery are follow-up increments.

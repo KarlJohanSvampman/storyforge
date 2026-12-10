@@ -1878,7 +1878,7 @@ class SceneRenderJob(Base):
     """Persistent logical render request for one scene; queued rows may be coalesced."""
     __tablename__ = "scene_render_jobs"
     __table_args__ = (
-        CheckConstraint("status IN ('queued', 'rendering', 'completed', 'failed', 'cancelled')", name="ck_scene_render_jobs_status"),
+        CheckConstraint("status IN ('queued', 'assigned', 'rendering', 'completed', 'failed', 'cancelled')", name="ck_scene_render_jobs_status"),
         CheckConstraint("revision_number >= 1", name="ck_scene_render_jobs_revision"),
         CheckConstraint("queue_position >= 1", name="ck_scene_render_jobs_queue_position"),
         Index("ix_scene_render_jobs_queue", "status", "queue_position", "created_at"),
@@ -1893,7 +1893,15 @@ class SceneRenderJob(Base):
     revision_number: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
     queue_position: Mapped[int] = mapped_column(Integer, nullable=False)
     progress: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    requested_model: Mapped[str | None] = mapped_column(String(160), nullable=True)
+    required_capabilities: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
+    node_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, ForeignKey("render_nodes.id", ondelete="SET NULL"), nullable=True, index=True)
+    lease_token_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    lease_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    assigned_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    attempt_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     error_message: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    result_json: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     submitted_by_user_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("users.id", ondelete="RESTRICT"), nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False)
@@ -1914,3 +1922,25 @@ class SceneRenderJobSubmission(Base):
     revision_number: Mapped[int] = mapped_column(Integer, nullable=False)
     submitted_by_user_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("users.id", ondelete="RESTRICT"), nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+
+class RenderNode(Base):
+    """Registered standalone AI render worker and its advertised capacity."""
+    __tablename__ = "render_nodes"
+    __table_args__ = (
+        CheckConstraint("status IN ('online', 'offline', 'disabled')", name="ck_render_nodes_status"),
+        CheckConstraint("max_parallel_jobs >= 1", name="ck_render_nodes_parallelism"),
+        UniqueConstraint("name", name="uq_render_nodes_name"),
+        Index("ix_render_nodes_status_heartbeat", "status", "last_heartbeat_at"),
+    )
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    name: Mapped[str] = mapped_column(String(120), nullable=False)
+    token_sha256: Mapped[str] = mapped_column(String(64), nullable=False, unique=True)
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="online")
+    supported_models: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
+    capabilities: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
+    hardware_info: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
+    max_parallel_jobs: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    last_heartbeat_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False)
