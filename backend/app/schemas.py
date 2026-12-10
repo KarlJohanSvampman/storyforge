@@ -1753,6 +1753,8 @@ class PerformanceTakeSelect(BaseModel):
 class EditSequenceCreate(BaseModel):
     name: str = Field(min_length=1, max_length=160)
     sequence_type: Literal["production", "final_cut"] = "production"
+    scene_id: uuid.UUID | None = None
+    target_duration_ms: int | None = Field(default=None, gt=0)
 
     @field_validator("name")
     @classmethod
@@ -1807,6 +1809,8 @@ class EditSequenceRead(BaseModel):
     project_id: uuid.UUID
     name: str
     sequence_type: Literal["production", "final_cut"] = "production"
+    scene_id: uuid.UUID | None = None
+    target_duration_ms: int | None = None
     status: str
     revision_number: int
     created_by_user_id: uuid.UUID
