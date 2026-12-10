@@ -1866,6 +1866,22 @@ class EditExportRead(BaseModel):
     created_at: datetime
 
 
+class SceneRenderManifestRead(BaseModel):
+    id: uuid.UUID
+    project_id: uuid.UUID
+    scene_id: uuid.UUID
+    sequence_id: uuid.UUID
+    edit_export_id: uuid.UUID
+    sequence_revision: int
+    manifest_json: dict
+    manifest_sha256: str
+    duration_ms: int
+    target_duration_ms: int | None
+    created_by_user_id: uuid.UUID
+    created_at: datetime
+
+
+
 class ProductionPhaseActivate(BaseModel):
     reason: str = Field(default="Storyboard and casting approved for production.", max_length=1000)
 
