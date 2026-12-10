@@ -2,7 +2,7 @@
 from alembic import op
 import sqlalchemy as sa
 
-revision = "0061_final_cut_scene_master_eligibility"
+revision = "0061_final_cut_master_gate"
 down_revision = "0060_scene_rendered_assets"
 branch_labels = None
 depends_on = None
