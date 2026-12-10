@@ -1,0 +1,16 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "storyforge-render-node"
+version = "0.1.0"
+description = "Standalone worker runtime for StoryForge scene render Nodes"
+requires-python = ">=3.11"
+dependencies = []
+
+[project.scripts]
+storyforge-node = "storyforge_node.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
