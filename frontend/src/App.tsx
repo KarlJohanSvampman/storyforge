@@ -102,7 +102,8 @@ type ProjectCharacter = {
 };
 type ProjectLocation = {
   id: string; project_id: string; name: string; description: string;
-  environment_type: string; time_period: string; visual_notes: string; status: string;
+  environment_type: string; time_period: string; visual_notes: string;
+  background_activity_profiles: Array<Record<string, unknown>>; status: string;
   created_by_user_id: string; created_at: string; updated_at: string;
 };
 type CharacterEditDraft = {
@@ -110,6 +111,7 @@ type CharacterEditDraft = {
 };
 type LocationEditDraft = {
   name: string; description: string; environment_type: string; time_period: string; visual_notes: string;
+  background_activity_profiles: string;
 };
 type StoryboardEpisode = {
   id: string; season_id: string; episode_number: number; title: string;
@@ -264,6 +266,14 @@ async function apiUpload<T>(path: string, body: FormData): Promise<T> {
   return response.json() as Promise<T>;
 }
 
+function parseBackgroundActivityProfiles(value: string): Array<Record<string, unknown>> {
+  const parsed: unknown = JSON.parse(value || "[]");
+  if (!Array.isArray(parsed) || parsed.some(item => !item || typeof item !== "object" || Array.isArray(item))) {
+    throw new Error("Background activity profiles must be a JSON array of profile objects.");
+  }
+  return parsed as Array<Record<string, unknown>>;
+}
+
 async function api<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(path, {
     ...init,
@@ -355,6 +365,7 @@ function WorkspaceApp() {
   const [locationType, setLocationType] = useState("interior");
   const [locationPeriod, setLocationPeriod] = useState("");
   const [locationVisual, setLocationVisual] = useState("");
+  const [locationActivityProfiles, setLocationActivityProfiles] = useState('[\\n  { "name": "Normal day", "scenario": "Ordinary everyday activity", "population_density": "moderate", "people_types": ["pedestrians", "workers", "visitors"], "activities": ["walking", "talking", "working"], "movement": "natural, varied movement", "atmosphere": "ordinary and relaxed", "soundscape": ["conversations", "footsteps", "ambient location sounds"], "environment_interaction": "people use the space naturally" }\\n]');
   const [sceneTitle, setSceneTitle] = useState("");
   const [sceneSummary, setSceneSummary] = useState("");
   const [sceneRequirements, setSceneRequirements] = useState("");
@@ -812,6 +823,7 @@ function WorkspaceApp() {
         body: JSON.stringify({
           name: locationName, description: locationDescription, environment_type: locationType,
           time_period: locationPeriod, visual_notes: locationVisual,
+          background_activity_profiles: parseBackgroundActivityProfiles(locationActivityProfiles),
         }),
       });
       setStoryboard(current => current ? { ...current, locations: [...current.locations, created].sort((a, b) => a.name.localeCompare(b.name)) } : current);
@@ -839,6 +851,7 @@ function WorkspaceApp() {
       environment_type: location.environment_type,
       time_period: location.time_period,
       visual_notes: location.visual_notes,
+      background_activity_profiles: JSON.stringify(location.background_activity_profiles || [], null, 2),
     };
   }
 
@@ -916,6 +929,7 @@ function WorkspaceApp() {
           environment_type: edit.environment_type,
           time_period: edit.time_period,
           visual_notes: edit.visual_notes,
+          background_activity_profiles: parseBackgroundActivityProfiles(edit.background_activity_profiles),
         }),
       });
       setStoryboard(current => current ? {
@@ -2563,6 +2577,8 @@ function WorkspaceApp() {
                               <label>Time period<input maxLength={120} value={locationPeriod} onChange={event => setLocationPeriod(event.target.value)} placeholder="e.g. Present day, 1920s…" /></label>
                               <label>Description<textarea rows={2} maxLength={10000} value={locationDescription} onChange={event => setLocationDescription(event.target.value)} placeholder="What is this place?" /></label>
                               <label>Visual notes<textarea rows={2} maxLength={10000} value={locationVisual} onChange={event => setLocationVisual(event.target.value)} placeholder="Mood, architecture, light, atmosphere…" /></label>
+                              <label>Background activity profiles <textarea rows={7} value={locationActivityProfiles} onChange={event => setLocationActivityProfiles(event.target.value)} spellCheck={false} /></label>
+                              <small className="muted-note">Define reusable situations, not just crowd density: normal day, rush hour, evacuation, riot, war zone, and so on. Each profile can describe people, activities, movement, atmosphere, soundscape and interaction with the location.</small>
                               <button className="secondary-button" type="submit" disabled={loading || !locationName.trim()}><Plus size={13} /> Add location</button>
                             </form>
                           )}
@@ -2586,6 +2602,8 @@ function WorkspaceApp() {
                                         <label>Time period<input maxLength={120} value={edit.time_period} onChange={event => setLocationEdits(current => ({ ...current, [location.id]: { ...edit, time_period: event.target.value } }))} /></label>
                                         <label>Description<textarea rows={3} maxLength={10000} value={edit.description} onChange={event => setLocationEdits(current => ({ ...current, [location.id]: { ...edit, description: event.target.value } }))} /></label>
                                         <label>Visual notes<textarea rows={3} maxLength={10000} value={edit.visual_notes} onChange={event => setLocationEdits(current => ({ ...current, [location.id]: { ...edit, visual_notes: event.target.value } }))} /></label>
+                                        <label>Background activity profiles (JSON)<textarea rows={8} value={edit.background_activity_profiles} onChange={event => setLocationEdits(current => ({ ...current, [location.id]: { ...edit, background_activity_profiles: event.target.value } }))} spellCheck={false} /></label>
+                                        <small className="muted-note">Profiles describe situational activity such as a normal mall day, weekend crowds, an emergency evacuation or a war zone. They do not change the permanent environment.</small>
                                         <div className="story-bible-edit-actions">
                                           <button className="secondary-button" type="submit" disabled={loading || !edit.name.trim()}>Save profile</button>
                                           <button className="quiet-button" type="button" onClick={() => setLocationEdits(current => { const next = { ...current }; delete next[location.id]; return next; })}>Reset draft</button>
