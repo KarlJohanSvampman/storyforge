@@ -329,7 +329,7 @@ def create_location(project_id: uuid.UUID, payload: LocationCreate, db: DbSessio
         project_id=project_id, name=payload.name, description=payload.description,
         environment_type=payload.environment_type, time_period=payload.time_period,
         visual_notes=payload.visual_notes, background_activity_profiles=payload.background_activity_profiles,
-        created_by_user_id=user.id,
+        condition_presets=payload.condition_presets, created_by_user_id=user.id,
     )
     db.add(location)
     db.commit()
