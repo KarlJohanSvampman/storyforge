@@ -1,6 +1,8 @@
 from fastapi.testclient import TestClient
 
 from app.main import app
+from app.database import SessionLocal
+from app.models import SceneCharacterAssignment, StoryboardScene
 from test_scene_runtime import _scene_with_casting
 
 client = TestClient(app)
@@ -69,3 +71,59 @@ def test_non_destructive_edit_sequence_and_immutable_edl_export():
     assert replay.status_code == 200
     assert replay.json()["status"] == "selected"
     assert replay.json()["duration_ms"] == 1400
+
+
+
+def test_scene_scoped_edit_sequence_rejects_take_from_another_scene():
+    client, project_id, scene_a_id, character_id, _ = _scene_with_casting("Scene-scoped edit sequence")
+    with SessionLocal() as db:
+        scene_a = db.get(StoryboardScene, __import__("uuid").UUID(scene_a_id))
+        scene_b = StoryboardScene(
+            storyboard_id=scene_a.storyboard_id, scene_order=2, title="Scene B",
+            summary="", requirements="", created_by_user_id=scene_a.created_by_user_id,
+        )
+        db.add(scene_b)
+        db.flush()
+        db.add(SceneCharacterAssignment(
+            scene_id=scene_b.id, character_id=__import__("uuid").UUID(character_id),
+            role_label="Lead", notes="", assigned_by_user_id=scene_a.created_by_user_id,
+        ))
+        scene_b_id = str(scene_b.id)
+        db.commit()
+
+    run_a = client.post(f"/api/projects/{project_id}/scene-runs", json={"scene_id": scene_a_id}).json()
+    run_b = client.post(f"/api/projects/{project_id}/scene-runs", json={"scene_id": scene_b_id}).json()
+    assert client.post(f"/api/projects/{project_id}/production/activate", json={"reason": "Ready."}).status_code == 200
+    take_a = _finalized_take(project_id, scene_a_id, run_a["id"], "Scene A take", 1000)
+    take_b = _finalized_take(project_id, scene_b_id, run_b["id"], "Scene B take", 1000)
+    assert client.post(f"/api/projects/{project_id}/takes/{take_a}/select").status_code == 200
+    assert client.post(f"/api/projects/{project_id}/takes/{take_b}/select").status_code == 200
+
+    created = client.post(
+        f"/api/projects/{project_id}/edit-sequences",
+        json={"name": "Scene A Edit", "scene_id": scene_a_id, "target_duration_ms": 45000},
+    )
+    assert created.status_code == 201, created.text
+    payload = created.json()
+    assert payload["scene_id"] == scene_a_id
+    assert payload["target_duration_ms"] == 45000
+
+    accepted = client.post(
+        f"/api/projects/{project_id}/edit-sequences/{payload['id']}/items",
+        json={"take_id": take_a, "in_ms": 0, "out_ms": 500},
+    )
+    assert accepted.status_code == 201, accepted.text
+    rejected = client.post(
+        f"/api/projects/{project_id}/edit-sequences/{payload['id']}/items",
+        json={"take_id": take_b, "in_ms": 0, "out_ms": 500},
+    )
+    assert rejected.status_code == 422, rejected.text
+
+
+def test_final_cut_cannot_be_scene_scoped_or_have_scene_target_duration():
+    client, project_id, scene_id, _, _ = _scene_with_casting("Final cut remains project scoped")
+    response = client.post(
+        f"/api/projects/{project_id}/edit-sequences",
+        json={"name": "Invalid final cut", "sequence_type": "final_cut", "scene_id": scene_id},
+    )
+    assert response.status_code == 422

@@ -5,7 +5,7 @@ from fastapi import APIRouter, HTTPException, status
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from .models import AIProductionJob, AIProductionShotPackage, AudioClip, AudioTrack, EditExport, EditSequence, EditSequenceItem, PerformanceTake, ProductionMediaAsset, ProductionVideoAsset, Project, SceneRun, StoryboardScene, SubtitleCue
+from .models import AIProductionJob, AIProductionShotPackage, AudioClip, AudioTrack, EditExport, EditSequence, EditSequenceItem, PerformanceTake, ProductionMediaAsset, ProductionVideoAsset, Project, SceneRun, Storyboard, StoryboardScene, SubtitleCue
 from .projects import CurrentUser, DbSession, _membership, _project_or_404
 from .schemas import (
     EditExportRead, EditSequenceCreate, EditSequenceItemCreate, EditSequenceItemRead,
@@ -40,7 +40,8 @@ def _read_sequence(db: Session, sequence: EditSequence) -> EditSequenceRead:
     ).order_by(EditSequenceItem.item_order)).all()
     return EditSequenceRead(
         id=sequence.id, project_id=sequence.project_id, name=sequence.name,
-        sequence_type=sequence.sequence_type, status=sequence.status, revision_number=sequence.revision_number,
+        sequence_type=sequence.sequence_type, scene_id=sequence.scene_id,
+        target_duration_ms=sequence.target_duration_ms, status=sequence.status, revision_number=sequence.revision_number,
         created_by_user_id=sequence.created_by_user_id, created_at=sequence.created_at,
         updated_at=sequence.updated_at,
         items=[EditSequenceItemRead.model_validate(item, from_attributes=True) for item in items],
@@ -92,7 +93,24 @@ def list_approved_ai_editorial_sources(project_id: uuid.UUID, db: DbSession, use
 @router.post("/api/projects/{project_id}/edit-sequences", response_model=EditSequenceRead, status_code=status.HTTP_201_CREATED)
 def create_sequence(project_id: uuid.UUID, payload: EditSequenceCreate, db: DbSession, user: CurrentUser):
     _editor(db, project_id, user.id, write=True)
-    sequence = EditSequence(project_id=project_id, name=payload.name, sequence_type=payload.sequence_type, created_by_user_id=user.id)
+    if payload.sequence_type == "final_cut" and payload.scene_id is not None:
+        raise HTTPException(status_code=422, detail="Final Cut sequences are project-level and cannot be scoped to one scene.")
+    if payload.scene_id is not None:
+        scene = db.scalar(select(StoryboardScene).join(
+            Storyboard, StoryboardScene.storyboard_id == Storyboard.id,
+        ).where(
+            StoryboardScene.id == payload.scene_id,
+            Storyboard.project_id == project_id,
+        ))
+        if scene is None:
+            raise HTTPException(status_code=404, detail="Scene not found in this project.")
+    if payload.target_duration_ms is not None and (payload.sequence_type != "production" or payload.scene_id is None):
+        raise HTTPException(status_code=422, detail="Target duration is only available for scene-scoped production edits.")
+    sequence = EditSequence(
+        project_id=project_id, name=payload.name, sequence_type=payload.sequence_type,
+        scene_id=payload.scene_id, target_duration_ms=payload.target_duration_ms,
+        created_by_user_id=user.id,
+    )
     db.add(sequence)
     try:
         db.commit()
@@ -147,6 +165,8 @@ def add_item(project_id: uuid.UUID, sequence_id: uuid.UUID, payload: EditSequenc
         source_duration_ms = take.duration_ms
         run = db.get(SceneRun, take.scene_run_id)
         scene_id = run.scene_id if run else None
+        if sequence.scene_id is not None and scene_id != sequence.scene_id:
+            raise HTTPException(status_code=422, detail="Scene edit sequences can only contain recordings from their own scene.")
     elif payload.ai_production_job_id:
         ai_job = db.scalar(select(AIProductionJob).where(
             AIProductionJob.id == payload.ai_production_job_id,
@@ -162,6 +182,8 @@ def add_item(project_id: uuid.UUID, sequence_id: uuid.UUID, payload: EditSequenc
             scene_id = uuid.UUID(str(scene_value)) if scene_value else None
         except ValueError:
             scene_id = None
+        if sequence.scene_id is not None and scene_id != sequence.scene_id:
+            raise HTTPException(status_code=422, detail="Scene edit sequences can only contain AI footage from their own scene.")
     else:
         video_asset = db.scalar(select(ProductionVideoAsset).where(
             ProductionVideoAsset.id == payload.production_video_asset_id,
@@ -174,6 +196,8 @@ def add_item(project_id: uuid.UUID, sequence_id: uuid.UUID, payload: EditSequenc
         if source_sequence is None or source_sequence.sequence_type == "final_cut":
             raise HTTPException(status_code=422, detail="A Final Cut master cannot be re-imported as a scene source.")
         source_duration_ms = video_asset.duration_ms
+        if sequence.scene_id is not None:
+            raise HTTPException(status_code=422, detail="A scene edit must use source recordings or generated footage from that scene, not a project-level video asset.")
     if source_duration_ms is None or payload.in_ms >= payload.out_ms or payload.out_ms > source_duration_ms:
         raise HTTPException(status_code=422, detail="Clip source in/out points must be within the source video duration.")
     order = (db.scalar(select(func.max(EditSequenceItem.item_order)).where(EditSequenceItem.sequence_id == sequence.id)) or 0) + 1
