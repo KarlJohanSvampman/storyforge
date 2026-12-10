@@ -120,6 +120,7 @@ def _recover_expired_leases(db: Session, now: datetime) -> None:
         SceneRenderJob.lease_expires_at < now,
     ).with_for_update()).all()
     for job in expired:
+        _discard_staged_artifact(job)
         job.status = "queued"
         job.node_id = None
         job.lease_token_hash = None
@@ -361,6 +362,7 @@ def fail_render_job(
     job = _owned_job(db, node, job_id, lease_token)
     if job.status not in ("assigned", "rendering"):
         raise HTTPException(status_code=409, detail="Job is no longer active.")
+    _discard_staged_artifact(job)
     job.status = "failed"
     job.error_message = payload.error_message
     job.completed_at = _now()
@@ -369,6 +371,13 @@ def fail_render_job(
     job.lease_expires_at = None
     db.commit()
     return {"status": job.status, "completed_at": job.completed_at}
+
+
+def _discard_staged_artifact(job: SceneRenderJob) -> None:
+    uploaded = (job.result_json or {}).get("_uploaded_artifact")
+    if uploaded and uploaded.get("storage_key"):
+        _rendered_scene_path(uploaded["storage_key"]).unlink(missing_ok=True)
+        job.result_json = {key: value for key, value in (job.result_json or {}).items() if key != "_uploaded_artifact"}
 
 
 MAX_RENDERED_SCENE_BYTES = 2 * 1024 * 1024 * 1024
@@ -398,7 +407,7 @@ async def upload_rendered_scene_artifact(
     job = _owned_job(db, node, job_id, lease_token)
     if job.status != "rendering":
         raise HTTPException(status_code=409, detail="Only a rendering job can upload its final artifact.")
-    filename = Path(file.filename or "scene.mp4").name
+    filename = (file.filename or "scene.mp4").replace("\\\\", "/").split("/")[-1]
     if Path(filename).suffix.lower() != ".mp4" or file.content_type not in ("video/mp4", "application/octet-stream"):
         raise HTTPException(status_code=415, detail="Rendered scene masters must be MP4 files.")
     artifact_id = uuid.uuid4()
