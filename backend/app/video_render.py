@@ -10,7 +10,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from .audio import _project_access, _safe_path, _sequence_or_404
-from .models import AIProductionJob, AudioClip, AudioTrack, CastMemberInstance, EditSequence, EditSequenceItem, PerformanceEvent, PerformanceTake, ProductionAsset, ProductionAssetBinding, ProductionMediaAsset, ProductionVideoAsset, SceneRun, StoryboardScene, SubtitleCue, TitleCard, VideoRenderJob
+from .models import AIProductionJob, AudioClip, AudioTrack, CastMemberInstance, EditSequence, EditSequenceItem, PerformanceEvent, PerformanceTake, ProductionAsset, ProductionAssetBinding, ProductionMediaAsset, ProductionVideoAsset, SceneRenderedAsset, SceneRenderJob, SceneRun, StoryboardScene, SubtitleCue, TitleCard, VideoRenderJob
 from .projects import CurrentUser, DbSession, _membership, _project_or_404
 from .schemas import FinalCutRenderCreate, ProductionVideoAssetRead, TitleCardCreate, TitleCardRead, TitleCardUpdate, VideoRenderJobRead
 from .video_quality_control import run_quality_control
@@ -20,6 +20,14 @@ router = APIRouter(tags=["production video"])
 MAX_VIDEO_UPLOAD_BYTES = 2 * 1024 * 1024 * 1024
 MAX_VIDEO_DURATION_MS = 8 * 60 * 60 * 1000
 MAX_HEADLESS_DURATION_MS = 10 * 60 * 1000
+
+
+def _scene_master_path(storage_key: str) -> Path:
+    root = Path(os.getenv("STORYFORGE_RENDERED_SCENE_DIR", "/app/storage/rendered-scenes")).resolve()
+    candidate = (root / storage_key).resolve()
+    if root not in candidate.parents:
+        raise HTTPException(status_code=500, detail="Invalid rendered scene storage key.")
+    return candidate
 
 
 def _job_or_404(db: Session, project_id: uuid.UUID, job_id: uuid.UUID) -> VideoRenderJob:
@@ -428,38 +436,21 @@ def create_final_cut_render(
     previous_duration_ms = 0
     for index, item in enumerate(items):
         source_key = source_hash = source_title = source_duration_ms = source_type = None
-        if item.take_id is not None:
-            raise HTTPException(status_code=422, detail="Final Cut cannot contain performance takes or previs.")
-        if item.ai_production_job_id:
-            ai_job = db.scalar(select(AIProductionJob).where(
-                AIProductionJob.id == item.ai_production_job_id,
-                AIProductionJob.project_id == project_id,
-            ))
-            if ai_job is None or ai_job.status != "approved" or not ai_job.output_storage_key:
-                raise HTTPException(status_code=409, detail="Every Final Cut clip must reference approved AI footage.")
-            source_key, source_hash = ai_job.output_storage_key, ai_job.output_sha256
-            source_title, source_duration_ms = ai_job.output_filename or "AI generated shot", ai_job.output_duration_ms
-            source_type = "ai_generated_video"
-        elif item.production_video_asset_id:
-            asset = db.scalar(select(ProductionVideoAsset).where(
-                ProductionVideoAsset.id == item.production_video_asset_id,
-                ProductionVideoAsset.project_id == project_id,
-                ProductionVideoAsset.status == "active",
-            ))
-            if asset is None:
-                raise HTTPException(status_code=409, detail="A rendered scene video is missing or archived.")
-            source_sequence = db.get(EditSequence, asset.sequence_id)
-            if source_sequence is None or source_sequence.sequence_type == "final_cut":
-                raise HTTPException(status_code=409, detail="A Final Cut master cannot be used as an input scene source.")
-            source_key, source_hash = asset.storage_key, asset.sha256
-            source_title, source_duration_ms = asset.title, asset.duration_ms
-            source_type = "rendered_scene_video"
-        else:
-            raise HTTPException(status_code=422, detail="Final Cut clips must reference approved rendered video sources.")
+        if item.take_id is not None or item.ai_production_job_id is not None or item.production_video_asset_id is not None:
+            raise HTTPException(status_code=422, detail="Final Cut accepts completed scene masters only; raw takes, AI shots, and legacy rendered videos are not eligible.")
+        scene_master = db.scalar(select(SceneRenderedAsset).join(
+            SceneRenderJob, SceneRenderJob.id == SceneRenderedAsset.render_job_id,
+        ).where(SceneRenderedAsset.id == item.scene_rendered_asset_id,
+                SceneRenderedAsset.project_id == project_id, SceneRenderJob.status == "completed")) if item.scene_rendered_asset_id else None
+        if scene_master is None:
+            raise HTTPException(status_code=409, detail="Every Final Cut clip must reference a completed scene master in this project.")
+        source_key, source_hash = scene_master.storage_key, scene_master.sha256
+        source_title, source_duration_ms = scene_master.original_filename, scene_master.duration_ms
+        source_type = "completed_scene_master"
 
         if source_duration_ms is None or item.in_ms < 0 or item.out_ms <= item.in_ms or item.out_ms > source_duration_ms:
             raise HTTPException(status_code=422, detail=f'Clip "{source_title}" has invalid source trim points.')
-        source_path = _safe_path(source_key)
+        source_path = _scene_master_path(source_key)
         if not source_path.is_file():
             raise HTTPException(status_code=409, detail=f'Rendered source "{source_title}" is missing from storage.')
         transition = item.transition if index > 0 else "cut"
@@ -471,7 +462,10 @@ def create_final_cut_render(
         clips.append({
             "order": item.item_order, "source_type": source_type,
             "storage_key": source_key, "sha256": source_hash,
-            "title": source_title, "source_in_ms": item.in_ms, "source_out_ms": item.out_ms,
+            "title": source_title, "scene_rendered_asset_id": str(scene_master.id),
+            "scene_id": str(scene_master.scene_id), "manifest_id": str(scene_master.manifest_id),
+            "render_job_id": str(scene_master.render_job_id),
+            "source_in_ms": item.in_ms, "source_out_ms": item.out_ms,
             "duration_ms": duration_ms, "timeline_start_ms": clip_start_ms,
             "transition": transition, "transition_duration_ms": overlap_ms,
             "title_overlay": item.title_overlay or "", "effects": item.effects or {},
