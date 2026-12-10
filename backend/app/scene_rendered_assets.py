@@ -1,6 +1,7 @@
 """Read and download immutable completed scene masters."""
 import os
 import uuid
+from datetime import datetime
 from pathlib import Path
 
 from fastapi import APIRouter, HTTPException
@@ -28,7 +29,7 @@ class SceneRenderedAssetRead(BaseModel):
     width: int
     height: int
     metadata_json: dict
-    created_at: object
+    created_at: datetime
     download_url: str
 
 
