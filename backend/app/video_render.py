@@ -547,6 +547,10 @@ def create_final_cut_render(
             "start_ms": row.start_ms, "end_ms": row.end_ms, "kind": row.kind,
             "title": row.title, "subtitle": row.subtitle, "style": row.style,
             "background_color": row.background_color, "text_color": row.text_color,
+            "subtitle_color": row.subtitle_color, "font_family": row.font_family,
+            "font_weight": row.font_weight, "title_font_size": row.title_font_size,
+            "subtitle_font_size": row.subtitle_font_size, "alignment": row.alignment,
+            "vertical_position": row.vertical_position,
         })
     options = payload or FinalCutRenderCreate()
     dimensions = {
@@ -567,6 +571,10 @@ def create_final_cut_render(
             "position": options.subtitle_position,
             "box_opacity": options.subtitle_box_opacity,
             "text_color": options.subtitle_text_color,
+            "font_family": options.subtitle_font_family,
+            "font_weight": options.subtitle_font_weight,
+            "alignment": options.subtitle_alignment,
+            "outline_width": options.subtitle_outline_width,
         },
         "delivery_profile": options.delivery_profile,
     }
