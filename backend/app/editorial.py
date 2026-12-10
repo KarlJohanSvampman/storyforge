@@ -104,8 +104,8 @@ def create_sequence(project_id: uuid.UUID, payload: EditSequenceCreate, db: DbSe
         ))
         if scene is None:
             raise HTTPException(status_code=404, detail="Scene not found in this project.")
-    if payload.target_duration_ms is not None and payload.sequence_type != "production":
-        raise HTTPException(status_code=422, detail="Target duration is only available for scene production edits.")
+    if payload.target_duration_ms is not None and (payload.sequence_type != "production" or payload.scene_id is None):
+        raise HTTPException(status_code=422, detail="Target duration is only available for scene-scoped production edits.")
     sequence = EditSequence(
         project_id=project_id, name=payload.name, sequence_type=payload.sequence_type,
         scene_id=payload.scene_id, target_duration_ms=payload.target_duration_ms,
