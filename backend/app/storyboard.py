@@ -512,7 +512,7 @@ def create_scene(project_id: uuid.UUID, payload: StoryboardSceneCreate, db: DbSe
         scene_order=next_order, title=payload.title,
         summary=payload.summary, requirements=payload.requirements,
         estimated_duration_seconds=payload.estimated_duration_seconds,
-        location_id=payload.location_id, created_by_user_id=user.id,
+        location_id=payload.location_id, environment_conditions=payload.environment_conditions, created_by_user_id=user.id,
     )
     db.add(scene)
     db.flush()
