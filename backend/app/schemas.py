@@ -430,6 +430,7 @@ class LocationCreate(BaseModel):
     time_period: str = Field(default="", max_length=120)
     visual_notes: str = Field(default="", max_length=10000)
     background_activity_profiles: list[dict[str, Any]] = Field(default_factory=list, max_length=30)
+    condition_presets: list[dict[str, Any]] = Field(default_factory=list, max_length=50)
 
     @field_validator("name", "description", "environment_type", "time_period", "visual_notes")
     @classmethod
@@ -451,6 +452,7 @@ class LocationUpdate(BaseModel):
     time_period: str | None = Field(default=None, max_length=120)
     visual_notes: str | None = Field(default=None, max_length=10000)
     background_activity_profiles: list[dict[str, Any]] | None = Field(default=None, max_length=30)
+    condition_presets: list[dict[str, Any]] | None = Field(default=None, max_length=50)
     status: Literal["active", "archived"] | None = None
 
     @field_validator("name", "description", "environment_type", "time_period", "visual_notes")
@@ -475,6 +477,7 @@ class LocationRead(BaseModel):
     time_period: str
     visual_notes: str
     background_activity_profiles: list[dict[str, Any]] = Field(default_factory=list)
+    condition_presets: list[dict[str, Any]] = Field(default_factory=list)
     status: str
     created_by_user_id: uuid.UUID
     created_at: datetime
@@ -487,6 +490,7 @@ class StoryboardSceneCreate(BaseModel):
     requirements: str = Field(default="", max_length=10000)
     estimated_duration_seconds: int | None = Field(default=None, gt=0, le=86400)
     location_id: uuid.UUID | None = None
+    environment_conditions: dict[str, Any] = Field(default_factory=dict)
     episode_id: uuid.UUID | None = None
     character_ids: list[uuid.UUID] = Field(default_factory=list, max_length=50)
 
@@ -509,6 +513,7 @@ class StoryboardSceneUpdate(BaseModel):
     requirements: str | None = Field(default=None, max_length=10000)
     estimated_duration_seconds: int | None = Field(default=None, gt=0, le=86400)
     location_id: uuid.UUID | None = None
+    environment_conditions: dict[str, Any] | None = None
     episode_id: uuid.UUID | None = None
     character_ids: list[uuid.UUID] | None = Field(default=None, max_length=50)
 
@@ -744,6 +749,7 @@ class StoryboardSceneRead(BaseModel):
     requirements: str
     estimated_duration_seconds: int | None
     location_id: uuid.UUID | None
+    environment_conditions: dict[str, Any] = Field(default_factory=dict)
     location_name: str | None
     episode_id: uuid.UUID | None
     episode_title: str | None
