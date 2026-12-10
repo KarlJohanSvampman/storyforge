@@ -26,3 +26,10 @@ Migration 0056 adds nullable columns only. Existing edit sequences are not recla
 A scene-scoped production edit can be frozen into a `SceneRenderManifest`. The manifest wraps the immutable EDL export and pins the scene/storyboard/narrative identifiers, filming-session IDs, edit revision, target duration, and edited duration. Its canonical JSON is SHA-256 checksummed.
 
 Creating a manifest does not submit a render job. It is a stable, reproducible input contract for the persistent scene queue and standalone render Nodes introduced in later increments. Subsequent edit changes create a different export/manifest; existing manifests are never rewritten. The target duration remains advisory and separate from the actual edited timeline duration.
+
+
+## Persistent scene render queue
+
+Submitting a frozen scene render manifest creates a durable logical job. The queue is ordered by a monotonically increasing position and survives API restarts. A queued submission for the same scene is coalesced in place: its manifest and revision advance while its queue position is retained. If that scene is already rendering, its running job is left untouched and the newest submission is held as one queued successor. Repeated submissions replace that successor's manifest and increment its revision.
+
+Every submission revision is retained in an append-only audit table. The queue currently records submission, queued, and terminal lifecycle data; Node registration, assignment, execution leases, and rendered-result ingestion are subsequent increments. No claim is made that a queued job is already rendering.
