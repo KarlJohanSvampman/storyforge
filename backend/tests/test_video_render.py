@@ -260,6 +260,9 @@ def test_video_render_worker_persists_mp4_asset_and_authenticated_download(monke
         "start_ms": 0, "end_ms": 700, "kind": "opening",
         "title": "The Story Begins", "subtitle": "A StoryForge Film",
         "style": "cinematic", "background_color": "#101820", "text_color": "#f0e6d2",
+        "subtitle_color": "#c8d8e8", "font_family": "serif", "font_weight": "bold",
+        "title_font_size": 76, "subtitle_font_size": 28, "alignment": "left",
+        "vertical_position": "top",
     })
     assert title_card.status_code == 201, title_card.text
     card_id = title_card.json()["id"]
@@ -270,6 +273,10 @@ def test_video_render_worker_persists_mp4_asset_and_authenticated_download(monke
     card_update = client.patch(f"{title_card_url}/{card_id}", json={"subtitle": "An independent production"})
     assert card_update.status_code == 200
     assert card_update.json()["subtitle"] == "An independent production"
+    assert card_update.json()["font_family"] == "serif"
+    assert card_update.json()["title_font_size"] == 76
+    invalid_font = client.patch(f"{title_card_url}/{card_id}", json={"font_family": "system"})
+    assert invalid_font.status_code == 422
     cards = client.get(title_card_url)
     assert cards.status_code == 200 and len(cards.json()) == 1
 
@@ -278,7 +285,9 @@ def test_video_render_worker_persists_mp4_asset_and_authenticated_download(monke
         json={
             "resolution": "720p", "frame_rate": 30, "subtitle_font_size": 42,
             "subtitle_position": "top", "subtitle_box_opacity": 0.55,
-            "subtitle_text_color": "#ffeecc", "delivery_profile": "archive",
+            "subtitle_text_color": "#ffeecc", "subtitle_font_family": "mono",
+            "subtitle_font_weight": "bold", "subtitle_alignment": "left",
+            "subtitle_outline_width": 4, "delivery_profile": "archive",
         },
     )
     assert final_render.status_code == 202, final_render.text
@@ -292,8 +301,13 @@ def test_video_render_worker_persists_mp4_asset_and_authenticated_download(monke
         assert final_job.render_manifest["delivery_profile"] == "archive"
         assert final_job.render_manifest["title_cards"][0]["title"] == "The Story Begins"
         assert final_job.render_manifest["title_cards"][0]["subtitle"] == "An independent production"
+        assert final_job.render_manifest["title_cards"][0]["font_family"] == "serif"
+        assert final_job.render_manifest["title_cards"][0]["font_weight"] == "bold"
+        assert final_job.render_manifest["title_cards"][0]["title_font_size"] == 76
+        assert final_job.render_manifest["title_cards"][0]["alignment"] == "left"
         assert final_job.render_manifest["subtitle_style"] == {
             "font_size": 42, "position": "top", "box_opacity": 0.55, "text_color": "#ffeecc",
+            "font_family": "mono", "font_weight": "bold", "alignment": "left", "outline_width": 4,
         }
         assert final_job.render_manifest["subtitles"][0]["text"] == "We should get moving."
         assert final_job.render_manifest["subtitles"][0]["end_ms"] == 800
@@ -396,11 +410,13 @@ def test_final_cut_renderer_composes_transitions_titles_effects_and_audio(monkey
         "subtitles": [
             {"start_ms": 200, "end_ms": 1300, "speaker": "Test", "text": "A subtitle overlay"},
         ],
-        "subtitle_style": {"font_size": 40, "position": "middle", "box_opacity": 0.6, "text_color": "#eeddcc"},
+        "subtitle_style": {"font_size": 40, "position": "middle", "box_opacity": 0.6, "text_color": "#eeddcc", "font_family": "serif", "font_weight": "bold", "alignment": "right", "outline_width": 3},
         "title_cards": [
             {"start_ms": 0, "end_ms": 700, "kind": "opening", "title": "The Beginning",
              "subtitle": "A short film", "style": "cinematic",
-             "background_color": "#101820", "text_color": "#f0e6d2"},
+             "background_color": "#101820", "text_color": "#f0e6d2",
+             "subtitle_color": "#c8d8e8", "font_family": "serif", "font_weight": "bold",
+             "title_font_size": 72, "subtitle_font_size": 26, "alignment": "left", "vertical_position": "top"},
             {"start_ms": 1300, "end_ms": 1750, "kind": "closing", "title": "Directed by",
              "subtitle": "StoryForge", "style": "credits",
              "background_color": "#08090d", "text_color": "#ffffff"},
