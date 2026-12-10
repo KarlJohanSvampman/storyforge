@@ -1123,6 +1123,29 @@ class EditExport(Base):
     created_by_user_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("users.id", ondelete="RESTRICT"), nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
+class SceneRenderManifest(Base):
+    """Immutable, checksummed submission snapshot for rendering one storyboard scene."""
+    __tablename__ = "scene_render_manifests"
+    __table_args__ = (
+        UniqueConstraint("edit_export_id", name="uq_scene_render_manifests_export"),
+        CheckConstraint("duration_ms > 0", name="ck_scene_render_manifests_duration"),
+        CheckConstraint("target_duration_ms IS NULL OR target_duration_ms > 0", name="ck_scene_render_manifests_target_duration"),
+        Index("ix_scene_render_manifests_scene_created", "scene_id", "created_at"),
+    )
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    project_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("projects.id", ondelete="CASCADE"), nullable=False, index=True)
+    scene_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("storyboard_scenes.id", ondelete="RESTRICT"), nullable=False, index=True)
+    sequence_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("edit_sequences.id", ondelete="RESTRICT"), nullable=False, index=True)
+    edit_export_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("edit_exports.id", ondelete="RESTRICT"), nullable=False)
+    sequence_revision: Mapped[int] = mapped_column(Integer, nullable=False)
+    manifest_json: Mapped[dict] = mapped_column(JSON, nullable=False)
+    manifest_sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    duration_ms: Mapped[int] = mapped_column(Integer, nullable=False)
+    target_duration_ms: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    created_by_user_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("users.id", ondelete="RESTRICT"), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+
 
 class PerformanceAnnotation(Base):
     """Director or collaborator note anchored to a take time, event, and/or performer."""

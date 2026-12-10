@@ -127,3 +127,62 @@ def test_final_cut_cannot_be_scene_scoped_or_have_scene_target_duration():
         json={"name": "Invalid final cut", "sequence_type": "final_cut", "scene_id": scene_id},
     )
     assert response.status_code == 422
+
+
+
+def test_scene_render_manifest_is_immutable_snapshot_of_scene_edit():
+    client, project_id, scene_id, _, _ = _scene_with_casting("Immutable scene render manifest")
+    run = client.post(f"/api/projects/{project_id}/scene-runs", json={"scene_id": scene_id}).json()
+    assert client.post(f"/api/projects/{project_id}/production/activate", json={"reason": "Ready."}).status_code == 200
+    take_id = _finalized_take(project_id, scene_id, run["id"], "Manifest source take", 1600)
+    assert client.post(f"/api/projects/{project_id}/takes/{take_id}/select").status_code == 200
+
+    sequence = client.post(
+        f"/api/projects/{project_id}/edit-sequences",
+        json={"name": "Scene render edit", "scene_id": scene_id, "target_duration_ms": 5000},
+    )
+    assert sequence.status_code == 201, sequence.text
+    sequence_id = sequence.json()["id"]
+    item = client.post(
+        f"/api/projects/{project_id}/edit-sequences/{sequence_id}/items",
+        json={"take_id": take_id, "in_ms": 100, "out_ms": 1100},
+    )
+    assert item.status_code == 201, item.text
+    item_id = item.json()["items"][0]["id"]
+
+    created = client.post(
+        f"/api/projects/{project_id}/edit-sequences/{sequence_id}/scene-render-manifest",
+    )
+    assert created.status_code == 201, created.text
+    frozen = created.json()
+    assert frozen["manifest_json"]["format"] == "storyforge-scene-render-manifest"
+    assert frozen["manifest_json"]["scene"]["id"] == scene_id
+    assert frozen["manifest_json"]["edit"]["target_duration_ms"] == 5000
+    assert frozen["manifest_json"]["edit"]["edited_duration_ms"] == 1000
+    assert frozen["manifest_sha256"] and len(frozen["manifest_sha256"]) == 64
+
+    changed = client.patch(
+        f"/api/projects/{project_id}/edit-sequences/{sequence_id}/items/{item_id}",
+        json={"out_ms": 1500},
+    )
+    assert changed.status_code == 200, changed.text
+    replay = client.get(
+        f"/api/projects/{project_id}/scene-render-manifests/{frozen['id']}",
+    )
+    assert replay.status_code == 200, replay.text
+    assert replay.json()["manifest_sha256"] == frozen["manifest_sha256"]
+    assert replay.json()["duration_ms"] == 1000
+    assert replay.json()["manifest_json"]["edl"]["clips"][0]["source_out_ms"] == 1100
+
+
+def test_project_level_edit_cannot_create_scene_render_manifest():
+    client, project_id, _, _, _ = _scene_with_casting("No scene manifest for project sequence")
+    sequence = client.post(
+        f"/api/projects/{project_id}/edit-sequences",
+        json={"name": "Legacy project sequence"},
+    )
+    assert sequence.status_code == 201, sequence.text
+    response = client.post(
+        f"/api/projects/{project_id}/edit-sequences/{sequence.json()['id']}/scene-render-manifest",
+    )
+    assert response.status_code == 409

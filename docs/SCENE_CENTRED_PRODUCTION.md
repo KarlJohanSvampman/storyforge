@@ -19,3 +19,10 @@ The scene edit is distinct from the final cut. Final-cut eligibility will be tig
 ## Compatibility
 
 Migration 0056 adds nullable columns only. Existing edit sequences are not reclassified or rewritten. Existing scene runs and performance takes remain unchanged.
+
+
+## Immutable scene render submission
+
+A scene-scoped production edit can be frozen into a `SceneRenderManifest`. The manifest wraps the immutable EDL export and pins the scene/storyboard/narrative identifiers, filming-session IDs, edit revision, target duration, and edited duration. Its canonical JSON is SHA-256 checksummed.
+
+Creating a manifest does not submit a render job. It is a stable, reproducible input contract for the persistent scene queue and standalone render Nodes introduced in later increments. Subsequent edit changes create a different export/manifest; existing manifests are never rewritten. The target duration remains advisory and separate from the actual edited timeline duration.
