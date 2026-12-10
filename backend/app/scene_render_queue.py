@@ -37,6 +37,7 @@ class SceneRenderJobRead(BaseModel):
     node_id: uuid.UUID | None
     attempt_count: int
     error_message: str
+    result_json: dict | None
     submitted_by_user_id: uuid.UUID
     created_at: datetime
     updated_at: datetime
