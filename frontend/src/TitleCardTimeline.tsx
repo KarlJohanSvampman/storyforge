@@ -140,12 +140,13 @@ export default function TitleCardTimeline({ projectId, sequenceId, editable }: P
         const previewStyle = {
           background: value.background_color, color: value.text_color,
           textAlign: value.alignment, fontFamily: fontStacks[value.font_family],
+          alignItems: value.alignment === "left" ? "flex-start" : value.alignment === "right" ? "flex-end" : "center",
           justifyContent: value.vertical_position === "top" ? "flex-start" : value.vertical_position === "bottom" ? "flex-end" : "center",
         } as const;
         return <article className="title-card-row" key={card.id}>
           <div className="title-card-preview" style={previewStyle}>
-            <strong style={{ fontSize: "clamp(.85rem, 2vw, 1.2rem)", fontWeight: value.font_weight }}>{value.title || "Untitled"}</strong>
-            {value.subtitle && <span style={{ color: value.subtitle_color, fontSize: ".72rem" }}>{value.subtitle}</span>}
+            <strong style={{ width: "100%", fontSize: Math.max(12, Math.min(24, value.title_font_size / 4)), fontWeight: value.font_weight }}>{value.title || "Untitled"}</strong>
+            {value.subtitle && <span style={{ width: "100%", color: value.subtitle_color, fontSize: Math.max(9, Math.min(16, value.subtitle_font_size / 4)) }}>{value.subtitle}</span>}
           </div>
           {editable ? <div className="title-card-fields">
             <label>Start ms<input type="number" min="0" value={value.start_ms} onChange={e => updateDraft(card.id, "start_ms", Number(e.target.value))} /></label>
