@@ -19,6 +19,8 @@ router = APIRouter(tags=["scene render queue"])
 
 class SceneRenderJobSubmit(BaseModel):
     manifest_id: uuid.UUID
+    requested_model: str | None = None
+    required_capabilities: list[str] = []
 
 
 class SceneRenderJobRead(BaseModel):
@@ -30,6 +32,10 @@ class SceneRenderJobRead(BaseModel):
     revision_number: int
     queue_position: int
     progress: int
+    requested_model: str | None
+    required_capabilities: list[str]
+    node_id: uuid.UUID | None
+    attempt_count: int
     error_message: str
     submitted_by_user_id: uuid.UUID
     created_at: datetime
@@ -86,6 +92,8 @@ def submit_scene_render_job(
         pending.manifest_id = manifest.id
         pending.revision_number += 1
         pending.submitted_by_user_id = user.id
+        pending.requested_model = payload.requested_model
+        pending.required_capabilities = sorted(set(payload.required_capabilities))
         pending.updated_at = datetime.now(timezone.utc)
         job = pending
     else:
@@ -98,6 +106,8 @@ def submit_scene_render_job(
             revision_number=1,
             queue_position=next_position,
             submitted_by_user_id=user.id,
+            requested_model=payload.requested_model,
+            required_capabilities=sorted(set(payload.required_capabilities)),
         )
         db.add(job)
         db.flush()
