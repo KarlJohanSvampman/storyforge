@@ -1277,6 +1277,11 @@ class TitleCard(Base):
         CheckConstraint("start_ms >= 0 AND end_ms > start_ms", name="ck_title_cards_time"),
         CheckConstraint("kind IN ('opening', 'intertitle', 'closing')", name="ck_title_cards_kind"),
         CheckConstraint("style IN ('cinematic', 'minimal', 'credits')", name="ck_title_cards_style"),
+        CheckConstraint("font_family IN ('sans', 'serif', 'mono')", name="ck_title_cards_font_family"),
+        CheckConstraint("font_weight IN ('normal', 'bold')", name="ck_title_cards_font_weight"),
+        CheckConstraint("title_font_size BETWEEN 18 AND 180 AND subtitle_font_size BETWEEN 12 AND 100", name="ck_title_cards_font_sizes"),
+        CheckConstraint("alignment IN ('left', 'center', 'right')", name="ck_title_cards_alignment"),
+        CheckConstraint("vertical_position IN ('top', 'center', 'bottom')", name="ck_title_cards_vertical_position"),
         Index("ix_title_cards_sequence_start", "sequence_id", "start_ms"),
     )
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
@@ -1289,6 +1294,13 @@ class TitleCard(Base):
     style: Mapped[str] = mapped_column(String(20), default="cinematic", nullable=False)
     background_color: Mapped[str] = mapped_column(String(7), default="#08090d", nullable=False)
     text_color: Mapped[str] = mapped_column(String(7), default="#ffffff", nullable=False)
+    subtitle_color: Mapped[str] = mapped_column(String(7), default="#ffffff", nullable=False)
+    font_family: Mapped[str] = mapped_column(String(12), default="sans", nullable=False)
+    font_weight: Mapped[str] = mapped_column(String(12), default="normal", nullable=False)
+    title_font_size: Mapped[int] = mapped_column(Integer, default=64, nullable=False)
+    subtitle_font_size: Mapped[int] = mapped_column(Integer, default=30, nullable=False)
+    alignment: Mapped[str] = mapped_column(String(12), default="center", nullable=False)
+    vertical_position: Mapped[str] = mapped_column(String(12), default="center", nullable=False)
     created_by_user_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("users.id", ondelete="RESTRICT"), nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False)

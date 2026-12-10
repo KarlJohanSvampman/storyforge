@@ -57,6 +57,10 @@ export default function FinalCutRenderer({
   const [subtitlePosition, setSubtitlePosition] = useState<"bottom" | "middle" | "top">("bottom");
   const [subtitleBoxOpacity, setSubtitleBoxOpacity] = useState(0.72);
   const [subtitleTextColor, setSubtitleTextColor] = useState("#ffffff");
+  const [subtitleFontFamily, setSubtitleFontFamily] = useState<"sans" | "serif" | "mono">("sans");
+  const [subtitleFontWeight, setSubtitleFontWeight] = useState<"normal" | "bold">("normal");
+  const [subtitleAlignment, setSubtitleAlignment] = useState<"left" | "center" | "right">("center");
+  const [subtitleOutlineWidth, setSubtitleOutlineWidth] = useState(2);
   const [deliveryProfile, setDeliveryProfile] = useState<"web_streaming" | "broadcast" | "archive" | "social">("web_streaming");
   const [qualityReport, setQualityReport] = useState<QualityReport | null>(null);
   const [qcBusy, setQcBusy] = useState(false);
@@ -160,7 +164,7 @@ export default function FinalCutRenderer({
     try {
       const job = await api<VideoRenderJob>(
         `/api/projects/${projectId}/edit-sequences/${sequenceId}/final-cut-renders`,
-        { method: "POST", body: JSON.stringify({ resolution, frame_rate: frameRate, subtitle_font_size: subtitleFontSize, subtitle_position: subtitlePosition, subtitle_box_opacity: subtitleBoxOpacity, subtitle_text_color: subtitleTextColor, delivery_profile: deliveryProfile }) },
+        { method: "POST", body: JSON.stringify({ resolution, frame_rate: frameRate, subtitle_font_size: subtitleFontSize, subtitle_position: subtitlePosition, subtitle_box_opacity: subtitleBoxOpacity, subtitle_text_color: subtitleTextColor, subtitle_font_family: subtitleFontFamily, subtitle_font_weight: subtitleFontWeight, subtitle_alignment: subtitleAlignment, subtitle_outline_width: subtitleOutlineWidth, delivery_profile: deliveryProfile }) },
       );
       setJobs(current => [job, ...current]);
       setActiveJobId(job.id);
@@ -215,6 +219,24 @@ export default function FinalCutRenderer({
         <select value={subtitlePosition} disabled={!editable || busy || isProcessing} onChange={event => setSubtitlePosition(event.target.value as typeof subtitlePosition)}>
           <option value="bottom">Bottom</option><option value="middle">Middle</option><option value="top">Top</option>
         </select>
+      </label>
+      <label>Font family
+        <select value={subtitleFontFamily} disabled={!editable || busy || isProcessing} onChange={event => setSubtitleFontFamily(event.target.value as typeof subtitleFontFamily)}>
+          <option value="sans">Sans serif</option><option value="serif">Serif</option><option value="mono">Monospace</option>
+        </select>
+      </label>
+      <label>Weight
+        <select value={subtitleFontWeight} disabled={!editable || busy || isProcessing} onChange={event => setSubtitleFontWeight(event.target.value as typeof subtitleFontWeight)}>
+          <option value="normal">Regular</option><option value="bold">Bold</option>
+        </select>
+      </label>
+      <label>Alignment
+        <select value={subtitleAlignment} disabled={!editable || busy || isProcessing} onChange={event => setSubtitleAlignment(event.target.value as typeof subtitleAlignment)}>
+          <option value="left">Left</option><option value="center">Center</option><option value="right">Right</option>
+        </select>
+      </label>
+      <label>Outline width
+        <input type="number" min="0" max="8" value={subtitleOutlineWidth} disabled={!editable || busy || isProcessing} onChange={event => setSubtitleOutlineWidth(Math.max(0, Math.min(8, Number(event.target.value))))} />
       </label>
       <label>Box opacity
         <input type="range" min="0" max="1" step="0.05" value={subtitleBoxOpacity} disabled={!editable || busy || isProcessing} onChange={event => setSubtitleBoxOpacity(Number(event.target.value))} />
