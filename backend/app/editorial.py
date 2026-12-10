@@ -7,7 +7,7 @@ from fastapi import APIRouter, HTTPException, status
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from .models import AIProductionJob, AIProductionShotPackage, AudioClip, AudioTrack, EditExport, EditSequence, EditSequenceItem, SceneRenderManifest, PerformanceTake, ProductionMediaAsset, ProductionVideoAsset, Project, SceneRun, Storyboard, StoryboardScene, SubtitleCue
+from .models import AIProductionJob, AIProductionShotPackage, AudioClip, AudioTrack, CastMemberInstance, EditExport, EditSequence, EditSequenceItem, SceneRenderManifest, PerformanceTake, ProductionMediaAsset, ProductionVideoAsset, Project, SceneRun, Storyboard, StoryboardScene, SubtitleCue
 from .projects import CurrentUser, DbSession, _membership, _project_or_404
 from .schemas import (
     EditExportRead, EditSequenceCreate, EditSequenceItemCreate, EditSequenceItemRead,
@@ -469,9 +469,12 @@ def export_sequence(project_id: uuid.UUID, sequence_id: uuid.UUID, db: DbSession
             package = db.get(AIProductionShotPackage, ai_job.package_id)
             manifest_data = package.manifest_json if package else {}
             shot = manifest_data.get("shot", {}) if isinstance(manifest_data, dict) else {}
+            source_run = db.get(SceneRun, package.scene_run_id) if package else None
             source = {
                 "source_type": "ai_generated_video", "ai_production_job_id": str(ai_job.id),
                 "shot_package_id": str(ai_job.package_id), "shot_key": shot.get("key"),
+                "scene_run_id": str(source_run.id) if source_run else None,
+                "scene_id": str(source_run.scene_id) if source_run else None,
                 "provider_name": ai_job.provider_name, "model_name": ai_job.model_name,
                 "filename": ai_job.output_filename, "content_type": ai_job.output_content_type,
                 "sha256": ai_job.output_sha256,
@@ -595,6 +598,31 @@ def create_scene_render_manifest(
         clip["scene_run_id"] for clip in edl.get("clips", [])
         if clip.get("scene_run_id")
     })
+    filming_sessions = []
+    for run_id in run_ids:
+        run = db.get(SceneRun, uuid.UUID(run_id))
+        if run is None or run.project_id != project_id or run.scene_id != scene.id:
+            raise HTTPException(status_code=409, detail="A scene edit references a filming session outside its scene.")
+        cast = db.scalars(
+            select(CastMemberInstance).where(CastMemberInstance.scene_run_id == run.id)
+            .order_by(CastMemberInstance.character_name_snapshot)
+        ).all()
+        filming_sessions.append({
+            "scene_run_id": str(run.id),
+            "narrative_version_id": str(run.narrative_version_id),
+            "authority_epoch": run.authority_epoch,
+            "cast_snapshot": [{
+                "cast_member_instance_id": str(member.id),
+                "character_id": str(member.character_id),
+                "character_name": member.character_name_snapshot,
+                "actor_id": str(member.actor_id),
+                "actor_name": member.actor_name_snapshot,
+                "role": member.role_label_snapshot,
+                "controller_type": member.controller_type,
+                "control_mode": member.control_mode,
+                "control_settings": member.control_settings or {},
+            } for member in cast],
+        })
     manifest = {
         "format": "storyforge-scene-render-manifest",
         "format_version": 1,
@@ -621,7 +649,7 @@ def create_scene_render_manifest(
             "video_duration_ms": edl["video_duration_ms"],
             "audio_duration_ms": edl["audio_duration_ms"],
         },
-        "filming_sessions": run_ids,
+        "filming_sessions": filming_sessions,
         "edl": edl,
         "provenance": {
             "created_by_user_id": str(user.id),
