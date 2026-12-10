@@ -1071,7 +1071,6 @@ class EditSequence(Base):
         CheckConstraint("sequence_type IN ('production', 'final_cut')", name="ck_edit_sequences_type"),
         CheckConstraint("target_duration_ms IS NULL OR target_duration_ms > 0", name="ck_edit_sequences_target_duration"),
         UniqueConstraint("project_id", "name", name="uq_edit_sequences_project_name"),
-        Index("ix_edit_sequences_scene", "scene_id"),
     )
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
     project_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("projects.id", ondelete="CASCADE"), nullable=False, index=True)
