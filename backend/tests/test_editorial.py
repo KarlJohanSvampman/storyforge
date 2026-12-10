@@ -295,3 +295,93 @@ def test_running_scene_job_is_immutable_and_latest_successor_is_coalesced():
         assert str(running.manifest_id) == manifest_one["id"]
         assert successor.status == "queued"
         assert [str(row.manifest_id) for row in history] == [manifest_two["id"], manifest_three["id"]]
+
+
+def test_render_node_registration_matching_lease_and_completion(monkeypatch):
+    from app.models import RenderNode, SceneRenderJob
+
+    monkeypatch.setenv("STORYFORGE_NODE_ENROLLMENT_TOKEN", "test-enrollment-secret")
+    _, project_id, scene_id, _, _ = _scene_with_casting("Render Node protocol integration")
+    run = client.post(f"/api/projects/{project_id}/scene-runs", json={"scene_id": scene_id}).json()
+    assert client.post(f"/api/projects/{project_id}/production/activate", json={"reason": "Ready."}).status_code == 200
+    take_id = _finalized_take(project_id, scene_id, run["id"], "Node source take", 1600)
+    assert client.post(f"/api/projects/{project_id}/takes/{take_id}/select").status_code == 200
+    manifest = _scene_manifest_for_queue(project_id, scene_id, take_id, "Node render edit", 1000)
+    submitted = client.post(
+        f"/api/projects/{project_id}/scene-render-jobs",
+        json={
+            "manifest_id": manifest["id"],
+            "requested_model": "cinema-model-v2",
+            "required_capabilities": ["video-generation", "character-consistency"],
+        },
+    )
+    assert submitted.status_code == 202, submitted.text
+
+    registered = client.post(
+        "/api/render-nodes/register",
+        headers={"X-Node-Enrollment-Token": "test-enrollment-secret"},
+        json={
+            "name": "integration-node",
+            "supported_models": ["cinema-model-v1"],
+            "capabilities": ["video-generation"],
+        },
+    )
+    assert registered.status_code == 201, registered.text
+    node = registered.json()["node"]
+    node_token = registered.json()["token"]
+    auth = {"Authorization": f"Bearer {node_token}"}
+
+    # Model and capability matching prevents an incompatible worker from claiming.
+    no_match = client.post(f"/api/render-nodes/{node['id']}/claim", headers=auth)
+    assert no_match.status_code == 200
+    assert no_match.json() is None
+
+    heartbeat = client.post(
+        f"/api/render-nodes/{node['id']}/heartbeat",
+        headers=auth,
+        json={
+            "supported_models": ["cinema-model-v2"],
+            "capabilities": ["video-generation", "character-consistency"],
+            "max_parallel_jobs": 1,
+        },
+    )
+    assert heartbeat.status_code == 200, heartbeat.text
+    claimed = client.post(f"/api/render-nodes/{node['id']}/claim", headers=auth)
+    assert claimed.status_code == 200, claimed.text
+    job = claimed.json()
+    assert job["status"] == "assigned"
+    assert job["manifest_sha256"] == manifest["manifest_sha256"]
+    assert job["manifest_json"]["scene"]["id"] == scene_id
+
+    with SessionLocal() as db:
+        stored_node = db.get(RenderNode, __import__("uuid").UUID(node["id"]))
+        stored_job = db.get(SceneRenderJob, __import__("uuid").UUID(job["id"]))
+        assert stored_node.token_sha256 != node_token
+        assert stored_job.status == "assigned"
+        assert stored_job.attempt_count == 1
+
+    lease_headers = {**auth, "X-Job-Lease-Token": job["lease_token"]}
+    started = client.post(
+        f"/api/render-nodes/{node['id']}/jobs/{job['id']}/start",
+        headers=lease_headers,
+    )
+    assert started.status_code == 200, started.text
+    progress = client.post(
+        f"/api/render-nodes/{node['id']}/jobs/{job['id']}/heartbeat",
+        headers=lease_headers,
+        json={"progress": 63},
+    )
+    assert progress.status_code == 200
+    assert progress.json()["progress"] == 63
+
+    completed = client.post(
+        f"/api/render-nodes/{node['id']}/jobs/{job['id']}/complete",
+        headers=lease_headers,
+        json={"result": {"storage_key": "renders/scene-final.mp4", "sha256": "a" * 64}},
+    )
+    assert completed.status_code == 200, completed.text
+    project_jobs = client.get(f"/api/projects/{project_id}/scene-render-jobs")
+    assert project_jobs.status_code == 200
+    final_job = next(row for row in project_jobs.json() if row["id"] == job["id"])
+    assert final_job["status"] == "completed"
+    assert final_job["progress"] == 100
