@@ -1,7 +1,7 @@
 import math
 import uuid
 from datetime import datetime
-from typing import Literal
+from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator, model_validator
 
 Visibility = Literal["private", "unlisted", "public"]
@@ -429,6 +429,7 @@ class LocationCreate(BaseModel):
     environment_type: str = Field(default="unspecified", max_length=40)
     time_period: str = Field(default="", max_length=120)
     visual_notes: str = Field(default="", max_length=10000)
+    background_activity_profiles: list[dict[str, Any]] = Field(default_factory=list, max_length=30)
 
     @field_validator("name", "description", "environment_type", "time_period", "visual_notes")
     @classmethod
@@ -449,6 +450,7 @@ class LocationUpdate(BaseModel):
     environment_type: str | None = Field(default=None, max_length=40)
     time_period: str | None = Field(default=None, max_length=120)
     visual_notes: str | None = Field(default=None, max_length=10000)
+    background_activity_profiles: list[dict[str, Any]] | None = Field(default=None, max_length=30)
     status: Literal["active", "archived"] | None = None
 
     @field_validator("name", "description", "environment_type", "time_period", "visual_notes")
@@ -472,6 +474,7 @@ class LocationRead(BaseModel):
     environment_type: str
     time_period: str
     visual_notes: str
+    background_activity_profiles: list[dict[str, Any]] = Field(default_factory=list)
     status: str
     created_by_user_id: uuid.UUID
     created_at: datetime
