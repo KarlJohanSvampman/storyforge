@@ -1,3 +1,5 @@
+import hashlib
+import json
 import uuid
 from datetime import datetime, timezone
 
@@ -5,11 +7,11 @@ from fastapi import APIRouter, HTTPException, status
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from .models import AIProductionJob, AIProductionShotPackage, AudioClip, AudioTrack, EditExport, EditSequence, EditSequenceItem, PerformanceTake, ProductionMediaAsset, ProductionVideoAsset, Project, SceneRun, Storyboard, StoryboardScene, SubtitleCue
+from .models import AIProductionJob, AIProductionShotPackage, AudioClip, AudioTrack, EditExport, EditSequence, EditSequenceItem, SceneRenderManifest, PerformanceTake, ProductionMediaAsset, ProductionVideoAsset, Project, SceneRun, Storyboard, StoryboardScene, SubtitleCue
 from .projects import CurrentUser, DbSession, _membership, _project_or_404
 from .schemas import (
     EditExportRead, EditSequenceCreate, EditSequenceItemCreate, EditSequenceItemRead,
-    EditSequenceItemUpdate, EditSequenceRead, EditSequenceReorder, SubtitleCueCreate, SubtitleCueRead, SubtitleCueUpdate,
+    EditSequenceItemUpdate, EditSequenceRead, EditSequenceReorder, SceneRenderManifestRead, SubtitleCueCreate, SubtitleCueRead, SubtitleCueUpdate,
 )
 
 router = APIRouter(tags=["editorial assembly"])
@@ -564,6 +566,99 @@ def export_sequence(project_id: uuid.UUID, sequence_id: uuid.UUID, db: DbSession
     db.add(export)
     db.commit(); db.refresh(export)
     return EditExportRead.model_validate(export, from_attributes=True)
+
+
+@router.post(
+    "/api/projects/{project_id}/edit-sequences/{sequence_id}/scene-render-manifest",
+    response_model=SceneRenderManifestRead,
+    status_code=status.HTTP_201_CREATED,
+)
+def create_scene_render_manifest(
+    project_id: uuid.UUID, sequence_id: uuid.UUID, db: DbSession, user: CurrentUser,
+):
+    _editor(db, project_id, user.id, write=True)
+    sequence = _sequence(db, project_id, sequence_id)
+    if sequence.sequence_type != "production" or sequence.scene_id is None:
+        raise HTTPException(status_code=409, detail="A scene render manifest requires a scene-scoped production edit sequence.")
+
+    # Exporting first freezes the exact EDL revision. Later timeline edits cannot mutate it.
+    exported = export_sequence(project_id, sequence_id, db, user)
+    scene = db.get(StoryboardScene, sequence.scene_id)
+    if scene is None:
+        raise HTTPException(status_code=409, detail="The storyboard scene no longer exists.")
+    storyboard = db.get(Storyboard, scene.storyboard_id)
+    if storyboard is None:
+        raise HTTPException(status_code=409, detail="The storyboard for this scene no longer exists.")
+
+    edl = exported.manifest
+    run_ids = sorted({
+        clip["scene_run_id"] for clip in edl.get("clips", [])
+        if clip.get("scene_run_id")
+    })
+    manifest = {
+        "format": "storyforge-scene-render-manifest",
+        "format_version": 1,
+        "project": {
+            "id": str(project_id),
+            "title": edl["project"]["title"],
+        },
+        "scene": {
+            "id": str(scene.id),
+            "title": scene.title,
+            "summary": scene.summary,
+            "requirements": scene.requirements,
+            "location_id": str(scene.location_id) if scene.location_id else None,
+            "episode_id": str(scene.episode_id) if scene.episode_id else None,
+            "storyboard_id": str(storyboard.id),
+            "narrative_version_id": str(storyboard.narrative_version_id),
+        },
+        "edit": {
+            "sequence_id": str(sequence.id),
+            "sequence_revision": exported.sequence_revision,
+            "edit_export_id": str(exported.id),
+            "target_duration_ms": sequence.target_duration_ms,
+            "edited_duration_ms": edl["duration_ms"],
+            "video_duration_ms": edl["video_duration_ms"],
+            "audio_duration_ms": edl["audio_duration_ms"],
+        },
+        "filming_sessions": run_ids,
+        "edl": edl,
+        "provenance": {
+            "created_by_user_id": str(user.id),
+            "source_export_id": str(exported.id),
+            "source_export_revision": exported.sequence_revision,
+        },
+    }
+    canonical = json.dumps(manifest, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    row = SceneRenderManifest(
+        project_id=project_id, scene_id=scene.id, sequence_id=sequence.id,
+        edit_export_id=exported.id, sequence_revision=exported.sequence_revision,
+        manifest_json=manifest, manifest_sha256=hashlib.sha256(canonical.encode("utf-8")).hexdigest(),
+        duration_ms=edl["duration_ms"], target_duration_ms=sequence.target_duration_ms,
+        created_by_user_id=user.id,
+    )
+    db.add(row)
+    db.commit()
+    db.refresh(row)
+    return SceneRenderManifestRead.model_validate(row, from_attributes=True)
+
+
+@router.get(
+    "/api/projects/{project_id}/scene-render-manifests/{manifest_id}",
+    response_model=SceneRenderManifestRead,
+)
+def get_scene_render_manifest(
+    project_id: uuid.UUID, manifest_id: uuid.UUID, db: DbSession, user: CurrentUser,
+):
+    _editor(db, project_id, user.id)
+    row = db.scalar(select(SceneRenderManifest).where(
+        SceneRenderManifest.id == manifest_id,
+        SceneRenderManifest.project_id == project_id,
+    ))
+    if row is None:
+        raise HTTPException(status_code=404, detail="Scene render manifest not found.")
+    return SceneRenderManifestRead.model_validate(row, from_attributes=True)
+
 
 
 @router.get("/api/projects/{project_id}/edit-exports/{export_id}", response_model=EditExportRead)
