@@ -49,12 +49,13 @@ checksum), a unique per-attempt work directory, `report_progress(0..100)`, and
 all referenced inputs they consume, and return JSON-serializable result
 metadata. Model/provider SDKs belong in adapter packages, not this runtime.
 
-The built-in MockAdapter exercises the full scheduler lifecycle but produces
-only a local marker file, not a playable scene. Production adapters must upload
-their output to storage reachable by StoryForge and return a durable artifact
-URI, media metadata, and SHA-256 checksum. The current backend completion
-contract stores result metadata; it does not yet ingest or promote media into
-the rendered-scene asset library.
+A production adapter returns an `artifact.local_path` pointing to its finished
+MP4, plus positive `duration_ms`, `width`, and `height` values. The Node
+streams that file to StoryForge under its active lease. StoryForge computes the
+authoritative SHA-256 and promotes the upload into the immutable rendered-scene
+asset library when the job completes. The upload endpoint currently accepts MP4
+only. The built-in MockAdapter produces a local protocol marker, not a playable
+scene, and is intentionally not promoted.
 
 ## Runtime guarantees and current boundaries
 
@@ -64,7 +65,8 @@ the rendered-scene asset library.
 - A job lease is renewed every 35 seconds against the server's 120-second lease.
 - If renewal fails, the adapter is told the lease is lost and the result is not submitted.
 - The backend remains authoritative for model/capability matching and per-Node parallel capacity.
-- The runner executes one job at a time in this increment. The backend capacity setting remains configurable for future concurrent execution.
-- Graceful SIGINT/SIGTERM stops polling. An active adapter should observe `cancelled()` only on lease loss; process shutdown cancellation is being refined.
+- The runner uses a bounded worker pool and honors `STORYFORGE_NODE_MAX_PARALLEL_JOBS`; the default is one. The backend independently enforces the registered capacity.
+- A production adapter's MP4 output is streamed to the server before job completion; a lost lease prevents promotion.
+- Graceful SIGINT/SIGTERM stops new polling and waits for active adapters to finish.
 
 Do not expose a Node to untrusted projects without sandboxing adapters and restricting storage/network access. A model adapter executes with the Node process's OS permissions.
