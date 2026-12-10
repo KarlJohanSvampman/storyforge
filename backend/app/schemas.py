@@ -1766,6 +1766,7 @@ class EditSequenceItemCreate(BaseModel):
     take_id: uuid.UUID | None = None
     ai_production_job_id: uuid.UUID | None = None
     production_video_asset_id: uuid.UUID | None = None
+    scene_rendered_asset_id: uuid.UUID | None = None
     in_ms: int = Field(default=0, ge=0)
     out_ms: int = Field(gt=0)
     transition: Literal["cut", "fade", "dissolve", "wipeleft", "wiperight", "slideleft", "slideright", "smoothleft", "smoothright", "circleopen", "circleclose", "fadeblack", "fadewhite", "pixelize"] = "cut"
@@ -1793,6 +1794,7 @@ class EditSequenceItemRead(BaseModel):
     take_id: uuid.UUID | None
     ai_production_job_id: uuid.UUID | None = None
     production_video_asset_id: uuid.UUID | None = None
+    scene_rendered_asset_id: uuid.UUID | None = None
     scene_id: uuid.UUID | None
     item_order: int
     in_ms: int

@@ -444,7 +444,8 @@ def export_sequence(project_id: uuid.UUID, sequence_id: uuid.UUID, db: DbSession
         EditSequenceItem.sequence_id == sequence.id,
     ).order_by(EditSequenceItem.item_order)).all()
     if not items:
-        raise HTTPException(status_code=409, detail="Add at least one selected take or approved AI-generated shot before exporting.")
+        detail = "Add at least one completed scene master before exporting Final Cut." if sequence.sequence_type == "final_cut" else "Add at least one selected take or approved AI-generated shot before exporting."
+        raise HTTPException(status_code=409, detail=detail)
     cursor = 0
     clips = []
     for item in items:

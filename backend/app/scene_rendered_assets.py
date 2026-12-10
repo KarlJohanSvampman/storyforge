@@ -63,6 +63,18 @@ def list_rendered_scenes(project_id: uuid.UUID, db: DbSession, user: CurrentUser
     ) for row in rows]
 
 
+@router.get("/api/projects/{project_id}/rendered-scenes/{asset_id}/preview")
+def preview_rendered_scene(project_id: uuid.UUID, asset_id: uuid.UUID, db: DbSession, user: CurrentUser):
+    _access(db, project_id, user.id)
+    row = db.scalar(select(SceneRenderedAsset).where(SceneRenderedAsset.id == asset_id, SceneRenderedAsset.project_id == project_id))
+    if row is None:
+        raise HTTPException(status_code=404, detail="Rendered scene asset not found.")
+    path = _path(row.storage_key)
+    if not path.is_file():
+        raise HTTPException(status_code=404, detail="Rendered scene media is missing from storage.")
+    return FileResponse(path, media_type=row.content_type, filename=row.original_filename, content_disposition_type="inline")
+
+
 @router.get("/api/projects/{project_id}/rendered-scenes/{asset_id}/download")
 def download_rendered_scene(project_id: uuid.UUID, asset_id: uuid.UUID, db: DbSession, user: CurrentUser):
     _access(db, project_id, user.id)

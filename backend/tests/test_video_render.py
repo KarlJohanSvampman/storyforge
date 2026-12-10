@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient
 
 from app.main import app
 from app.database import SessionLocal
-from app.models import ProductionVideoAsset, VideoRenderJob
+from app.models import EditExport, ProductionVideoAsset, SceneRenderJob, SceneRenderManifest, SceneRenderedAsset, SceneRun, VideoRenderJob
 from app.video_render_worker import _probe_video, _render_final_cut_manifest, _run_ffmpeg, process_job
 from app.video_quality_control import run_quality_control
 from test_audio_pipeline import _production_sequence
@@ -165,19 +165,66 @@ def test_video_render_worker_persists_mp4_asset_and_authenticated_download(monke
     )
     assert final_cut.status_code == 201, final_cut.text
     final_cut_id = final_cut.json()["id"]
+    rejected_legacy_source = client.post(
+        f"/api/projects/{project_id}/edit-sequences/{final_cut_id}/items",
+        json={"production_video_asset_id": assets.json()[0]["id"], "in_ms": 100, "out_ms": 900},
+    )
+    assert rejected_legacy_source.status_code == 422
+
+    monkeypatch.setenv("STORYFORGE_RENDERED_SCENE_DIR", str(tmp_path))
+    scene_master_path = tmp_path / "completed-scene-master.mp4"
+    scene_master_path.write_bytes(b"completed-scene-master")
+    with SessionLocal() as db:
+        source_run = db.query(SceneRun).filter(SceneRun.project_id == uuid.UUID(project_id)).first()
+        assert source_run is not None
+        owner_id = uuid.UUID(sequence["created_by_user_id"])
+        scene_export = EditExport(
+            sequence_id=uuid.UUID(sequence["id"]), export_number=9001, sequence_revision=1,
+            manifest={}, created_by_user_id=owner_id,
+        )
+        db.add(scene_export)
+        db.flush()
+        scene_manifest = SceneRenderManifest(
+            project_id=uuid.UUID(project_id), scene_id=source_run.scene_id,
+            sequence_id=uuid.UUID(sequence["id"]), edit_export_id=scene_export.id,
+            sequence_revision=1, manifest_json={}, manifest_sha256="a" * 64,
+            duration_ms=1000, target_duration_ms=None, created_by_user_id=owner_id,
+        )
+        db.add(scene_manifest)
+        db.flush()
+        render_job = SceneRenderJob(
+            project_id=uuid.UUID(project_id), scene_id=source_run.scene_id,
+            manifest_id=scene_manifest.id, status="completed", queue_position=1,
+            submitted_by_user_id=owner_id, progress=100,
+        )
+        db.add(render_job)
+        db.flush()
+        scene_master = SceneRenderedAsset(
+            project_id=uuid.UUID(project_id), scene_id=source_run.scene_id,
+            render_job_id=render_job.id, manifest_id=scene_manifest.id,
+            original_filename="Completed scene master.mp4", content_type="video/mp4",
+            size_bytes=scene_master_path.stat().st_size,
+            sha256=hashlib.sha256(scene_master_path.read_bytes()).hexdigest(),
+            storage_key=scene_master_path.name, duration_ms=1000, width=320, height=240,
+            metadata_json={"scene_title": "Completed scene master"},
+        )
+        db.add(scene_master)
+        db.commit()
+        scene_master_id = str(scene_master.id)
+
     add_rendered_scene = client.post(
         f"/api/projects/{project_id}/edit-sequences/{final_cut_id}/items",
-        json={"production_video_asset_id": assets.json()[0]["id"], "in_ms": 100, "out_ms": 900, "transition": "wipeleft"},
+        json={"scene_rendered_asset_id": scene_master_id, "in_ms": 100, "out_ms": 900, "transition": "wipeleft"},
     )
     assert add_rendered_scene.status_code == 201, add_rendered_scene.text
     rendered_clip = add_rendered_scene.json()["items"][0]
-    assert rendered_clip["production_video_asset_id"] == assets.json()[0]["id"]
+    assert rendered_clip["scene_rendered_asset_id"] == scene_master_id
     assert rendered_clip["transition"] == "wipeleft"
     final_edl = client.post(f"/api/projects/{project_id}/edit-sequences/{final_cut_id}/export")
     assert final_edl.status_code == 201, final_edl.text
     final_clip = final_edl.json()["manifest"]["clips"][0]
-    assert final_clip["source_type"] == "rendered_scene_video"
-    assert final_clip["production_video_asset_id"] == assets.json()[0]["id"]
+    assert final_clip["source_type"] == "completed_scene_master"
+    assert final_clip["scene_rendered_asset_id"] == scene_master_id
     assert final_clip["source_in_ms"] == 100 and final_clip["source_out_ms"] == 900
 
     subtitle_response = client.post(

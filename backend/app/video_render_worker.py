@@ -31,6 +31,14 @@ def _safe_path(storage_key: str) -> Path:
     return candidate
 
 
+def _scene_master_path(storage_key: str) -> Path:
+    root = Path(os.getenv("STORYFORGE_RENDERED_SCENE_DIR", "/app/storage/rendered-scenes")).resolve()
+    candidate = (root / storage_key).resolve()
+    if root not in candidate.parents:
+        raise ValueError("Final Cut manifest contains an unsafe scene master key.")
+    return candidate
+
+
 def _sha256(path: Path) -> str:
     digest = hashlib.sha256()
     with path.open("rb") as source:
@@ -215,7 +223,7 @@ def _render_final_cut_manifest(manifest: dict, work_dir: Path, output_path: Path
     source_audio = []
     for index, clip in enumerate(clips):
         storage_key = str(clip.get("storage_key") or "")
-        source_path = _safe_path(storage_key)
+        source_path = _scene_master_path(storage_key) if clip.get("source_type") == "completed_scene_master" else _safe_path(storage_key)
         if not source_path.is_file():
             raise RuntimeError(f'Rendered source "{clip.get("title", index + 1)}" is missing.')
         expected_hash = clip.get("sha256")

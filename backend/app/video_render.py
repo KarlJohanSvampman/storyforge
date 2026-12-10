@@ -421,7 +421,7 @@ def create_final_cut_render(
         EditSequenceItem.sequence_id == sequence.id,
     ).order_by(EditSequenceItem.item_order)).all()
     if not items:
-        raise HTTPException(status_code=422, detail="Add at least one approved rendered clip before rendering the Final Cut.")
+        raise HTTPException(status_code=422, detail="Add at least one completed scene master before rendering the Final Cut.")
 
     clips = []
     cursor_ms = 0

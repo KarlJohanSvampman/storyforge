@@ -5,6 +5,7 @@ type EditItem = {
   id: string;
   ai_production_job_id?: string | null;
   production_video_asset_id?: string | null;
+  scene_rendered_asset_id?: string | null;
   item_order: number;
   in_ms: number;
   out_ms: number;
@@ -13,7 +14,7 @@ type EditItem = {
 };
 type VideoSource = {
   id: string;
-  source_type: "ai_generated_video" | "production_video_asset";
+  source_type: "ai_generated_video" | "production_video_asset" | "scene_rendered_master";
   title: string;
   duration_ms: number | null;
   width: number | null;
@@ -110,8 +111,8 @@ export default function FinalCutTimeline({ projectId, sequenceId, items, sources
     let previousDuration = 0;
     return orderedItems.map((item, index) => {
       const duration = Math.max(0, item.out_ms - item.in_ms);
-      const sourceId = item.ai_production_job_id || item.production_video_asset_id || "";
-      const source = sources.find(row => row.id === sourceId) || null;
+      const sourceId = item.scene_rendered_asset_id || item.ai_production_job_id || item.production_video_asset_id || "";
+      const source = sources.find(row => row.id === sourceId && row.source_type === (item.scene_rendered_asset_id ? "scene_rendered_master" : item.ai_production_job_id ? "ai_generated_video" : "production_video_asset")) || null;
       const overlap = index > 0 && ["fade", "dissolve", "wipeleft", "wiperight", "slideleft", "slideright", "smoothleft", "smoothright", "circleopen", "circleclose", "fadeblack", "fadewhite", "pixelize"].includes(item.transition)
         ? Math.min(500, Math.floor(previousDuration / 3), Math.floor(duration / 3)) : 0;
       const start = Math.max(0, cursor - overlap);
