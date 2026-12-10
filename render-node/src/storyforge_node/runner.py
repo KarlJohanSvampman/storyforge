@@ -6,6 +6,7 @@ import logging
 import threading
 import time
 import uuid
+from concurrent.futures import ThreadPoolExecutor, Future
 from pathlib import Path
 
 from .adapters import RenderContext, load_adapter
@@ -23,7 +24,6 @@ def _manifest_digest(value: dict) -> str:
 class NodeRunner:
     def __init__(self, config: Config):
         self.config = config
-        self.adapter = load_adapter(config.adapter)
         self.client = Client(config.server_url)
         self._stop = threading.Event()
         self._inventory = {
@@ -54,6 +54,7 @@ class NodeRunner:
         work_dir = self.config.work_dir / str(job_id) / str(uuid.uuid4())
         lost = threading.Event()
         finished = threading.Event()
+        progress = [0]
 
         def renew() -> None:
             while not finished.wait(35):
@@ -64,9 +65,9 @@ class NodeRunner:
                     lost.set()
                     return
 
-        progress = [0]
         def report(value: int) -> None:
             progress[0] = max(0, min(99, int(value)))
+
         try:
             manifest = job["manifest_json"]
             actual = _manifest_digest(manifest)
@@ -75,8 +76,9 @@ class NodeRunner:
             self.client.job_action(job_id, "start", lease)
             renewer = threading.Thread(target=renew, daemon=True)
             renewer.start()
+            adapter = load_adapter(self.config.adapter)
             context = RenderContext(job, work_dir, report, lost.is_set)
-            result = self.adapter.render(context)
+            result = adapter.render(context)
             if lost.is_set():
                 raise RuntimeError("Lease lost during rendering; output will not be submitted")
             self.client.job_action(job_id, "complete", lease, {"result": result})
@@ -94,28 +96,30 @@ class NodeRunner:
     def run(self) -> None:
         self.enroll_or_restore()
         last_heartbeat = 0.0
-        while not self._stop.is_set():
-            now = time.monotonic()
-            if now - last_heartbeat >= 30:
-                try:
-                    self.client.heartbeat(self._inventory)
-                    last_heartbeat = now
-                except Exception:
-                    log.exception("Node heartbeat failed")
-                    self._stop.wait(5)
-                    continue
-            try:
-                job = self.client.claim()
-                if job:
-                    self._execute(job)
-                else:
-                    self._stop.wait(self.config.poll_seconds)
-            except ApiError as exc:
-                log.error("Claim failed: %s", exc)
-                self._stop.wait(self.config.poll_seconds)
-            except Exception:
-                log.exception("Node polling failed")
-                self._stop.wait(self.config.poll_seconds)
+        active: set[Future] = set()
+        with ThreadPoolExecutor(max_workers=self.config.max_parallel_jobs, thread_name_prefix="storyforge-render") as pool:
+            while not self._stop.is_set() or active:
+                active = {future for future in active if not future.done()}
+                now = time.monotonic()
+                if not self._stop.is_set() and now - last_heartbeat >= 30:
+                    try:
+                        self.client.heartbeat(self._inventory)
+                        last_heartbeat = now
+                    except Exception:
+                        log.exception("Node heartbeat failed")
+                        self._stop.wait(5)
+                        continue
+                if not self._stop.is_set() and len(active) < self.config.max_parallel_jobs:
+                    try:
+                        job = self.client.claim()
+                        if job:
+                            active.add(pool.submit(self._execute, job))
+                            continue
+                    except ApiError as exc:
+                        log.error("Claim failed: %s", exc)
+                    except Exception:
+                        log.exception("Node polling failed")
+                self._stop.wait(0.5 if active else self.config.poll_seconds)
 
     def stop(self) -> None:
         self._stop.set()
