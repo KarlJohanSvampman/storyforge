@@ -1,8 +1,14 @@
 from __future__ import annotations
 
 import json
+import http.client
+import mimetypes
+import os
 import urllib.error
+import urllib.parse
 import urllib.request
+import uuid
+from pathlib import Path
 from typing import Any
 
 
@@ -50,3 +56,38 @@ class Client:
 
     def job_action(self, job_id: str, action: str, lease: str, payload: dict | None = None) -> dict:
         return self.request("POST", f"/api/render-nodes/{self.node_id}/jobs/{job_id}/{action}", payload or {}, lease=lease)
+
+    def upload_artifact(self, job_id: str, lease: str, file_path: str | Path) -> dict:
+        path = Path(file_path)
+        boundary = "storyforge-" + uuid.uuid4().hex
+        filename = path.name.replace('"', "")
+        content_type = mimetypes.guess_type(filename)[0] or "application/octet-stream"
+        prefix = (
+            f"--{boundary}\\r\\n"
+            f'Content-Disposition: form-data; name="file"; filename="{filename}"\\r\\n'
+            f"Content-Type: {content_type}\\r\\n\\r\\n"
+        ).encode()
+        suffix = f"\\r\\n--{boundary}--\\r\\n".encode()
+        parsed = urllib.parse.urlsplit(self.base_url)
+        connection_type = http.client.HTTPSConnection if parsed.scheme == "https" else http.client.HTTPConnection
+        connection = connection_type(parsed.hostname, parsed.port, timeout=120)
+        endpoint = f"{parsed.path.rstrip('/')}/api/render-nodes/{self.node_id}/jobs/{job_id}/artifact"
+        connection.putrequest("POST", endpoint)
+        connection.putheader("Authorization", f"Bearer {self.token}")
+        connection.putheader("X-Job-Lease-Token", lease)
+        connection.putheader("Content-Type", f"multipart/form-data; boundary={boundary}")
+        connection.putheader("Content-Length", str(len(prefix) + path.stat().st_size + len(suffix)))
+        connection.endheaders()
+        try:
+            connection.send(prefix)
+            with path.open("rb") as source:
+                while chunk := source.read(1024 * 1024):
+                    connection.send(chunk)
+            connection.send(suffix)
+            response = connection.getresponse()
+            raw = response.read()
+            if response.status >= 400:
+                raise ApiError(response.status, raw.decode("utf-8", "replace"))
+            return json.loads(raw) if raw else {}
+        finally:
+            connection.close()

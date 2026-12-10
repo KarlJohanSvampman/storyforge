@@ -1944,3 +1944,32 @@ class RenderNode(Base):
     last_heartbeat_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False)
+
+
+class SceneRenderedAsset(Base):
+    """Immutable playable master produced by one completed scene render job."""
+    __tablename__ = "scene_rendered_assets"
+    __table_args__ = (
+        UniqueConstraint("render_job_id", name="uq_scene_rendered_assets_job"),
+        UniqueConstraint("storage_key", name="uq_scene_rendered_assets_storage_key"),
+        CheckConstraint("size_bytes > 0", name="ck_scene_rendered_assets_size"),
+        CheckConstraint("duration_ms > 0", name="ck_scene_rendered_assets_duration"),
+        CheckConstraint("width > 0 AND height > 0", name="ck_scene_rendered_assets_dimensions"),
+        Index("ix_scene_rendered_assets_project_scene", "project_id", "scene_id", "created_at"),
+    )
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    project_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("projects.id", ondelete="CASCADE"), nullable=False, index=True)
+    scene_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("storyboard_scenes.id", ondelete="RESTRICT"), nullable=False, index=True)
+    render_job_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("scene_render_jobs.id", ondelete="RESTRICT"), nullable=False)
+    manifest_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("scene_render_manifests.id", ondelete="RESTRICT"), nullable=False)
+    node_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, ForeignKey("render_nodes.id", ondelete="SET NULL"), nullable=True)
+    original_filename: Mapped[str] = mapped_column(String(255), nullable=False)
+    content_type: Mapped[str] = mapped_column(String(100), nullable=False, default="video/mp4")
+    size_bytes: Mapped[int] = mapped_column(Integer, nullable=False)
+    sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    storage_key: Mapped[str] = mapped_column(String(500), nullable=False)
+    duration_ms: Mapped[int] = mapped_column(Integer, nullable=False)
+    width: Mapped[int] = mapped_column(Integer, nullable=False)
+    height: Mapped[int] = mapped_column(Integer, nullable=False)
+    metadata_json: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)

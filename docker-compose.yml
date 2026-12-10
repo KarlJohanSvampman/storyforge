@@ -24,6 +24,7 @@ services:
       - storyforge_production_media:/app/storage/production-audio
       - storyforge_assets:/app/storage/assets
       - storyforge_captures:/app/storage/captures
+      - storyforge_rendered_scenes:/app/storage/rendered-scenes
     environment:
       DATABASE_URL: postgresql+psycopg://storyforge:change-me-locally@db:5432/storyforge
       STORYFORGE_AUTH_MODE: development
@@ -33,6 +34,7 @@ services:
       STORYFORGE_PRODUCTION_MEDIA_DIR: /app/storage/production-audio
       STORYFORGE_ASSET_DIR: /app/storage/assets
       STORYFORGE_CAPTURE_DIR: /app/storage/captures
+      STORYFORGE_RENDERED_SCENE_DIR: /app/storage/rendered-scenes
     depends_on:
       db:
         condition: service_healthy
@@ -141,3 +143,4 @@ volumes:
   storyforge_production_media:
   storyforge_assets:
   storyforge_captures:
+  storyforge_rendered_scenes:

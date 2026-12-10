@@ -4,15 +4,16 @@ import hmac
 import os
 import secrets
 import uuid
+from pathlib import Path
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
-from fastapi import APIRouter, Header, HTTPException, status
+from fastapi import APIRouter, File, Header, HTTPException, UploadFile, status
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from .models import RenderNode, SceneRenderJob, SceneRenderManifest
+from .models import RenderNode, SceneRenderJob, SceneRenderManifest, SceneRenderedAsset
 from .projects import CurrentUser, DbSession
 
 router = APIRouter(tags=["render Nodes"])
@@ -119,6 +120,7 @@ def _recover_expired_leases(db: Session, now: datetime) -> None:
         SceneRenderJob.lease_expires_at < now,
     ).with_for_update()).all()
     for job in expired:
+        _discard_staged_artifact(job)
         job.status = "queued"
         job.node_id = None
         job.lease_token_hash = None
@@ -317,15 +319,37 @@ def complete_render_job(
     job = _owned_job(db, node, job_id, lease_token)
     if job.status != "rendering":
         raise HTTPException(status_code=409, detail="Only a rendering job can be completed.")
+    uploaded = (job.result_json or {}).get("_uploaded_artifact")
+    is_mock = payload.result.get("adapter") == "mock"
+    if not uploaded and not is_mock:
+        raise HTTPException(status_code=409, detail="A rendered MP4 artifact must be uploaded before completing this scene job.")
+    rendered_asset = None
+    if uploaded:
+        duration_ms = payload.result.get("duration_ms")
+        width = payload.result.get("width")
+        height = payload.result.get("height")
+        if not all(isinstance(value, int) and value > 0 for value in (duration_ms, width, height)):
+            raise HTTPException(status_code=422, detail="Render result must include positive duration_ms, width, and height metadata.")
+        rendered_asset = SceneRenderedAsset(
+            project_id=job.project_id, scene_id=job.scene_id, render_job_id=job.id,
+            manifest_id=job.manifest_id, node_id=node.id,
+            original_filename=uploaded["original_filename"], content_type=uploaded["content_type"],
+            size_bytes=uploaded["size_bytes"], sha256=uploaded["sha256"],
+            storage_key=uploaded["storage_key"], duration_ms=duration_ms,
+            width=width, height=height, metadata_json=payload.result.get("metadata", {}),
+        )
+        db.add(rendered_asset)
+        db.flush()
     job.status = "completed"
     job.progress = 100
-    job.result_json = payload.result
+    job.result_json = {**payload.result, "rendered_asset_id": str(rendered_asset.id) if rendered_asset else None}
     job.completed_at = _now()
     job.updated_at = _now()
     job.lease_token_hash = None
     job.lease_expires_at = None
     db.commit()
-    return {"status": job.status, "completed_at": job.completed_at}
+    return {"status": job.status, "completed_at": job.completed_at,
+            "rendered_asset_id": str(rendered_asset.id) if rendered_asset else None}
 
 
 @router.post("/api/render-nodes/{node_id}/jobs/{job_id}/fail")
@@ -338,6 +362,7 @@ def fail_render_job(
     job = _owned_job(db, node, job_id, lease_token)
     if job.status not in ("assigned", "rendering"):
         raise HTTPException(status_code=409, detail="Job is no longer active.")
+    _discard_staged_artifact(job)
     job.status = "failed"
     job.error_message = payload.error_message
     job.completed_at = _now()
@@ -346,3 +371,77 @@ def fail_render_job(
     job.lease_expires_at = None
     db.commit()
     return {"status": job.status, "completed_at": job.completed_at}
+
+
+def _discard_staged_artifact(job: SceneRenderJob) -> None:
+    uploaded = (job.result_json or {}).get("_uploaded_artifact")
+    if uploaded and uploaded.get("storage_key"):
+        _rendered_scene_path(uploaded["storage_key"]).unlink(missing_ok=True)
+        job.result_json = {key: value for key, value in (job.result_json or {}).items() if key != "_uploaded_artifact"}
+
+
+MAX_RENDERED_SCENE_BYTES = 2 * 1024 * 1024 * 1024
+
+
+def _rendered_scene_root() -> Path:
+    return Path(os.getenv("STORYFORGE_RENDERED_SCENE_DIR", "/app/storage/rendered-scenes")).resolve()
+
+
+def _rendered_scene_path(storage_key: str) -> Path:
+    root = _rendered_scene_root()
+    candidate = (root / storage_key).resolve()
+    if root not in candidate.parents:
+        raise HTTPException(status_code=500, detail="Invalid rendered scene storage key.")
+    return candidate
+
+
+@router.post("/api/render-nodes/{node_id}/jobs/{job_id}/artifact")
+async def upload_rendered_scene_artifact(
+    node_id: uuid.UUID, job_id: uuid.UUID, db: DbSession,
+    file: UploadFile = File(...),
+    authorization: str | None = Header(default=None),
+    lease_token: str | None = Header(default=None, alias="X-Job-Lease-Token"),
+):
+    """Upload the finished MP4 while the Node still owns a valid render lease."""
+    node = _node_or_401(db, node_id, authorization)
+    job = _owned_job(db, node, job_id, lease_token)
+    if job.status != "rendering":
+        raise HTTPException(status_code=409, detail="Only a rendering job can upload its final artifact.")
+    filename = (file.filename or "scene.mp4").replace(chr(92), "/").split("/")[-1]
+    if Path(filename).suffix.lower() != ".mp4" or file.content_type not in ("video/mp4", "application/octet-stream"):
+        raise HTTPException(status_code=415, detail="Rendered scene masters must be MP4 files.")
+    artifact_id = uuid.uuid4()
+    storage_key = f"{job.project_id}/{job.id}/{artifact_id}.mp4"
+    destination = _rendered_scene_path(storage_key)
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    digest = hashlib.sha256()
+    size = 0
+    try:
+        with destination.open("wb") as output:
+            while True:
+                chunk = await file.read(1024 * 1024)
+                if not chunk:
+                    break
+                size += len(chunk)
+                if size > MAX_RENDERED_SCENE_BYTES:
+                    raise HTTPException(status_code=413, detail="Rendered scene masters are limited to 2 GiB.")
+                digest.update(chunk)
+                output.write(chunk)
+        if size == 0:
+            raise HTTPException(status_code=422, detail="Rendered scene artifact is empty.")
+        uploaded = {
+            "original_filename": filename, "content_type": "video/mp4",
+            "size_bytes": size, "sha256": digest.hexdigest(), "storage_key": storage_key,
+        }
+        previous = (job.result_json or {}).get("_uploaded_artifact")
+        job.result_json = {**(job.result_json or {}), "_uploaded_artifact": uploaded}
+        job.updated_at = _now()
+        db.commit()
+        if previous and previous.get("storage_key") != storage_key:
+            _rendered_scene_path(previous["storage_key"]).unlink(missing_ok=True)
+        return uploaded
+    except Exception:
+        destination.unlink(missing_ok=True)
+        raise
+    finally:
+        await file.close()

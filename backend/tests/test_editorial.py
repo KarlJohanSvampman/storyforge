@@ -297,7 +297,7 @@ def test_running_scene_job_is_immutable_and_latest_successor_is_coalesced():
         assert [str(row.manifest_id) for row in history] == [manifest_two["id"], manifest_three["id"]]
 
 
-def test_render_node_registration_matching_lease_and_completion(monkeypatch):
+def test_render_node_registration_matching_lease_and_completion(monkeypatch, tmp_path):
     from app.models import RenderNode, SceneRenderJob
 
     monkeypatch.setenv("STORYFORGE_NODE_ENROLLMENT_TOKEN", "test-enrollment-secret")
@@ -374,12 +374,32 @@ def test_render_node_registration_matching_lease_and_completion(monkeypatch):
     assert progress.status_code == 200
     assert progress.json()["progress"] == 63
 
+    monkeypatch.setenv("STORYFORGE_RENDERED_SCENE_DIR", str(tmp_path))
+    uploaded = client.post(
+        f"/api/render-nodes/{node['id']}/jobs/{job['id']}/artifact",
+        headers=lease_headers,
+        files={"file": ("scene-final.mp4", b"test-mp4-bytes", "video/mp4")},
+    )
+    assert uploaded.status_code == 200, uploaded.text
+    assert uploaded.json()["sha256"]
     completed = client.post(
         f"/api/render-nodes/{node['id']}/jobs/{job['id']}/complete",
         headers=lease_headers,
-        json={"result": {"storage_key": "renders/scene-final.mp4", "sha256": "a" * 64}},
+        json={"result": {"duration_ms": 1000, "width": 1920, "height": 1080,
+                         "metadata": {"model": "cinema-model-v2"}}},
     )
     assert completed.status_code == 200, completed.text
+    assert completed.json()["rendered_asset_id"]
+
+    assets = client.get(f"/api/projects/{project_id}/rendered-scenes")
+    assert assets.status_code == 200, assets.text
+    asset = next(row for row in assets.json() if row["id"] == completed.json()["rendered_asset_id"])
+    assert asset["scene_id"] == scene_id
+    assert asset["duration_ms"] == 1000
+    assert asset["sha256"] == uploaded.json()["sha256"]
+    downloaded = client.get(f"/api/projects/{project_id}/rendered-scenes/{asset['id']}/download")
+    assert downloaded.status_code == 200
+    assert downloaded.content == b"test-mp4-bytes"
     project_jobs = client.get(f"/api/projects/{project_id}/scene-render-jobs")
     assert project_jobs.status_code == 200
     final_job = next(row for row in project_jobs.json() if row["id"] == job["id"])

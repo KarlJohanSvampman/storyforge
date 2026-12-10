@@ -49,4 +49,17 @@ Node API:
 - `POST /api/render-nodes/{node_id}/jobs/{job_id}/heartbeat` — report progress and renew lease.
 - `POST /api/render-nodes/{node_id}/jobs/{job_id}/complete` or `/fail` — report terminal outcome.
 
-All Node requests after enrollment use `Authorization: Bearer <node-token>`; job lifecycle requests also use `X-Job-Lease-Token`. The claim response includes the immutable manifest JSON and checksum. Completion currently stores result metadata on the logical scene job; promotion into a first-class rendered scene asset and notification delivery are follow-up increments.
+All Node requests after enrollment use `Authorization: Bearer <node-token>`; job lifecycle requests also use `X-Job-Lease-Token`. The claim response includes the immutable manifest JSON and checksum. Successful MP4 completion now promotes the uploaded file into an immutable `SceneRenderedAsset`; persistent user notifications are a follow-up increment.
+
+
+## Rendered scene masters and asset promotion
+
+A production Node uploads its completed MP4 through the lease-protected artifact endpoint before reporting job completion. StoryForge streams the file into the dedicated `STORYFORGE_RENDERED_SCENE_DIR` storage root, computes its SHA-256 and records the exact size and filename. The completion report must include positive `duration_ms`, `width`, and `height` values. The server then creates one immutable `SceneRenderedAsset` linked to the completed logical job, exact scene and immutable manifest. The database enforces one promoted asset per render job.
+
+Node artifact upload:
+- `POST /api/render-nodes/{node_id}/jobs/{job_id}/artifact` — multipart MP4 upload, authenticated with the Node bearer token and active job lease.
+- `POST /api/render-nodes/{node_id}/jobs/{job_id}/complete` — validates media metadata and promotes the uploaded file into the rendered-scene asset registry.
+
+Project members can list masters at `GET /api/projects/{project_id}/rendered-scenes` and download them through the corresponding authenticated download endpoint. The original source recordings and scene edit remain unchanged. The mock adapter is explicitly exempt from media promotion because its output is only a protocol marker, not a playable video.
+
+The asset registry is now the durable boundary between scene rendering and the final cut. Wiring Final Cut to accept only these completed scene masters, and rejecting raw takes, individual AI shot jobs and unpromoted files, is the next increment.

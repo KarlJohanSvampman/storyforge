@@ -81,6 +81,11 @@ class NodeRunner:
             result = adapter.render(context)
             if lost.is_set():
                 raise RuntimeError("Lease lost during rendering; output will not be submitted")
+            artifact = result.get("artifact") if isinstance(result, dict) else None
+            if artifact and artifact.get("local_path") and artifact.get("kind") != "mock-marker":
+                uploaded = self.client.upload_artifact(job_id, lease, artifact["local_path"])
+                result = {**result, "artifact": {key: value for key, value in artifact.items() if key != "local_path"}}
+                result["artifact"]["uploaded"] = uploaded
             self.client.job_action(job_id, "complete", lease, {"result": result})
             log.info("Completed scene job %s", job_id)
         except Exception as exc:
