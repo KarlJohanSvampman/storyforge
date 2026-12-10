@@ -7,7 +7,7 @@ import uuid
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, HTTPException, status
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -20,7 +20,7 @@ router = APIRouter(tags=["scene render queue"])
 class SceneRenderJobSubmit(BaseModel):
     manifest_id: uuid.UUID
     requested_model: str | None = None
-    required_capabilities: list[str] = []
+    required_capabilities: list[str] = Field(default_factory=list)
 
 
 class SceneRenderJobRead(BaseModel):
