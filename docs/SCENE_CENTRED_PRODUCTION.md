@@ -49,7 +49,7 @@ Node API:
 - `POST /api/render-nodes/{node_id}/jobs/{job_id}/heartbeat` — report progress and renew lease.
 - `POST /api/render-nodes/{node_id}/jobs/{job_id}/complete` or `/fail` — report terminal outcome.
 
-All Node requests after enrollment use `Authorization: Bearer <node-token>`; job lifecycle requests also use `X-Job-Lease-Token`. The claim response includes the immutable manifest JSON and checksum. Completion currently stores result metadata on the logical scene job; promotion into a first-class rendered scene asset and notification delivery are follow-up increments.
+All Node requests after enrollment use `Authorization: Bearer <node-token>`; job lifecycle requests also use `X-Job-Lease-Token`. The claim response includes the immutable manifest JSON and checksum. Successful MP4 completion now promotes the uploaded file into an immutable `SceneRenderedAsset`; persistent user notifications are a follow-up increment.
 
 
 ## Rendered scene masters and asset promotion
