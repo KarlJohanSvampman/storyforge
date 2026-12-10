@@ -127,6 +127,24 @@ def test_final_cut_cannot_be_scene_scoped_or_have_scene_target_duration():
         json={"name": "Invalid final cut", "sequence_type": "final_cut", "scene_id": scene_id},
     )
     assert response.status_code == 422
+    assert client.post(f"/api/projects/{project_id}/production/activate", json={"reason": "Ready for Final Cut."}).status_code == 200
+    final_cut = client.post(
+        f"/api/projects/{project_id}/edit-sequences",
+        json={"name": "Strictly eligible final cut", "sequence_type": "final_cut"},
+    )
+    assert final_cut.status_code == 201, final_cut.text
+    final_cut_id = final_cut.json()["id"]
+    fake_source_id = "00000000-0000-0000-0000-000000000001"
+    for source_payload in (
+        {"take_id": fake_source_id, "in_ms": 0, "out_ms": 500},
+        {"ai_production_job_id": fake_source_id, "in_ms": 0, "out_ms": 500},
+        {"production_video_asset_id": fake_source_id, "in_ms": 0, "out_ms": 500},
+    ):
+        rejected = client.post(
+            f"/api/projects/{project_id}/edit-sequences/{final_cut_id}/items",
+            json=source_payload,
+        )
+        assert rejected.status_code == 422, rejected.text
 
 
 
