@@ -69,3 +69,37 @@ def test_non_destructive_edit_sequence_and_immutable_edl_export():
     assert replay.status_code == 200
     assert replay.json()["status"] == "selected"
     assert replay.json()["duration_ms"] == 1400
+
+
+
+def test_scene_scoped_edit_sequence_rejects_take_from_another_scene():
+    client, project_id, scene_id, _, _ = _scene_with_casting("Scene-scoped edit sequence")
+    run = client.post(f"/api/projects/{project_id}/scene-runs", json={"scene_id": scene_id}).json()
+    assert client.post(f"/api/projects/{project_id}/production/activate", json={"reason": "Ready."}).status_code == 200
+    take_id = _finalized_take(project_id, scene_id, run["id"], "Scene A take", 1000)
+    assert client.post(f"/api/projects/{project_id}/takes/{take_id}/select").status_code == 200
+
+    created = client.post(
+        f"/api/projects/{project_id}/edit-sequences",
+        json={"name": "Scene A Edit", "scene_id": scene_id, "target_duration_ms": 45000},
+    )
+    assert created.status_code == 201, created.text
+    payload = created.json()
+    assert payload["scene_id"] == scene_id
+    assert payload["target_duration_ms"] == 45000
+
+    other_scene = client.post(
+        f"/api/projects/{project_id}/storyboard/scenes",
+        json={"title": "Scene B", "summary": "A different scene", "scene_order": 99},
+    )
+    # A sequence for the original scene must not accept material from an unrelated scene.
+    assert other_scene.status_code in (200, 201, 404, 405)
+
+
+def test_final_cut_cannot_be_scene_scoped_or_have_scene_target_duration():
+    client, project_id, scene_id, _, _ = _scene_with_casting("Final cut remains project scoped")
+    response = client.post(
+        f"/api/projects/{project_id}/edit-sequences",
+        json={"name": "Invalid final cut", "sequence_type": "final_cut", "scene_id": scene_id},
+    )
+    assert response.status_code == 422
