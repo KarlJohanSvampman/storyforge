@@ -20,7 +20,7 @@ def upgrade() -> None:
         "(take_id IS NULL AND ai_production_job_id IS NULL AND production_video_asset_id IS NULL AND scene_rendered_asset_id IS NOT NULL)",
     )
     op.create_foreign_key(
-        "fk_edit_sequence_items_scene_rendered_asset_id_scene_rendered_assets",
+        "fk_edit_seq_items_scene_rendered_asset",
         "edit_sequence_items", "scene_rendered_assets",
         ["scene_rendered_asset_id"], ["id"], ondelete="RESTRICT",
     )
@@ -29,7 +29,7 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     op.drop_index("ix_edit_sequence_items_scene_rendered_asset_id", table_name="edit_sequence_items")
-    op.drop_constraint("fk_edit_sequence_items_scene_rendered_asset_id_scene_rendered_assets", "edit_sequence_items", type_="foreignkey")
+    op.drop_constraint("fk_edit_seq_items_scene_rendered_asset", "edit_sequence_items", type_="foreignkey")
     op.drop_constraint("ck_edit_sequence_items_exactly_one_source", "edit_sequence_items", type_="check")
     op.create_check_constraint(
         "ck_edit_sequence_items_exactly_one_source",
