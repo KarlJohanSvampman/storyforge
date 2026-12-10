@@ -186,3 +186,112 @@ def test_project_level_edit_cannot_create_scene_render_manifest():
         f"/api/projects/{project_id}/edit-sequences/{sequence.json()['id']}/scene-render-manifest",
     )
     assert response.status_code == 409
+
+
+def _scene_manifest_for_queue(project_id, scene_id, take_id, name, out_ms):
+    sequence = client.post(
+        f"/api/projects/{project_id}/edit-sequences",
+        json={"name": name, "scene_id": scene_id},
+    )
+    assert sequence.status_code == 201, sequence.text
+    sequence_id = sequence.json()["id"]
+    item = client.post(
+        f"/api/projects/{project_id}/edit-sequences/{sequence_id}/items",
+        json={"take_id": take_id, "in_ms": 0, "out_ms": out_ms},
+    )
+    assert item.status_code == 201, item.text
+    response = client.post(
+        f"/api/projects/{project_id}/edit-sequences/{sequence_id}/scene-render-manifest",
+    )
+    assert response.status_code == 201, response.text
+    return response.json()
+
+
+def test_scene_render_queue_coalesces_pending_manifest_without_reordering():
+    from app.models import SceneRenderJobSubmission
+
+    client, project_id, scene_id, _, _ = _scene_with_casting("Scene render queue coalescing")
+    run = client.post(f"/api/projects/{project_id}/scene-runs", json={"scene_id": scene_id}).json()
+    assert client.post(f"/api/projects/{project_id}/production/activate", json={"reason": "Ready."}).status_code == 200
+    take_id = _finalized_take(project_id, scene_id, run["id"], "Queue source take", 1800)
+    assert client.post(f"/api/projects/{project_id}/takes/{take_id}/select").status_code == 200
+
+    first_manifest = _scene_manifest_for_queue(project_id, scene_id, take_id, "Queue edit v1", 900)
+    second_manifest = _scene_manifest_for_queue(project_id, scene_id, take_id, "Queue edit v2", 1200)
+    first = client.post(
+        f"/api/projects/{project_id}/scene-render-jobs",
+        json={"manifest_id": first_manifest["id"]},
+    )
+    assert first.status_code == 202, first.text
+    first_job = first.json()
+
+    second = client.post(
+        f"/api/projects/{project_id}/scene-render-jobs",
+        json={"manifest_id": second_manifest["id"]},
+    )
+    assert second.status_code == 202, second.text
+    latest = second.json()
+    assert latest["id"] == first_job["id"]
+    assert latest["manifest_id"] == second_manifest["id"]
+    assert latest["revision_number"] == 2
+    assert latest["queue_position"] == first_job["queue_position"]
+
+    with SessionLocal() as db:
+        history = db.query(SceneRenderJobSubmission).filter_by(job_id=first_job["id"]).order_by(
+            SceneRenderJobSubmission.revision_number
+        ).all()
+        assert [row.revision_number for row in history] == [1, 2]
+        assert [str(row.manifest_id) for row in history] == [first_manifest["id"], second_manifest["id"]]
+
+
+def test_running_scene_job_is_immutable_and_latest_successor_is_coalesced():
+    from app.models import SceneRenderJob, SceneRenderJobSubmission
+
+    client, project_id, scene_id, _, _ = _scene_with_casting("Scene render running successor")
+    run = client.post(f"/api/projects/{project_id}/scene-runs", json={"scene_id": scene_id}).json()
+    assert client.post(f"/api/projects/{project_id}/production/activate", json={"reason": "Ready."}).status_code == 200
+    take_id = _finalized_take(project_id, scene_id, run["id"], "Running queue source", 1800)
+    assert client.post(f"/api/projects/{project_id}/takes/{take_id}/select").status_code == 200
+
+    manifest_one = _scene_manifest_for_queue(project_id, scene_id, take_id, "Running edit v1", 700)
+    manifest_two = _scene_manifest_for_queue(project_id, scene_id, take_id, "Running edit v2", 900)
+    manifest_three = _scene_manifest_for_queue(project_id, scene_id, take_id, "Running edit v3", 1100)
+    running_response = client.post(
+        f"/api/projects/{project_id}/scene-render-jobs",
+        json={"manifest_id": manifest_one["id"]},
+    )
+    assert running_response.status_code == 202, running_response.text
+    running_id = running_response.json()["id"]
+
+    with SessionLocal() as db:
+        running = db.get(SceneRenderJob, __import__("uuid").UUID(running_id))
+        running.status = "rendering"
+        db.commit()
+
+    successor_one = client.post(
+        f"/api/projects/{project_id}/scene-render-jobs",
+        json={"manifest_id": manifest_two["id"]},
+    )
+    assert successor_one.status_code == 202, successor_one.text
+    successor_id = successor_one.json()["id"]
+    assert successor_id != running_id
+
+    successor_two = client.post(
+        f"/api/projects/{project_id}/scene-render-jobs",
+        json={"manifest_id": manifest_three["id"]},
+    )
+    assert successor_two.status_code == 202, successor_two.text
+    assert successor_two.json()["id"] == successor_id
+    assert successor_two.json()["manifest_id"] == manifest_three["id"]
+    assert successor_two.json()["revision_number"] == 2
+
+    with SessionLocal() as db:
+        running = db.get(SceneRenderJob, __import__("uuid").UUID(running_id))
+        successor = db.get(SceneRenderJob, __import__("uuid").UUID(successor_id))
+        history = db.query(SceneRenderJobSubmission).filter_by(job_id=successor_id).order_by(
+            SceneRenderJobSubmission.revision_number
+        ).all()
+        assert running.status == "rendering"
+        assert str(running.manifest_id) == manifest_one["id"]
+        assert successor.status == "queued"
+        assert [str(row.manifest_id) for row in history] == [manifest_two["id"], manifest_three["id"]]

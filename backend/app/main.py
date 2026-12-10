@@ -13,6 +13,7 @@ from .scene_runtime import router as scene_runtime_router
 from .performance import router as performance_router
 from .production_control import router as production_control_router
 from .editorial import router as editorial_router
+from .scene_render_queue import router as scene_render_queue_router
 from .performance_playback import router as performance_playback_router
 from .audio import router as audio_router
 from .audio_render import router as audio_render_router
@@ -54,6 +55,7 @@ app.include_router(scene_runtime_router)
 app.include_router(performance_router)
 app.include_router(production_control_router)
 app.include_router(editorial_router)
+app.include_router(scene_render_queue_router)
 app.include_router(performance_playback_router)
 app.include_router(audio_router)
 app.include_router(audio_render_router)

@@ -1873,3 +1873,44 @@ class ReviewAbuseEvent(Base):
     user_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
     action: Mapped[str] = mapped_column(String(30), nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+class SceneRenderJob(Base):
+    """Persistent logical render request for one scene; queued rows may be coalesced."""
+    __tablename__ = "scene_render_jobs"
+    __table_args__ = (
+        CheckConstraint("status IN ('queued', 'rendering', 'completed', 'failed', 'cancelled')", name="ck_scene_render_jobs_status"),
+        CheckConstraint("revision_number >= 1", name="ck_scene_render_jobs_revision"),
+        CheckConstraint("queue_position >= 1", name="ck_scene_render_jobs_queue_position"),
+        Index("ix_scene_render_jobs_queue", "status", "queue_position", "created_at"),
+        Index("ix_scene_render_jobs_scene_status", "scene_id", "status"),
+        Index("ix_scene_render_jobs_project_created", "project_id", "created_at"),
+    )
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    project_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("projects.id", ondelete="CASCADE"), nullable=False, index=True)
+    scene_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("storyboard_scenes.id", ondelete="RESTRICT"), nullable=False, index=True)
+    manifest_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("scene_render_manifests.id", ondelete="RESTRICT"), nullable=False, index=True)
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="queued")
+    revision_number: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    queue_position: Mapped[int] = mapped_column(Integer, nullable=False)
+    progress: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    error_message: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    submitted_by_user_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("users.id", ondelete="RESTRICT"), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False)
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class SceneRenderJobSubmission(Base):
+    """Append-only record of each submitted manifest revision, including coalesced updates."""
+    __tablename__ = "scene_render_job_submissions"
+    __table_args__ = (
+        UniqueConstraint("job_id", "revision_number", name="uq_scene_render_job_submissions_revision"),
+        CheckConstraint("revision_number >= 1", name="ck_scene_render_job_submissions_revision"),
+    )
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    job_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("scene_render_jobs.id", ondelete="CASCADE"), nullable=False, index=True)
+    manifest_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("scene_render_manifests.id", ondelete="RESTRICT"), nullable=False)
+    revision_number: Mapped[int] = mapped_column(Integer, nullable=False)
+    submitted_by_user_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("users.id", ondelete="RESTRICT"), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
