@@ -194,7 +194,7 @@ def _storyboard_detail(db: Session, storyboard: Storyboard) -> StoryboardDetail:
             id=scene.id, scene_order=scene.scene_order, title=scene.title,
             summary=scene.summary, requirements=scene.requirements,
             estimated_duration_seconds=scene.estimated_duration_seconds,
-            location_id=scene.location_id, location_name=location.name if location else None,
+            location_id=scene.location_id, environment_conditions=scene.environment_conditions or {}, location_name=location.name if location else None,
             episode_id=scene.episode_id, episode_title=episode.title if episode else None,
             season_number=season.season_number if season else None,
             episode_number=episode.episode_number if episode else None,
