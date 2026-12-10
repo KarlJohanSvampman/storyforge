@@ -201,6 +201,35 @@ def _loudness_target(profile: str | None) -> int:
     }.get(str(profile or "web_streaming"), -16)
 
 
+
+def _font_file(family: str, weight: str = "normal") -> str | None:
+    """Resolve a deliberately small, safe font set installed in the renderer image."""
+    families = {"sans": "DejaVuSans", "serif": "DejaVuSerif", "mono": "DejaVuSansMono"}
+    stem = families.get(str(family or "sans"), families["sans"])
+    suffix = "-Bold" if weight == "bold" else ""
+    candidate = Path("/usr/share/fonts/truetype/dejavu") / f"{stem}{suffix}.ttf"
+    return str(candidate) if candidate.is_file() else None
+
+
+def _drawtext_font(family: str, weight: str = "normal") -> str:
+    font_file = _font_file(family, weight)
+    return f":fontfile='{_filter_path(Path(font_file))}'" if font_file else ""
+
+
+def _text_x(alignment: str, margin: int = 72) -> str:
+    return {"left": str(margin), "right": f"w-text_w-{margin}", "center": "(w-text_w)/2"}.get(
+        str(alignment or "center"), "(w-text_w)/2"
+    )
+
+
+def _title_y(position: str, title_size: int) -> str:
+    return {
+        "top": "h*0.16",
+        "bottom": f"h*0.78-text_h-{title_size}",
+        "center": f"(h-text_h-{title_size})/2-{title_size // 2}",
+    }.get(str(position or "center"), f"(h-text_h-{title_size})/2-{title_size // 2}")
+
+
 def _render_final_cut_manifest(manifest: dict, work_dir: Path, output_path: Path) -> None:
     ffmpeg = shutil.which("ffmpeg")
     if not ffmpeg:
@@ -320,11 +349,19 @@ def _render_final_cut_manifest(manifest: dict, work_dir: Path, output_path: Path
         text_color = str(subtitle_style.get("text_color", "#ffffff"))
         if not re.fullmatch(r"#[0-9a-fA-F]{6}", text_color):
             raise RuntimeError("Final Cut subtitle text color is invalid.")
+        family = str(subtitle_style.get("font_family", "sans"))
+        weight = str(subtitle_style.get("font_weight", "normal"))
+        alignment = str(subtitle_style.get("alignment", "center"))
+        if family not in ("sans", "serif", "mono") or weight not in ("normal", "bold"):
+            raise RuntimeError("Final Cut subtitle font selection is invalid.")
+        if alignment not in ("left", "center", "right"):
+            raise RuntimeError("Final Cut subtitle alignment is invalid.")
+        outline_width = max(0, min(8, int(subtitle_style.get("outline_width", 2))))
         filters.append(
-            f"[{subtitle_label}]drawtext=textfile='{_filter_path(caption_path)}':expansion=none:"
-            f"fontcolor=0x{text_color[1:]}:fontsize={font_size}:line_spacing=8:"
-            f"box=1:boxcolor=black@{opacity:.3f}:boxborderw=14:"
-            f"x=(w-text_w)/2:y={y_position}:enable='between(t,{start_ms / 1000:.6f},{end_ms / 1000:.6f})'[{next_label}]"
+            f"[{subtitle_label}]drawtext=textfile='{_filter_path(caption_path)}':expansion=none"
+            f"{_drawtext_font(family, weight)}:fontcolor=0x{text_color[1:]}:fontsize={font_size}:line_spacing=8:"
+            f"borderw={outline_width}:bordercolor=black@0.9:box=1:boxcolor=black@{opacity:.3f}:boxborderw=14:"
+            f"x={_text_x(alignment)}:y={y_position}:enable='between(t,{start_ms / 1000:.6f},{end_ms / 1000:.6f})'[{next_label}]"
         )
         subtitle_label = next_label
 
@@ -347,30 +384,45 @@ def _render_final_cut_manifest(manifest: dict, work_dir: Path, output_path: Path
         style = card.get("style", "cinematic")
         if style not in ("cinematic", "minimal", "credits"):
             raise RuntimeError("Final Cut title card style is invalid.")
+        family = str(card.get("font_family", "sans"))
+        weight = str(card.get("font_weight", "normal"))
+        alignment = str(card.get("alignment", "center"))
+        vertical_position = str(card.get("vertical_position", "center"))
+        if family not in ("sans", "serif", "mono") or weight not in ("normal", "bold"):
+            raise RuntimeError("Final Cut title card font selection is invalid.")
+        if alignment not in ("left", "center", "right") or vertical_position not in ("top", "center", "bottom"):
+            raise RuntimeError("Final Cut title card alignment is invalid.")
         title_path = work_dir / f"title-card-{card_index:04d}.txt"
         title_path.write_text(title_text[:240], encoding="utf-8")
         subtitle_path = work_dir / f"title-card-subtitle-{card_index:04d}.txt"
         subtitle_path.write_text(subtitle_text[:500], encoding="utf-8")
-        title_size = max(28, min(112, int(height * (0.055 if style == "cinematic" else 0.042 if style == "minimal" else 0.032))))
-        subtitle_size = max(18, min(54, int(height * (0.026 if style != "credits" else 0.022))))
+        default_title_size = int(height * (0.055 if style == "cinematic" else 0.042 if style == "minimal" else 0.032))
+        default_subtitle_size = int(height * (0.026 if style != "credits" else 0.022))
+        title_size = max(18, min(180, int(card.get("title_font_size", default_title_size))))
+        subtitle_size = max(12, min(100, int(card.get("subtitle_font_size", default_subtitle_size))))
+        subtitle_color = str(card.get("subtitle_color", text_color))
+        if not re.fullmatch(r"#[0-9a-fA-F]{6}", subtitle_color):
+            raise RuntimeError("Final Cut title card subtitle color is invalid.")
         start = start_ms / 1000
         end = end_ms / 1000
+        title_y = _title_y(vertical_position, title_size)
         next_label = f"titlecard{card_index}"
         filters.append(
             f"[{subtitle_label}]drawbox=x=0:y=0:w=iw:h=ih:color=0x{background[1:]}@1:t=fill:"
             f"enable='between(t,{start:.6f},{end:.6f})',"
-            f"drawtext=textfile='{_filter_path(title_path)}':expansion=none:"
-            f"fontcolor=0x{text_color[1:]}:fontsize={title_size}:"
-            f"x=(w-text_w)/2:y=(h-text_h)/2-24:"
+            f"drawtext=textfile='{_filter_path(title_path)}':expansion=none"
+            f"{_drawtext_font(family, weight)}:fontcolor=0x{text_color[1:]}:fontsize={title_size}:"
+            f"x={_text_x(alignment)}:y={title_y}:"
             f"enable='between(t,{start:.6f},{end:.6f})'[{next_label}]"
         )
         subtitle_label = next_label
         if subtitle_text:
             next_label = f"titlecardsub{card_index}"
+            subtitle_y = f"({title_y})+{title_size}+24"
             filters.append(
-                f"[{subtitle_label}]drawtext=textfile='{_filter_path(subtitle_path)}':expansion=none:"
-                f"fontcolor=0x{text_color[1:]}:fontsize={subtitle_size}:"
-                f"x=(w-text_w)/2:y=(h-text_h)/2+{title_size}:"
+                f"[{subtitle_label}]drawtext=textfile='{_filter_path(subtitle_path)}':expansion=none"
+                f"{_drawtext_font(family, weight)}:fontcolor=0x{subtitle_color[1:]}:fontsize={subtitle_size}:"
+                f"x={_text_x(alignment)}:y={subtitle_y}:"
                 f"enable='between(t,{start:.6f},{end:.6f})'[{next_label}]"
             )
             subtitle_label = next_label
