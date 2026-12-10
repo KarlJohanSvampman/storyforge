@@ -2031,6 +2031,13 @@ class TitleCardCreate(BaseModel):
     style: Literal["cinematic", "minimal", "credits"] = "cinematic"
     background_color: str = Field(default="#08090d", pattern=r"^#[0-9a-fA-F]{6}$")
     text_color: str = Field(default="#ffffff", pattern=r"^#[0-9a-fA-F]{6}$")
+    subtitle_color: str = Field(default="#ffffff", pattern=r"^#[0-9a-fA-F]{6}$")
+    font_family: Literal["sans", "serif", "mono"] = "sans"
+    font_weight: Literal["normal", "bold"] = "normal"
+    title_font_size: int = Field(default=64, ge=18, le=180)
+    subtitle_font_size: int = Field(default=30, ge=12, le=100)
+    alignment: Literal["left", "center", "right"] = "center"
+    vertical_position: Literal["top", "center", "bottom"] = "center"
 
     @field_validator("title", "subtitle")
     @classmethod
@@ -2047,6 +2054,13 @@ class TitleCardUpdate(BaseModel):
     style: Literal["cinematic", "minimal", "credits"] | None = None
     background_color: str | None = Field(default=None, pattern=r"^#[0-9a-fA-F]{6}$")
     text_color: str | None = Field(default=None, pattern=r"^#[0-9a-fA-F]{6}$")
+    subtitle_color: str | None = Field(default=None, pattern=r"^#[0-9a-fA-F]{6}$")
+    font_family: Literal["sans", "serif", "mono"] | None = None
+    font_weight: Literal["normal", "bold"] | None = None
+    title_font_size: int | None = Field(default=None, ge=18, le=180)
+    subtitle_font_size: int | None = Field(default=None, ge=12, le=100)
+    alignment: Literal["left", "center", "right"] | None = None
+    vertical_position: Literal["top", "center", "bottom"] | None = None
 
     @field_validator("title", "subtitle")
     @classmethod
@@ -2065,6 +2079,13 @@ class TitleCardRead(BaseModel):
     style: str
     background_color: str
     text_color: str
+    subtitle_color: str
+    font_family: str
+    font_weight: str
+    title_font_size: int
+    subtitle_font_size: int
+    alignment: str
+    vertical_position: str
     created_by_user_id: uuid.UUID
     created_at: datetime
     updated_at: datetime
@@ -2077,6 +2098,10 @@ class FinalCutRenderCreate(BaseModel):
     subtitle_position: Literal["bottom", "middle", "top"] = "bottom"
     subtitle_box_opacity: float = Field(default=0.72, ge=0, le=1)
     subtitle_text_color: str = Field(default="#ffffff", pattern=r"^#[0-9a-fA-F]{6}$")
+    subtitle_font_family: Literal["sans", "serif", "mono"] = "sans"
+    subtitle_font_weight: Literal["normal", "bold"] = "normal"
+    subtitle_alignment: Literal["left", "center", "right"] = "center"
+    subtitle_outline_width: int = Field(default=2, ge=0, le=8)
     delivery_profile: Literal["web_streaming", "broadcast", "archive", "social"] = "web_streaming"
 
 
