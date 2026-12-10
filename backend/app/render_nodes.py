@@ -407,7 +407,7 @@ async def upload_rendered_scene_artifact(
     job = _owned_job(db, node, job_id, lease_token)
     if job.status != "rendering":
         raise HTTPException(status_code=409, detail="Only a rendering job can upload its final artifact.")
-    filename = (file.filename or "scene.mp4").replace("\\\\", "/").split("/")[-1]
+    filename = (file.filename or "scene.mp4").replace(chr(92), "/").split("/")[-1]
     if Path(filename).suffix.lower() != ".mp4" or file.content_type not in ("video/mp4", "application/octet-stream"):
         raise HTTPException(status_code=415, detail="Rendered scene masters must be MP4 files.")
     artifact_id = uuid.uuid4()
