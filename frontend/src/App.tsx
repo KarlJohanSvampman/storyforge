@@ -365,7 +365,7 @@ function WorkspaceApp() {
   const [locationType, setLocationType] = useState("interior");
   const [locationPeriod, setLocationPeriod] = useState("");
   const [locationVisual, setLocationVisual] = useState("");
-  const [locationActivityProfiles, setLocationActivityProfiles] = useState('[\\n  { "name": "Normal day", "scenario": "Ordinary everyday activity", "population_density": "moderate", "people_types": ["pedestrians", "workers", "visitors"], "activities": ["walking", "talking", "working"], "movement": "natural, varied movement", "atmosphere": "ordinary and relaxed", "soundscape": ["conversations", "footsteps", "ambient location sounds"], "environment_interaction": "people use the space naturally" }\\n]');
+  const [locationActivityProfiles, setLocationActivityProfiles] = useState('[\n  { "name": "Normal day", "scenario": "Ordinary everyday activity", "population_density": "moderate", "people_types": ["pedestrians", "workers", "visitors"], "activities": ["walking", "talking", "working"], "movement": "natural, varied movement", "atmosphere": "ordinary and relaxed", "soundscape": ["conversations", "footsteps", "ambient location sounds"], "environment_interaction": "people use the space naturally" }\n]');
   const [sceneTitle, setSceneTitle] = useState("");
   const [sceneSummary, setSceneSummary] = useState("");
   const [sceneRequirements, setSceneRequirements] = useState("");
