@@ -158,7 +158,7 @@ type Storyboard = {
 };
 type SceneEditDraft = {
   title: string; summary: string; requirements: string;
-  estimated_duration_seconds: string; location_id: string; environment_conditions: string; episode_id: string; character_ids: string[];
+  estimated_duration_seconds: string; location_id: string; environment_conditions: string; background_activity_profile_id: string; episode_id: string; character_ids: string[];
 };
 
 type DocumentarySourceType = "article" | "book" | "academic_paper" | "official_record" | "government_data" | "interview" | "archival_record" | "website" | "other";
@@ -368,6 +368,7 @@ function WorkspaceApp() {
   const [locationVisual, setLocationVisual] = useState("");
   const [locationConditionPresets, setLocationConditionPresets] = useState('[\n  { "id": "day-summer-clear", "name": "Summer day · clear", "time_of_day": "day", "season": "summer", "weather": "clear", "lighting": "bright natural daylight", "atmosphere": "warm and lively" },\n  { "id": "night-winter-rain", "name": "Winter night · rain", "time_of_day": "night", "season": "winter", "weather": "heavy rain", "lighting": "cool street lighting and reflections", "atmosphere": "cold and atmospheric" },\n  { "id": "sunset-autumn", "name": "Autumn sunset", "time_of_day": "sunset", "season": "autumn", "weather": "overcast", "lighting": "low golden light", "atmosphere": "melancholic" }\n]');
   const [sceneConditionPresetId, setSceneConditionPresetId] = useState("");
+  const [sceneActivityProfileId, setSceneActivityProfileId] = useState("");
   const [locationActivityProfiles, setLocationActivityProfiles] = useState('[\n  { "name": "Normal day", "scenario": "Ordinary everyday activity", "population_density": "moderate", "people_types": ["pedestrians", "workers", "visitors"], "activities": ["walking", "talking", "working"], "movement": "natural, varied movement", "atmosphere": "ordinary and relaxed", "soundscape": ["conversations", "footsteps", "ambient location sounds"], "environment_interaction": "people use the space naturally" }\n]');
   const [sceneTitle, setSceneTitle] = useState("");
   const [sceneSummary, setSceneSummary] = useState("");
@@ -1070,14 +1071,19 @@ function WorkspaceApp() {
           title: sceneTitle, summary: sceneSummary, requirements: sceneRequirements,
           estimated_duration_seconds: sceneDuration.trim() ? Number(sceneDuration) : null,
           location_id: sceneLocationId || null,
-          environment_conditions: storyboard.locations.find(item => item.id === sceneLocationId)?.condition_presets.find(item => item.id === sceneConditionPresetId) || {},
+          environment_conditions: {
+            ...(storyboard.locations.find(item => item.id === sceneLocationId)?.condition_presets.find(item => item.id === sceneConditionPresetId) || {}),
+            ...(storyboard.locations.find(item => item.id === sceneLocationId)?.background_activity_profiles.find((profile, index) => String(profile.id || profile.name || index) === sceneActivityProfileId)
+              ? { background_activity_profile: storyboard.locations.find(item => item.id === sceneLocationId)?.background_activity_profiles.find((profile, index) => String(profile.id || profile.name || index) === sceneActivityProfileId) }
+              : {}),
+          },
           episode_id: selectedProject.format === "tv_series" ? (sceneEpisodeId || null) : null,
           character_ids: sceneCharacterIds,
         }),
       });
       setStoryboard(updated);
       setSceneTitle(""); setSceneSummary(""); setSceneRequirements("");
-      setSceneDuration(""); setSceneLocationId(""); setSceneEpisodeId(""); setSceneCharacterIds([]);
+      setSceneDuration(""); setSceneLocationId(""); setSceneConditionPresetId(""); setSceneActivityProfileId(""); setSceneEpisodeId(""); setSceneCharacterIds([]);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not create scene.");
     } finally {
@@ -1093,6 +1099,7 @@ function WorkspaceApp() {
       estimated_duration_seconds: scene.estimated_duration_seconds?.toString() || "",
       location_id: scene.location_id || "",
       environment_conditions: JSON.stringify(scene.environment_conditions || {}, null, 2),
+      background_activity_profile_id: String((scene.environment_conditions as Record<string, any>)?.background_activity_profile?.id || (scene.environment_conditions as Record<string, any>)?.background_activity_profile?.name || ""),
       episode_id: scene.episode_id || "",
       character_ids: scene.characters.map(character => character.id),
     };
@@ -1111,7 +1118,12 @@ function WorkspaceApp() {
           title: edit.title, summary: edit.summary, requirements: edit.requirements,
           estimated_duration_seconds: edit.estimated_duration_seconds.trim() ? Number(edit.estimated_duration_seconds) : null,
           location_id: edit.location_id || null,
-          environment_conditions: edit.environment_conditions ? JSON.parse(edit.environment_conditions) : {},
+          environment_conditions: {
+            ...(edit.environment_conditions ? JSON.parse(edit.environment_conditions) : {}),
+            ...(storyboard?.locations.find(item => item.id === edit.location_id)?.background_activity_profiles.find((profile, index) => String(profile.id || profile.name || index) === edit.background_activity_profile_id)
+              ? { background_activity_profile: storyboard.locations.find(item => item.id === edit.location_id)?.background_activity_profiles.find((profile, index) => String(profile.id || profile.name || index) === edit.background_activity_profile_id) }
+              : { background_activity_profile: null }),
+          },
           episode_id: selectedProject.format === "tv_series" ? (edit.episode_id || null) : null,
           character_ids: edit.character_ids,
         }),
@@ -2682,9 +2694,10 @@ function WorkspaceApp() {
                           <label>Requirements<textarea rows={2} maxLength={10000} value={sceneRequirements} onChange={event => setSceneRequirements(event.target.value)} placeholder="Props, visual effects, stunts, special conditions, continuity…" /></label>
                           <div className="storyboard-scene-form-row">
                             <label>Estimated duration (seconds)<input type="number" min="1" max="86400" value={sceneDuration} onChange={event => setSceneDuration(event.target.value)} placeholder="e.g. 90" /></label>
-                            <label>Primary location<select value={sceneLocationId} onChange={event => { setSceneLocationId(event.target.value); setSceneConditionPresetId(""); }}><option value="">No location assigned</option>{storyboard.locations.filter(item => item.status === "active").map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
+                            <label>Primary location<select value={sceneLocationId} onChange={event => { setSceneLocationId(event.target.value); setSceneConditionPresetId(""); setSceneActivityProfileId(""); }}><option value="">No location assigned</option>{storyboard.locations.filter(item => item.status === "active").map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
                             <label>Environment conditions<select value={sceneConditionPresetId} onChange={event => setSceneConditionPresetId(event.target.value)} disabled={!sceneLocationId}><option value="">Use location default</option>{(storyboard.locations.find(item => item.id === sceneLocationId)?.condition_presets || []).map((preset, index) => <option key={String(preset.id || index)} value={String(preset.id || "")}>{String(preset.name || "Condition preset")}</option>)}</select></label>
                           </div>
+                          <label>Background activity<select value={sceneActivityProfileId} onChange={event => setSceneActivityProfileId(event.target.value)} disabled={!sceneLocationId}><option value="">Use environment default</option>{(storyboard.locations.find(item => item.id === sceneLocationId)?.background_activity_profiles || []).map((profile, index) => <option key={String(profile.id || profile.name || index)} value={String(profile.id || profile.name || index)}>{String(profile.name || profile.scenario || "Activity profile")}</option>)}</select><small className="field-hint">Choose what is happening around the scene; this is separate from the people placed as scene markers.</small></label>
                           <label>Characters in this scene <select multiple size={Math.min(5, Math.max(2, storyboard.characters.filter(item => item.status === "active").length))} value={sceneCharacterIds} onChange={event => setSceneCharacterIds(Array.from(event.target.selectedOptions, option => option.value))}>{storyboard.characters.filter(item => item.status === "active").map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select><small className="field-hint">Use Ctrl / Cmd to select more than one character.</small></label>
                           <div className="form-actions"><span>New scenes are added to the end of the sequence.</span><button className="primary-button" type="submit" disabled={loading || !sceneTitle.trim() || (selectedProject.format === "tv_series" && !sceneEpisodeId)}><Plus size={15} /> Add scene</button></div>
                         </form>
@@ -2730,6 +2743,7 @@ function WorkspaceApp() {
                                       <label>Estimated duration (seconds)<input type="number" min="1" max="86400" value={edit.estimated_duration_seconds} onChange={event => setSceneEdits(current => ({ ...current, [scene.id]: { ...edit, estimated_duration_seconds: event.target.value } }))} /></label>
                                       <label>Primary location<select value={edit.location_id} onChange={event => setSceneEdits(current => ({ ...current, [scene.id]: { ...edit, location_id: event.target.value } }))}><option value="">No location assigned</option>{storyboard.locations.filter(item => item.status === "active" || item.id === edit.location_id).map(item => <option key={item.id} value={item.id}>{item.name}{item.status === "archived" ? " · ARCHIVED (existing reference)" : ""}</option>)}</select></label>
                                     </div>
+                                    <label>Background activity<select value={edit.background_activity_profile_id} onChange={event => setSceneEdits(current => ({ ...current, [scene.id]: { ...edit, background_activity_profile_id: event.target.value } }))}><option value="">Use environment default</option>{(storyboard.locations.find(item => item.id === edit.location_id)?.background_activity_profiles || []).map((profile, index) => <option key={String(profile.id || profile.name || index)} value={String(profile.id || profile.name || index)}>{String(profile.name || profile.scenario || "Activity profile")}</option>)}</select><small className="field-hint">Defines the wider situation and soundscape; scene markers define specific people and positions.</small></label>
                                     <label>Environment conditions (JSON)<textarea rows={3} value={edit.environment_conditions} onChange={event => setSceneEdits(current => ({ ...current, [scene.id]: { ...edit, environment_conditions: event.target.value } }))} spellCheck={false} /></label>
                                     <label>Characters in this scene<select multiple size={Math.min(5, Math.max(2, storyboard.characters.filter(item => item.status === "active").length))} value={edit.character_ids} onChange={event => setSceneEdits(current => ({ ...current, [scene.id]: { ...edit, character_ids: Array.from(event.target.selectedOptions, option => option.value) } }))}>{storyboard.characters.filter(item => item.status === "active" || edit.character_ids.includes(item.id)).map(item => <option key={item.id} value={item.id}>{item.name}{item.status === "archived" ? " · ARCHIVED (existing participant)" : ""}</option>)}</select></label>
                                     <button className="secondary-button" type="submit" disabled={loading || !edit.title.trim()}>Save scene details</button>
