@@ -9,6 +9,7 @@ import CreatorProfileSettings from "./CreatorProfileSettings";
 import ProjectShowcaseSettings from "./ProjectShowcaseSettings";
 import PublicProjectProfile from "./PublicProjectProfile";
 import ProductionStudio from "./ProductionStudio";
+import EnvironmentLayoutEditor from "./EnvironmentLayoutEditor";
 import {
   ArrowLeft, ArrowUpRight, BookOpen, CheckCircle2, Clapperboard, Compass,
   Film, Lightbulb, Plus, Sparkles, Users, FolderOpen, LoaderCircle,
@@ -2620,10 +2621,7 @@ function WorkspaceApp() {
                                         <small className="muted-note">Presets vary conditions without changing permanent environment identity or layout.</small>
                                         <label>Background activity profiles (JSON)<textarea rows={8} value={edit.background_activity_profiles} onChange={event => setLocationEdits(current => ({ ...current, [location.id]: { ...edit, background_activity_profiles: event.target.value } }))} spellCheck={false} /></label>
                                         <small className="muted-note">Profiles describe situational activity such as a normal mall day, weekend crowds, an emergency evacuation or a war zone. They do not change the permanent environment.</small>
-                                        <label>Environment elements (JSON)<textarea rows={9} value={edit.environment_elements} onChange={event => setLocationEdits(current => ({ ...current, [location.id]: { ...edit, environment_elements: event.target.value } }))} spellCheck={false} /></label>
-                                        <small className="muted-note">Reusable set pieces and props: buildings, furniture, signs, fixtures, entrances, exits and landmarks. Give each element an id, name, description, type, scale and optional reference URLs.</small>
-                                        <label>Top-down layout map (JSON)<textarea rows={9} value={edit.layout_map} onChange={event => setLocationEdits(current => ({ ...current, [location.id]: { ...edit, layout_map: event.target.value } }))} spellCheck={false} /></label>
-                                        <small className="muted-note">Store a stable 2D plan with width, height, units and positioned elements. Coordinates are normalized (0–100) so the layout can later be rendered as an interactive map and reused across scenes.</small>
+                                        <EnvironmentLayoutEditor elementsJson={edit.environment_elements} layoutJson={edit.layout_map} onElementsChange={value => setLocationEdits(current => ({ ...current, [location.id]: { ...edit, environment_elements: value } }))} onLayoutChange={value => setLocationEdits(current => ({ ...current, [location.id]: { ...edit, layout_map: value } }))} />
                                         <div className="story-bible-edit-actions">
                                           <button className="secondary-button" type="submit" disabled={loading || !edit.name.trim()}>Save profile</button>
                                           <button className="quiet-button" type="button" onClick={() => setLocationEdits(current => { const next = { ...current }; delete next[location.id]; return next; })}>Reset draft</button>
