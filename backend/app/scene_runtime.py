@@ -4,11 +4,11 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from .models import (
-    Actor, CastMemberInstance, CastingAssignment, ControllerAssignmentEvent, Project, ProjectCharacter, SceneCharacterAssignment,
+    Actor, CastMemberInstance, CastingAssignment, ControllerAssignmentEvent, Project, ProjectCharacter, ProjectExtra, ProjectLocation, SceneCharacterAssignment,
     SceneRun, Storyboard, StoryboardScene,
 )
 from .projects import CurrentUser, DbSession, _membership, _project_or_404
-from .schemas import CastMemberInstanceRead, ScenePeopleMarkersUpdate, SceneRunCreate, SceneRunRead
+from .schemas import CastMemberInstanceRead, ProjectExtraCreate, ProjectExtraRead, ScenePeopleMarkersUpdate, SceneRunCreate, SceneRunRead
 
 router = APIRouter(tags=["scene runtime"])
 
@@ -33,6 +33,7 @@ def _scene_run_read(db: Session, run: SceneRun) -> SceneRunRead:
         cast_members=[CastMemberInstanceRead.model_validate(item, from_attributes=True) for item in members],
         uncast_character_ids=sorted(participant_ids - cast_ids, key=str),
         people_markers=run.people_markers or [],
+        environment_layout_snapshot=run.environment_layout_snapshot or {},
     )
 
 
@@ -75,10 +76,12 @@ def create_scene_run(project_id: uuid.UUID, payload: SceneRunCreate, db: DbSessi
     ).all() if participant_ids else []
     assignment_by_character = {item.character_id: item for item in assignments}
 
+    location = db.get(ProjectLocation, scene.location_id) if scene.location_id else None
     run = SceneRun(
         project_id=project_id, storyboard_id=storyboard.id, scene_id=scene.id,
         narrative_version_id=storyboard.narrative_version_id,
         status="prepared", authority_epoch=1, created_by_user_id=user.id,
+        environment_layout_snapshot=(location.layout_map or {}) if location else {},
     )
     db.add(run)
     db.flush()
@@ -156,3 +159,20 @@ def update_scene_people_markers(project_id: uuid.UUID, run_id: uuid.UUID, payloa
     db.commit()
     db.refresh(run)
     return _scene_run_read(db, run)
+
+
+@router.get("/api/projects/{project_id}/extras", response_model=list[ProjectExtraRead])
+def list_project_extras(project_id: uuid.UUID, db: DbSession, user: CurrentUser):
+    _project_or_404(db, project_id)
+    _membership(db, project_id, user.id)
+    return db.scalars(select(ProjectExtra).where(ProjectExtra.project_id == project_id, ProjectExtra.status == "active").order_by(ProjectExtra.name)).all()
+
+
+@router.post("/api/projects/{project_id}/extras", response_model=ProjectExtraRead, status_code=status.HTTP_201_CREATED)
+def create_project_extra(project_id: uuid.UUID, payload: ProjectExtraCreate, db: DbSession, user: CurrentUser):
+    _require_runtime_editor(db, project_id, user.id)
+    extra = ProjectExtra(project_id=project_id, created_by_user_id=user.id, **payload.model_dump())
+    db.add(extra)
+    db.commit()
+    db.refresh(extra)
+    return extra
