@@ -1415,6 +1415,10 @@ class SceneRunCreate(BaseModel):
     scene_id: uuid.UUID
 
 
+class ScenePeopleMarkersUpdate(BaseModel):
+    people_markers: list[dict[str, Any]] = Field(default_factory=list, max_length=100)
+
+
 class SceneRunRead(BaseModel):
     id: uuid.UUID
     project_id: uuid.UUID
@@ -1431,6 +1435,7 @@ class SceneRunRead(BaseModel):
     ended_at: datetime | None
     cast_members: list[CastMemberInstanceRead] = Field(default_factory=list)
     uncast_character_ids: list[uuid.UUID] = Field(default_factory=list)
+    people_markers: list[dict[str, Any]] = Field(default_factory=list)
 
 
 PerformanceEventType = Literal["transform", "gesture", "expression", "voice_marker", "camera", "cue"]
