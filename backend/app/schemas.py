@@ -1456,6 +1456,7 @@ class SceneRunRead(BaseModel):
     uncast_character_ids: list[uuid.UUID] = Field(default_factory=list)
     people_markers: list[dict[str, Any]] = Field(default_factory=list)
     environment_layout_snapshot: dict[str, Any] = Field(default_factory=dict)
+    environment_context_snapshot: dict[str, Any] = Field(default_factory=dict)
 
 
 PerformanceEventType = Literal["transform", "gesture", "expression", "voice_marker", "camera", "cue"]
