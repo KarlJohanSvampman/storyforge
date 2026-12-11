@@ -8,7 +8,7 @@ from .models import (
     SceneRun, Storyboard, StoryboardScene,
 )
 from .projects import CurrentUser, DbSession, _membership, _project_or_404
-from .schemas import CastMemberInstanceRead, SceneRunCreate, SceneRunRead
+from .schemas import CastMemberInstanceRead, ScenePeopleMarkersUpdate, SceneRunCreate, SceneRunRead
 
 router = APIRouter(tags=["scene runtime"])
 
@@ -32,6 +32,7 @@ def _scene_run_read(db: Session, run: SceneRun) -> SceneRunRead:
         created_at=run.created_at, started_at=run.started_at, ended_at=run.ended_at,
         cast_members=[CastMemberInstanceRead.model_validate(item, from_attributes=True) for item in members],
         uncast_character_ids=sorted(participant_ids - cast_ids, key=str),
+        people_markers=run.people_markers or [],
     )
 
 
@@ -133,4 +134,25 @@ def get_scene_run(project_id: uuid.UUID, run_id: uuid.UUID, db: DbSession, user:
     run = db.scalar(select(SceneRun).where(SceneRun.id == run_id, SceneRun.project_id == project_id))
     if run is None:
         raise HTTPException(status_code=404, detail="Scene run not found.")
+    return _scene_run_read(db, run)
+
+
+@router.patch("/api/projects/{project_id}/scene-runs/{run_id}/people-markers", response_model=SceneRunRead)
+def update_scene_people_markers(project_id: uuid.UUID, run_id: uuid.UUID, payload: ScenePeopleMarkersUpdate, db: DbSession, user: CurrentUser):
+    _require_runtime_editor(db, project_id, user.id)
+    run = db.scalar(select(SceneRun).where(SceneRun.id == run_id, SceneRun.project_id == project_id))
+    if run is None:
+        raise HTTPException(status_code=404, detail="Scene run not found.")
+    if run.status != "prepared":
+        raise HTTPException(status_code=409, detail="People markers are locked after a scene run starts. Prepare a new run to change the setup.")
+    for marker in payload.people_markers:
+        if marker.get("type") not in {"person", "crowd", "group"}:
+            raise HTTPException(status_code=422, detail="Marker type must be person, crowd or group.")
+        for axis in ("x", "y"):
+            value = marker.get(axis, 50)
+            if not isinstance(value, (int, float)) or not 0 <= value <= 100:
+                raise HTTPException(status_code=422, detail="Marker positions must be between 0 and 100.")
+    run.people_markers = payload.people_markers
+    db.commit()
+    db.refresh(run)
     return _scene_run_read(db, run)
