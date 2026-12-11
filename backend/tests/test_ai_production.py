@@ -255,3 +255,53 @@ def test_ai_shot_package_collects_synchronized_performance_and_audio_sources(mon
     assert performance["facial"]["capture_chunks"][0]["sha256"] == chunk.json()["sha256"]
     assert manifest["audio"]["reference_assets"][0]["sha256"] == audio.json()["sha256"]
     assert manifest["audio"]["reference_assets"][0]["download_url"].endswith(f"/{audio.json()['id']}/download")
+
+
+
+def test_provider_generation_brief_keeps_environment_activity_and_blocking_separate():
+    from app.ai_production import _generation_brief
+
+    brief = _generation_brief(
+        {
+            "title": "Evacuation",
+            "intent": "A tense wide shot as people flee the station.",
+            "prompt": "Photorealistic live-action footage.",
+            "camera": {"framing": "wide", "movement": "handheld"},
+            "duration_ms": 6000,
+            "generation_constraints": {"aspect_ratio": "16:9"},
+        },
+        {"title": "Station evacuation", "summary": "An emergency unfolds."},
+        {
+            "location": {"name": "Central Station", "description": "A large urban railway station."},
+            "context_snapshot": {
+                "location": {"name": "Central Station", "description": "A large urban railway station."},
+                "selected_conditions": {"time_of_day": "night", "weather": "rain"},
+                "selected_background_activity_profile": {
+                    "name": "Emergency evacuation",
+                    "activities": ["people running toward exits", "staff directing passengers"],
+                    "soundscape": ["alarms", "crowd shouting"],
+                },
+            },
+        },
+        [{
+            "cast_member_instance": {"character_name": "Mara"},
+            "visual_identity": {"revision": 3, "prompt_guidance": "Preserve her established face."},
+            "story_character": {"description": "A railway officer."},
+        }],
+        {"people_markers": [{
+            "kind": "crowd", "count": 18, "position": {"x": 40, "y": 65},
+            "activity": "running toward the west exit",
+        }]},
+        {"reference_assets": [{"title": "Station alarm", "content_type": "audio/wav"}]},
+    )
+
+    assert brief["schema"] == "storyforge.provider-generation-brief"
+    sections = brief["sections"]
+    assert "Central Station" in sections["permanent_environment"]
+    assert '"weather": "rain"' in sections["environment_conditions"]
+    assert "Emergency evacuation" in sections["selected_background_activity"]
+    assert "staff directing passengers" in sections["selected_background_activity"]
+    assert '"count": 18' in sections["scene_specific_blocking"]
+    assert '"Mara"' in sections["principal_character_identity"]
+    assert "Station alarm" in sections["sound_and_audio_references"]
+    assert "do not reduce it to crowd density" in brief["prompt_text"]

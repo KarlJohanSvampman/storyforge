@@ -140,6 +140,71 @@ def _face_take_snapshot(db: Session, project_id: uuid.UUID, take: FacialPerforma
     }
 
 
+def _generation_brief(shot: dict, scene: dict, environment: dict, characters: list[dict], blocking: dict, audio: dict) -> dict:
+    """Create a deterministic, provider-neutral instruction layer from pinned shot data."""
+    context = environment.get("context_snapshot") or {}
+    location = context.get("location") or environment.get("location") or {}
+    conditions = context.get("selected_conditions") or {}
+    activity = context.get("selected_background_activity_profile")
+    markers = blocking.get("people_markers") or []
+
+    def compact(value) -> str:
+        if isinstance(value, str):
+            return value.strip()
+        if isinstance(value, (dict, list)):
+            return json.dumps(value, ensure_ascii=False, sort_keys=True)
+        return ""
+
+    environment_text = " | ".join(item for item in [
+        compact(location.get("name")), compact(location.get("description")),
+        compact(location.get("environment_type")), compact(location.get("time_period")),
+        compact(location.get("visual_notes")),
+    ] if item)
+    sections = {
+        "shot_and_story": compact({
+            "title": shot.get("title"), "intent": shot.get("intent"),
+            "prompt": shot.get("prompt"), "camera": shot.get("camera"),
+            "duration_ms": shot.get("duration_ms"),
+            "generation_constraints": shot.get("generation_constraints"),
+            "scene_title": scene.get("title"), "scene_summary": scene.get("summary"),
+            "script": scene.get("script"),
+        }),
+        "permanent_environment": environment_text,
+        "environment_conditions": compact(conditions),
+        "selected_background_activity": compact(activity),
+        "scene_specific_blocking": compact(markers),
+        "principal_character_identity": compact([
+            {
+                "name": (item.get("cast_member_instance") or {}).get("character_name"),
+                "identity": item.get("visual_identity"),
+                "story_description": item.get("story_character"),
+            } for item in characters
+        ]),
+        "sound_and_audio_references": compact(audio.get("reference_assets") or []),
+    }
+    instructions = [
+        "Generate only the requested shot; preserve its specified duration, framing, camera movement and timing.",
+        "Treat the permanent environment, selected environmental conditions, background activity and scene blocking as separate layers.",
+        "Use the selected background activity to guide what background people are doing, why they are present, how they move and interact, and the ambient atmosphere; do not reduce it to crowd density.",
+        "Use scene-specific people markers for exact placement and action. Reusable extras provide identity only.",
+        "Keep principal story characters visually distinct from background extras and preserve their pinned visual identities and continuity references.",
+        "Respect the sound references as ambience/audio guidance; do not invent dialogue that conflicts with the script.",
+    ]
+    newline = chr(10)
+    prompt_text = (newline * 2).join(
+        ["PRODUCTION INSTRUCTIONS", *instructions]
+        + [f"{label.replace('_', ' ').upper()}{newline}{value}" for label, value in sections.items() if value]
+    )
+    return {
+        "schema": "storyforge.provider-generation-brief",
+        "schema_version": 1,
+        "sections": sections,
+        "instructions": instructions,
+        "prompt_text": prompt_text,
+    }
+
+
+
 def _build_manifest(
     db: Session,
     project: Project,
@@ -524,6 +589,20 @@ def _build_manifest(
             "people_markers": blocking_markers,
             "marker_policy": "Scene-specific markers define shot placement and action. Reusable extras provide identity only; their identity must not overwrite principal character identities.",
         },
+        "generation_brief": _generation_brief(
+            {
+                "title": payload.title, "intent": payload.shot_intent,
+                "prompt": payload.prompt, "camera": payload.camera_spec,
+                "duration_ms": payload.duration_ms,
+                "generation_constraints": payload.generation_constraints,
+            },
+            {
+                "title": scene.title, "summary": scene.summary,
+                "script": ({"content": script.content, "elements": script_elements} if script else None),
+            },
+            environment, characters, {"people_markers": blocking_markers},
+            {"reference_assets": audio_references},
+        ),
         "production_assets": list(production_asset_snapshots.values()),
         "performances": performances,
         "previs": previs,
