@@ -27,6 +27,11 @@ export default function EnvironmentLayoutEditor({ elementsJson, layoutJson, onEl
     updateLayout({ ...layout, elements: [...placed, placement] });
     setSelectedId(placement.id);
   };
+  const renameSelected = (name: string) => {
+    if (!selected) return;
+    updatePlaced(selected.id, { name });
+    onElementsChange(JSON.stringify(catalog.map(item => item.id === selected.catalog_element_id ? { ...item, name } : item), null, 2));
+  };
   const removeSelected = () => {
     if (!selected) return;
     updateLayout({ ...layout, elements: placed.filter(item => item.id !== selected.id) });
@@ -40,7 +45,7 @@ export default function EnvironmentLayoutEditor({ elementsJson, layoutJson, onEl
     const dy = (event.clientY - drag.current.startY) / rect.height * 70;
     updatePlaced(drag.current.id, { x: Math.max(0, Math.min(100, drag.current.originX + dx)), y: Math.max(0, Math.min(70, drag.current.originY + dy)) });
   };
-  return <section className="environment-layout-editor">
+  return <section className="environment-layout-editor">\n    <style>{\`.environment-layout-editor{display:grid;gap:12px;margin:14px 0}.environment-layout-toolbar{display:flex;justify-content:space-between;gap:12px;align-items:flex-start;flex-wrap:wrap}.environment-layout-toolbar small{display:block;color:var(--muted,#888);margin-top:4px}.environment-layout-add{display:flex;gap:6px;flex-wrap:wrap}.environment-layout-add button{border:1px solid var(--border,#555);border-radius:7px;padding:6px 9px;background:transparent;color:inherit;cursor:pointer;text-transform:capitalize}.environment-layout-canvas-wrap{width:100%;border:1px solid var(--border,#555);border-radius:10px;overflow:hidden;background:var(--surface-2,#17191d);touch-action:none}.environment-layout-canvas{display:block;width:100%;height:auto;max-height:520px;touch-action:none;color:var(--muted,#888)}.environment-layout-shape{fill:var(--surface-3,#454b55);stroke:var(--border,#9aa0aa);stroke-width:2;cursor:grab}.environment-layout-shape.selected{fill:var(--accent-soft,#596a83);stroke:var(--accent,#8daeff);stroke-width:4}.environment-layout-label{font-size:20px;fill:currentColor;pointer-events:none}.environment-layout-properties{display:flex;gap:10px;align-items:end;flex-wrap:wrap;padding:10px;border:1px solid var(--border,#555);border-radius:9px}.environment-layout-properties>strong{align-self:center;margin-right:auto}.environment-layout-properties label{display:grid;gap:4px;font-size:12px}.environment-layout-properties input{width:76px;padding:6px;border:1px solid var(--border,#555);border-radius:6px;background:transparent;color:inherit}.environment-layout-catalog{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:12px}.environment-layout-catalog span{padding:4px 8px;border:1px solid var(--border,#555);border-radius:6px}.environment-layout-catalog small{color:var(--muted,#888)}\`}</style>
     <div className="environment-layout-toolbar">
       <div><strong>Top-down environment layout</strong><small>Drag elements to position them. Select an item to edit its size and rotation.</small></div>
       <div className="environment-layout-add">
