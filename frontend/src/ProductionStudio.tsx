@@ -27,7 +27,8 @@ type CastMember = {
   authority_epoch: number; instance_status: string;
 };
 type PeopleMarker = { reusable_extra_id?: string; id: string; type: "person" | "crowd" | "group"; label: string; x: number; y: number; count: number; activity: string; behavior: string; movement: string };
-type ProjectExtra = { id: string; name: string; description: string; visual_description: string; behavior_notes: string };\ntype SceneRun = {
+type ProjectExtra = { id: string; name: string; description: string; visual_description: string; behavior_notes: string };
+type SceneRun = {
   id: string; scene_id: string; scene_title: string; location_id: string | null; status: "prepared" | "running" | "paused" | "completed" | "aborted";
   authority_epoch: number; cast_members: CastMember[]; people_markers: PeopleMarker[]; environment_layout_snapshot: { elements?: Array<{ id: string; name: string; x: number; y: number; width: number; height: number; rotation: number }> }; created_at: string; started_at: string | null; ended_at: string | null;
 };
@@ -105,7 +106,9 @@ export default function ProductionStudio({ projectId, phase, scenes, members, cu
       api<EditSequence[]>(`${root(projectId)}/edit-sequences`),
       api<RenderedVideoSource[]>(`${root(projectId)}/ai-production/editorial-sources`),
     ]);
-    setRuns(runRows);\n    try { setExtras(await api<ProjectExtra[]>(`${root(projectId)}/extras`)); } catch { setExtras([]); } setTakes(takeRows); setSequences(sequenceRows); setRenderedVideoSources(aiVideoRows);
+    setRuns(runRows);
+    try { setExtras(await api<ProjectExtra[]>(`${root(projectId)}/extras`)); } catch { setExtras([]); }
+    setTakes(takeRows); setSequences(sequenceRows); setRenderedVideoSources(aiVideoRows);
     if (!selectedRunId && runRows.length) setSelectedRunId(runRows[0].id);
     if (!selectedTakeId && takeRows.length) setSelectedTakeId(takeRows[0].id);
     if (!selectedSequenceId && sequenceRows.length) setSelectedSequenceId(sequenceRows[0].id);
