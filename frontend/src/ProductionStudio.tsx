@@ -26,9 +26,10 @@ type CastMember = {
   controller_type: ControllerType; controller_user_id: string | null; control_mode: ControlMode;
   authority_epoch: number; instance_status: string;
 };
+type PeopleMarker = { id: string; type: "person" | "crowd" | "group"; label: string; x: number; y: number; count: number; activity: string; behavior: string; movement: string };
 type SceneRun = {
   id: string; scene_id: string; scene_title: string; location_id: string | null; status: "prepared" | "running" | "paused" | "completed" | "aborted";
-  authority_epoch: number; cast_members: CastMember[]; created_at: string; started_at: string | null; ended_at: string | null;
+  authority_epoch: number; cast_members: CastMember[]; people_markers: PeopleMarker[]; created_at: string; started_at: string | null; ended_at: string | null;
 };
 type TakeEvent = { id: string; sequence_number: number; timestamp_ms: number; event_type: string; cast_member_instance_id: string | null; authority_epoch: number | null; payload: Record<string, unknown> };
 type PerformanceAnnotation = { id: string; timestamp_ms: number; category: string; content: string; status: "open" | "resolved"; author_display_name: string };
@@ -95,6 +96,7 @@ export default function ProductionStudio({ projectId, phase, scenes, members, cu
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [markerDrafts, setMarkerDrafts] = useState<Record<string, PeopleMarker[]>>({});
 
   async function refresh() {
     const [runRows, takeRows, sequenceRows, aiVideoRows] = await Promise.all([
@@ -211,6 +213,32 @@ export default function ProductionStudio({ projectId, phase, scenes, members, cu
       await onPhaseChanged();
       await refresh();
     }, "Project entered production.");
+  }
+
+
+  const activeMarkers = selectedRun ? (markerDrafts[selectedRun.id] ?? selectedRun.people_markers ?? []) : [];
+  function addPeopleMarker(type: PeopleMarker["type"]) {
+    if (!selectedRun) return;
+    const marker: PeopleMarker = { id: "marker-" + Date.now() + "-" + Math.random().toString(36).slice(2, 7), type,
+      label: type === "person" ? "Background person" : type === "crowd" ? "Crowd" : "Activity group",
+      x: 50, y: 50, count: type === "person" ? 1 : type === "crowd" ? 20 : 5,
+      activity: type === "person" ? "Walking / waiting" : type === "crowd" ? "Moving through the area" : "Talking and interacting",
+      behavior: "", movement: "Natural, unsynchronised movement" };
+    setMarkerDrafts(current => ({ ...current, [selectedRun.id]: [...(current[selectedRun.id] ?? selectedRun.people_markers ?? []), marker] }));
+  }
+  function updatePeopleMarker(id: string, patch: Partial<PeopleMarker>) {
+    if (!selectedRun) return;
+    setMarkerDrafts(current => ({ ...current, [selectedRun.id]: activeMarkers.map(item => item.id === id ? { ...item, ...patch } : item) }));
+  }
+  async function savePeopleMarkers() {
+    if (!selectedRun) return;
+    await perform(async () => {
+      const updated = await api<SceneRun>(root(projectId) + "/scene-runs/" + selectedRun.id + "/people-markers", {
+        method: "PATCH", body: JSON.stringify({ people_markers: activeMarkers }),
+      });
+      setRuns(current => current.map(item => item.id === updated.id ? updated : item));
+      setMarkerDrafts(current => { const next = { ...current }; delete next[selectedRun.id]; return next; });
+    }, "Scene people and crowd setup saved.");
   }
 
   async function createRun(event: FormEvent) {
@@ -547,6 +575,31 @@ export default function ProductionStudio({ projectId, phase, scenes, members, cu
 
     {selectedRun && <section className="production-panel production-cast-runtime">
       <div className="casting-panel-heading"><div><div className="section-kicker">CAST MEMBER INSTANCES</div><h3>Who is performing each role?</h3></div><UserRound size={17} /></div>
+
+      <section className="production-panel production-people-markers">
+        <div className="casting-panel-heading"><div><div className="section-kicker">SCENE BLOCKING · BACKGROUND ACTIVITY</div><h3>People & crowd markers</h3></div><UserRound size={17} /></div>
+        <p className="muted-note">Scene-specific individuals, crowds and activity groups are separate from the main cast and the environment's baseline activity. Setup locks when the run starts.</p>
+        {selectedRun.status === "prepared" && writable && <div className="production-inline-form">
+          <button type="button" className="secondary-button" onClick={() => addPeopleMarker("person")}>+ Person</button>
+          <button type="button" className="secondary-button" onClick={() => addPeopleMarker("crowd")}>+ Crowd</button>
+          <button type="button" className="secondary-button" onClick={() => addPeopleMarker("group")}>+ Activity group</button>
+        </div>}
+        {activeMarkers.map(marker => <article className="runtime-cast-row" key={marker.id}>
+          <div className="runtime-cast-identity"><strong>{marker.label}</strong><span>{marker.type} · {marker.count} people</span></div>
+          {selectedRun.status === "prepared" && writable ? <div className="runtime-controller-fields">
+            <label>Label<input value={marker.label} onChange={event => updatePeopleMarker(marker.id, { label: event.target.value })} /></label>
+            <label>Activity<input value={marker.activity} onChange={event => updatePeopleMarker(marker.id, { activity: event.target.value })} /></label>
+            <label>Behavior<input value={marker.behavior} onChange={event => updatePeopleMarker(marker.id, { behavior: event.target.value })} /></label>
+            <label>Movement<input value={marker.movement} onChange={event => updatePeopleMarker(marker.id, { movement: event.target.value })} /></label>
+            <label>Count<input type="number" min="1" max="500" value={marker.count} onChange={event => updatePeopleMarker(marker.id, { count: Math.max(1, Math.min(500, Number(event.target.value))) })} /></label>
+            <label>X position<input type="number" min="0" max="100" value={marker.x} onChange={event => updatePeopleMarker(marker.id, { x: Number(event.target.value) })} /></label>
+            <label>Y position<input type="number" min="0" max="100" value={marker.y} onChange={event => updatePeopleMarker(marker.id, { y: Number(event.target.value) })} /></label>
+            <button type="button" className="quiet-button danger-button" onClick={() => setMarkerDrafts(current => ({ ...current, [selectedRun.id]: activeMarkers.filter(item => item.id !== marker.id) }))}>Remove</button>
+          </div> : <p className="muted-note">{marker.activity}. {marker.behavior} {marker.movement}</p>}
+        </article>)}
+        {activeMarkers.length === 0 && <p className="muted-note">No additional people placed; environment background activity remains the baseline.</p>}
+        {selectedRun.status === "prepared" && writable && <button type="button" className="primary-button" disabled={busy} onClick={savePeopleMarkers}>Save scene markers</button>}
+      </section>
       {selectedRun.cast_members.length === 0 && <p className="muted-note">This scene has no character instances.</p>}
       {selectedRun.cast_members.map(instance => {
         const draft = controllerDrafts[instance.id] || { controller_type: instance.controller_type, controller_user_id: instance.controller_user_id || currentUserId || "", control_mode: instance.control_mode };
