@@ -29,6 +29,7 @@ from .models import (
     ProductionVideoAsset,
     Project,
     ProjectCharacter,
+    ProjectExtra,
     ProjectLocation,
     SceneRun,
     SceneScriptElement,
@@ -287,6 +288,23 @@ def _build_manifest(
         location_binding = binding_by_target.get(("location", location.id))
         bound_asset = db.get(ProductionAsset, location_binding.asset_id) if location_binding else None
         location_asset = asset_snapshot(bound_asset, location_binding.transform_json) if bound_asset and bound_asset.status == "active" else None
+    environment_snapshot = run.environment_context_snapshot or {}
+    # The scene-run snapshot is authoritative for authored environment data. Fall back
+    # to live records only for runs created before environment snapshots were introduced.
+    if not environment_snapshot and location:
+        environment_snapshot = {
+            "schema_version": 1,
+            "location": {
+                "id": str(location.id), "name": location.name, "description": location.description,
+                "environment_type": location.environment_type, "time_period": location.time_period,
+                "visual_notes": location.visual_notes,
+            },
+            "condition_presets": location.condition_presets or [],
+            "selected_conditions": scene.environment_conditions or {},
+            "background_activity_profiles": location.background_activity_profiles or [],
+            "environment_elements": location.environment_elements or [],
+            "layout_map": run.environment_layout_snapshot or location.layout_map or {},
+        }
     environment = {
         "location": ({
             "id": str(location.id), "name": location.name, "description": location.description,
@@ -294,9 +312,44 @@ def _build_manifest(
             "visual_notes": location.visual_notes,
         } if location else None),
         "location_asset": location_asset,
+        "context_snapshot": environment_snapshot,
+        "layout_snapshot": run.environment_layout_snapshot or environment_snapshot.get("layout_map", {}),
     }
     if location and not location_asset:
         readiness_warnings.append(f"Location '{location.name}' has no assigned active 3D environment asset.")
+
+    people_markers = run.people_markers or []
+    extra_ids = {
+        marker.get("reusable_extra_id")
+        for marker in people_markers
+        if isinstance(marker, dict) and marker.get("reusable_extra_id")
+    }
+    reusable_extras = {}
+    if extra_ids:
+        try:
+            parsed_extra_ids = {uuid.UUID(str(value)) for value in extra_ids}
+        except (ValueError, TypeError, AttributeError):
+            raise HTTPException(status_code=422, detail="A scene marker contains an invalid reusable extra ID.")
+        extra_rows = db.scalars(select(ProjectExtra).where(
+            ProjectExtra.id.in_(parsed_extra_ids),
+            ProjectExtra.project_id == project.id,
+            ProjectExtra.status == "active",
+        )).all()
+        reusable_extras = {str(item.id): item for item in extra_rows}
+        if len(reusable_extras) != len(parsed_extra_ids):
+            raise HTTPException(status_code=422, detail="Every reusable extra marker must reference an active extra in this project.")
+    blocking_markers = []
+    for marker in people_markers:
+        marker_snapshot = dict(marker)
+        extra = reusable_extras.get(str(marker.get("reusable_extra_id"))) if marker.get("reusable_extra_id") else None
+        if extra:
+            marker_snapshot["reusable_identity"] = {
+                "id": str(extra.id), "name": extra.name,
+                "description": extra.description,
+                "visual_description": extra.visual_description,
+                "behavior_notes": extra.behavior_notes,
+            }
+        blocking_markers.append(marker_snapshot)
 
     composition_rows = db.scalars(select(PerformanceCompositionRevision).where(
         PerformanceCompositionRevision.project_id == project.id,
@@ -466,6 +519,10 @@ def _build_manifest(
         },
         "characters": characters,
         "environment": environment,
+        "scene_blocking": {
+            "people_markers": blocking_markers,
+            "marker_policy": "Scene-specific markers define shot placement and action. Reusable extras provide identity only; their identity must not overwrite principal character identities.",
+        },
         "production_assets": list(production_asset_snapshots.values()),
         "performances": performances,
         "previs": previs,
