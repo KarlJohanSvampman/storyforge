@@ -26,10 +26,10 @@ type CastMember = {
   controller_type: ControllerType; controller_user_id: string | null; control_mode: ControlMode;
   authority_epoch: number; instance_status: string;
 };
-type PeopleMarker = { id: string; type: "person" | "crowd" | "group"; label: string; x: number; y: number; count: number; activity: string; behavior: string; movement: string };
-type SceneRun = {
+type PeopleMarker = { reusable_extra_id?: string; id: string; type: "person" | "crowd" | "group"; label: string; x: number; y: number; count: number; activity: string; behavior: string; movement: string };
+type ProjectExtra = { id: string; name: string; description: string; visual_description: string; behavior_notes: string };\ntype SceneRun = {
   id: string; scene_id: string; scene_title: string; location_id: string | null; status: "prepared" | "running" | "paused" | "completed" | "aborted";
-  authority_epoch: number; cast_members: CastMember[]; people_markers: PeopleMarker[]; created_at: string; started_at: string | null; ended_at: string | null;
+  authority_epoch: number; cast_members: CastMember[]; people_markers: PeopleMarker[]; environment_layout_snapshot: { elements?: Array<{ id: string; name: string; x: number; y: number; width: number; height: number; rotation: number }> }; created_at: string; started_at: string | null; ended_at: string | null;
 };
 type TakeEvent = { id: string; sequence_number: number; timestamp_ms: number; event_type: string; cast_member_instance_id: string | null; authority_epoch: number | null; payload: Record<string, unknown> };
 type PerformanceAnnotation = { id: string; timestamp_ms: number; category: string; content: string; status: "open" | "resolved"; author_display_name: string };
@@ -96,7 +96,7 @@ export default function ProductionStudio({ projectId, phase, scenes, members, cu
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
-  const [markerDrafts, setMarkerDrafts] = useState<Record<string, PeopleMarker[]>>({});
+  const [markerDrafts, setMarkerDrafts] = useState<Record<string, PeopleMarker[]>>({});\n  const markerDragRef = useRef<string | null>(null);\n  const [extras, setExtras] = useState<ProjectExtra[]>([]);
 
   async function refresh() {
     const [runRows, takeRows, sequenceRows, aiVideoRows] = await Promise.all([
@@ -105,7 +105,7 @@ export default function ProductionStudio({ projectId, phase, scenes, members, cu
       api<EditSequence[]>(`${root(projectId)}/edit-sequences`),
       api<RenderedVideoSource[]>(`${root(projectId)}/ai-production/editorial-sources`),
     ]);
-    setRuns(runRows); setTakes(takeRows); setSequences(sequenceRows); setRenderedVideoSources(aiVideoRows);
+    setRuns(runRows);\n    try { setExtras(await api<ProjectExtra[]>(`${root(projectId)}/extras`)); } catch { setExtras([]); } setTakes(takeRows); setSequences(sequenceRows); setRenderedVideoSources(aiVideoRows);
     if (!selectedRunId && runRows.length) setSelectedRunId(runRows[0].id);
     if (!selectedTakeId && takeRows.length) setSelectedTakeId(takeRows[0].id);
     if (!selectedSequenceId && sequenceRows.length) setSelectedSequenceId(sequenceRows[0].id);
@@ -584,6 +584,33 @@ export default function ProductionStudio({ projectId, phase, scenes, members, cu
           <button type="button" className="secondary-button" onClick={() => addPeopleMarker("crowd")}>+ Crowd</button>
           <button type="button" className="secondary-button" onClick={() => addPeopleMarker("group")}>+ Activity group</button>
         </div>}
+        {selectedRun.status === "prepared" && writable && <div className="environment-layout-canvas-wrap">
+          <svg viewBox="0 0 1000 700" role="img" aria-label="Scene layout with draggable people markers" className="environment-layout-canvas"
+            onPointerMove={event => {
+              const id = markerDragRef.current; if (!id) return;
+              const rect = event.currentTarget.getBoundingClientRect();
+              const x = Math.max(0, Math.min(100, (event.clientX - rect.left) / rect.width * 100));
+              const y = Math.max(0, Math.min(100, (event.clientY - rect.top) / rect.height * 100));
+              setMarkerDrafts(current => ({ ...current, [selectedRun.id]: activeMarkers.map(item => item.id === id ? { ...item, x, y } : item) }));
+            }}
+            onPointerUp={() => { markerDragRef.current = null; }} onPointerCancel={() => { markerDragRef.current = null; }}>
+            <rect width="1000" height="700" fill="currentColor" opacity=".035" />
+            {(selectedRun.environment_layout_snapshot?.elements || []).map(element => <g key={element.id} transform={"translate(" + (element.x * 10) + " " + (element.y * 7) + ") rotate(" + (element.rotation || 0) + ")"}>
+              <rect x={-(element.width || 10) * 5} y={-(element.height || 8) * 5} width={(element.width || 10) * 10} height={(element.height || 8) * 10} rx="8" fill="currentColor" opacity=".16" stroke="currentColor" />
+              <text textAnchor="middle" y="4" fontSize="16" fill="currentColor">{element.name}</text>
+            </g>)}
+            {activeMarkers.map(marker => <g key={marker.id} onPointerDown={event => { event.stopPropagation(); event.currentTarget.ownerSVGElement?.setPointerCapture(event.pointerId); markerDragRef.current = marker.id; }} style={{ cursor: "grab" }}>
+              <circle cx={marker.x * 10} cy={marker.y * 7} r={marker.type === "person" ? 15 : marker.type === "crowd" ? 29 : 22} fill={marker.type === "person" ? "#4f8fc9" : marker.type === "crowd" ? "#c28b45" : "#7c9a70"} stroke="currentColor" strokeWidth="2" />
+              <text x={marker.x * 10} y={marker.y * 7 + 5} textAnchor="middle" fill="#fff" fontSize="14">{marker.type === "person" ? "P" : marker.type === "crowd" ? "C" : "G"}</text>
+            </g>)}
+          </svg>
+          <small className="muted-note">Drag markers over the environment layout. This is a scene-specific blocking snapshot.</small>
+        </div>}
+        {extras.length > 0 && selectedRun.status === "prepared" && writable && <label>Add reusable extra<select defaultValue="" onChange={event => {
+          const extra = extras.find(item => item.id === event.target.value); if (!extra || !selectedRun) return;
+          const marker: PeopleMarker = { id: "extra-" + extra.id + "-" + Date.now(), type: "person", label: extra.name, x: 50, y: 50, count: 1, activity: extra.description, behavior: extra.behavior_notes, movement: "Scene-directed movement", reusable_extra_id: extra.id };
+          setMarkerDrafts(current => ({ ...current, [selectedRun.id]: [...(current[selectedRun.id] ?? selectedRun.people_markers ?? []), marker] })); event.target.value = "";
+        }}><option value="">Choose extra…</option>{extras.map(extra => <option key={extra.id} value={extra.id}>{extra.name}</option>)}</select></label>}
         {activeMarkers.map(marker => <article className="runtime-cast-row" key={marker.id}>
           <div className="runtime-cast-identity"><strong>{marker.label}</strong><span>{marker.type} · {marker.count} people</span></div>
           {selectedRun.status === "prepared" && writable ? <div className="runtime-controller-fields">
@@ -594,6 +621,7 @@ export default function ProductionStudio({ projectId, phase, scenes, members, cu
             <label>Count<input type="number" min="1" max="500" value={marker.count} onChange={event => updatePeopleMarker(marker.id, { count: Math.max(1, Math.min(500, Number(event.target.value))) })} /></label>
             <label>X position<input type="number" min="0" max="100" value={marker.x} onChange={event => updatePeopleMarker(marker.id, { x: Number(event.target.value) })} /></label>
             <label>Y position<input type="number" min="0" max="100" value={marker.y} onChange={event => updatePeopleMarker(marker.id, { y: Number(event.target.value) })} /></label>
+            <button type="button" className="quiet-button" onClick={async () => { const created = await api<ProjectExtra>(root(projectId) + "/extras", { method: "POST", body: JSON.stringify({ name: marker.label, description: marker.activity, visual_description: "", behavior_notes: marker.behavior }) }); setExtras(current => [...current.filter(item => item.id !== created.id), created]); updatePeopleMarker(marker.id, { reusable_extra_id: created.id }); }}>Save as reusable extra</button>
             <button type="button" className="quiet-button danger-button" onClick={() => setMarkerDrafts(current => ({ ...current, [selectedRun.id]: activeMarkers.filter(item => item.id !== marker.id) }))}>Remove</button>
           </div> : <p className="muted-note">{marker.activity}. {marker.behavior} {marker.movement}</p>}
         </article>)}
