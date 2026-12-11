@@ -1423,6 +1423,7 @@ class ProjectExtraCreate(BaseModel):
 
 
 class ProjectExtraRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
     id: uuid.UUID
     project_id: uuid.UUID
     name: str
