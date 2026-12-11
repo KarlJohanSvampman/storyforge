@@ -91,7 +91,7 @@ def create_scene_run(project_id: uuid.UUID, payload: SceneRunCreate, db: DbSessi
                 "time_period": location.time_period, "visual_notes": location.visual_notes,
             },
             "condition_presets": location.condition_presets or [],
-            "selected_conditions": scene.environment_conditions or {},
+            "selected_conditions": {key: value for key, value in (scene.environment_conditions or {}).items() if key != "background_activity_profile"},
             "selected_background_activity_profile": (scene.environment_conditions or {}).get("background_activity_profile"),
             "background_activity_profiles": location.background_activity_profiles or [],
             "environment_elements": location.environment_elements or [],
