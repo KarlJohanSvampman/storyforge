@@ -34,6 +34,7 @@ def _scene_run_read(db: Session, run: SceneRun) -> SceneRunRead:
         uncast_character_ids=sorted(participant_ids - cast_ids, key=str),
         people_markers=run.people_markers or [],
         environment_layout_snapshot=run.environment_layout_snapshot or {},
+        environment_context_snapshot=run.environment_context_snapshot or {},
     )
 
 
@@ -82,6 +83,24 @@ def create_scene_run(project_id: uuid.UUID, payload: SceneRunCreate, db: DbSessi
         narrative_version_id=storyboard.narrative_version_id,
         status="prepared", authority_epoch=1, created_by_user_id=user.id,
         environment_layout_snapshot=(location.layout_map or {}) if location else {},
+        environment_context_snapshot=({
+            "schema_version": 1,
+            "location": {
+                "id": str(location.id), "name": location.name,
+                "description": location.description, "environment_type": location.environment_type,
+                "time_period": location.time_period, "visual_notes": location.visual_notes,
+            },
+            "condition_presets": location.condition_presets or [],
+            "selected_conditions": scene.environment_conditions or {},
+            "background_activity_profiles": location.background_activity_profiles or [],
+            "environment_elements": location.environment_elements or [],
+            "layout_map": location.layout_map or {},
+        } if location else {
+            "schema_version": 1, "location": None,
+            "selected_conditions": scene.environment_conditions or {},
+            "condition_presets": [], "background_activity_profiles": [],
+            "environment_elements": [], "layout_map": {},
+        }),
     )
     db.add(run)
     db.flush()
