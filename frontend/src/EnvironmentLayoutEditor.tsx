@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState, type PointerEvent } from "react";
 
 type ElementRecord = { id: string; name: string; type: string; description?: string; scale?: string };
 type PlacedElement = { id: string; catalog_element_id: string; name: string; x: number; y: number; width: number; height: number; rotation: number };
@@ -38,7 +38,7 @@ export default function EnvironmentLayoutEditor({ elementsJson, layoutJson, onEl
     onElementsChange(JSON.stringify(catalog.filter(item => item.id !== selected.catalog_element_id), null, 2));
     setSelectedId(null);
   };
-  const onPointerMove = (event: React.PointerEvent<SVGSVGElement>) => {
+  const onPointerMove = (event: PointerEvent<SVGSVGElement>) => {
     if (!drag.current || drag.current.pointerId !== event.pointerId) return;
     const rect = event.currentTarget.getBoundingClientRect();
     const dx = (event.clientX - drag.current.startX) / rect.width * 100;
