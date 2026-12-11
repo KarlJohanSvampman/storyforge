@@ -194,7 +194,7 @@ def _storyboard_detail(db: Session, storyboard: Storyboard) -> StoryboardDetail:
             id=scene.id, scene_order=scene.scene_order, title=scene.title,
             summary=scene.summary, requirements=scene.requirements,
             estimated_duration_seconds=scene.estimated_duration_seconds,
-            location_id=scene.location_id, location_name=location.name if location else None,
+            location_id=scene.location_id, environment_conditions=scene.environment_conditions or {}, location_name=location.name if location else None,
             episode_id=scene.episode_id, episode_title=episode.title if episode else None,
             season_number=season.season_number if season else None,
             episode_number=episode.episode_number if episode else None,
@@ -329,7 +329,7 @@ def create_location(project_id: uuid.UUID, payload: LocationCreate, db: DbSessio
         project_id=project_id, name=payload.name, description=payload.description,
         environment_type=payload.environment_type, time_period=payload.time_period,
         visual_notes=payload.visual_notes, background_activity_profiles=payload.background_activity_profiles,
-        created_by_user_id=user.id,
+        condition_presets=payload.condition_presets, created_by_user_id=user.id,
     )
     db.add(location)
     db.commit()
@@ -512,7 +512,7 @@ def create_scene(project_id: uuid.UUID, payload: StoryboardSceneCreate, db: DbSe
         scene_order=next_order, title=payload.title,
         summary=payload.summary, requirements=payload.requirements,
         estimated_duration_seconds=payload.estimated_duration_seconds,
-        location_id=payload.location_id, created_by_user_id=user.id,
+        location_id=payload.location_id, environment_conditions=payload.environment_conditions, created_by_user_id=user.id,
     )
     db.add(scene)
     db.flush()
