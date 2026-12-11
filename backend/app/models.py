@@ -365,6 +365,8 @@ class ProjectLocation(Base):
     visual_notes: Mapped[str] = mapped_column(Text, default="", nullable=False)
     background_activity_profiles: Mapped[list] = mapped_column(JSON, default=list, nullable=False)
     condition_presets: Mapped[list] = mapped_column(JSON, default=list, nullable=False)
+    environment_elements: Mapped[list] = mapped_column(JSON, default=list, nullable=False)
+    layout_map: Mapped[dict] = mapped_column(JSON, default=dict, nullable=False)
     status: Mapped[str] = mapped_column(String(20), default="active", nullable=False)
     created_by_user_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("users.id", ondelete="RESTRICT"), nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

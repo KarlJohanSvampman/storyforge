@@ -431,6 +431,8 @@ class LocationCreate(BaseModel):
     visual_notes: str = Field(default="", max_length=10000)
     background_activity_profiles: list[dict[str, Any]] = Field(default_factory=list, max_length=30)
     condition_presets: list[dict[str, Any]] = Field(default_factory=list, max_length=50)
+    environment_elements: list[dict[str, Any]] = Field(default_factory=list, max_length=300)
+    layout_map: dict[str, Any] = Field(default_factory=dict)
 
     @field_validator("name", "description", "environment_type", "time_period", "visual_notes")
     @classmethod
@@ -453,6 +455,8 @@ class LocationUpdate(BaseModel):
     visual_notes: str | None = Field(default=None, max_length=10000)
     background_activity_profiles: list[dict[str, Any]] | None = Field(default=None, max_length=30)
     condition_presets: list[dict[str, Any]] | None = Field(default=None, max_length=50)
+    environment_elements: list[dict[str, Any]] | None = Field(default=None, max_length=300)
+    layout_map: dict[str, Any] | None = None
     status: Literal["active", "archived"] | None = None
 
     @field_validator("name", "description", "environment_type", "time_period", "visual_notes")
@@ -478,6 +482,8 @@ class LocationRead(BaseModel):
     visual_notes: str
     background_activity_profiles: list[dict[str, Any]] = Field(default_factory=list)
     condition_presets: list[dict[str, Any]] = Field(default_factory=list)
+    environment_elements: list[dict[str, Any]] = Field(default_factory=list)
+    layout_map: dict[str, Any] = Field(default_factory=dict)
     status: str
     created_by_user_id: uuid.UUID
     created_at: datetime

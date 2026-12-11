@@ -103,7 +103,7 @@ type ProjectCharacter = {
 type ProjectLocation = {
   id: string; project_id: string; name: string; description: string;
   environment_type: string; time_period: string; visual_notes: string;
-  background_activity_profiles: Array<Record<string, unknown>>; condition_presets: Array<Record<string, unknown>>; status: string;
+  background_activity_profiles: Array<Record<string, unknown>>; condition_presets: Array<Record<string, unknown>>; environment_elements: Array<Record<string, unknown>>; layout_map: Record<string, unknown>; status: string;
   created_by_user_id: string; created_at: string; updated_at: string;
 };
 type CharacterEditDraft = {
@@ -111,7 +111,7 @@ type CharacterEditDraft = {
 };
 type LocationEditDraft = {
   name: string; description: string; environment_type: string; time_period: string; visual_notes: string;
-  background_activity_profiles: string; condition_presets: string;
+  background_activity_profiles: string; condition_presets: string; environment_elements: string; layout_map: string;
 };
 type StoryboardEpisode = {
   id: string; season_id: string; episode_number: number; title: string;
@@ -856,6 +856,8 @@ function WorkspaceApp() {
       visual_notes: location.visual_notes,
       background_activity_profiles: JSON.stringify(location.background_activity_profiles || [], null, 2),
       condition_presets: JSON.stringify(location.condition_presets || [], null, 2),
+      environment_elements: JSON.stringify(location.environment_elements || [], null, 2),
+      layout_map: JSON.stringify(location.layout_map || { width: 100, height: 100, units: "relative", elements: [] }, null, 2),
     };
   }
 
@@ -935,6 +937,8 @@ function WorkspaceApp() {
           visual_notes: edit.visual_notes,
           background_activity_profiles: parseBackgroundActivityProfiles(edit.background_activity_profiles),
           condition_presets: parseBackgroundActivityProfiles(edit.condition_presets),
+          environment_elements: parseBackgroundActivityProfiles(edit.environment_elements),
+          layout_map: JSON.parse(edit.layout_map || "{}"),
         }),
       });
       setStoryboard(current => current ? {
@@ -2616,6 +2620,10 @@ function WorkspaceApp() {
                                         <small className="muted-note">Presets vary conditions without changing permanent environment identity or layout.</small>
                                         <label>Background activity profiles (JSON)<textarea rows={8} value={edit.background_activity_profiles} onChange={event => setLocationEdits(current => ({ ...current, [location.id]: { ...edit, background_activity_profiles: event.target.value } }))} spellCheck={false} /></label>
                                         <small className="muted-note">Profiles describe situational activity such as a normal mall day, weekend crowds, an emergency evacuation or a war zone. They do not change the permanent environment.</small>
+                                        <label>Environment elements (JSON)<textarea rows={9} value={edit.environment_elements} onChange={event => setLocationEdits(current => ({ ...current, [location.id]: { ...edit, environment_elements: event.target.value } }))} spellCheck={false} /></label>
+                                        <small className="muted-note">Reusable set pieces and props: buildings, furniture, signs, fixtures, entrances, exits and landmarks. Give each element an id, name, description, type, scale and optional reference URLs.</small>
+                                        <label>Top-down layout map (JSON)<textarea rows={9} value={edit.layout_map} onChange={event => setLocationEdits(current => ({ ...current, [location.id]: { ...edit, layout_map: event.target.value } }))} spellCheck={false} /></label>
+                                        <small className="muted-note">Store a stable 2D plan with width, height, units and positioned elements. Coordinates are normalized (0–100) so the layout can later be rendered as an interactive map and reused across scenes.</small>
                                         <div className="story-bible-edit-actions">
                                           <button className="secondary-button" type="submit" disabled={loading || !edit.name.trim()}>Save profile</button>
                                           <button className="quiet-button" type="button" onClick={() => setLocationEdits(current => { const next = { ...current }; delete next[location.id]; return next; })}>Reset draft</button>
