@@ -69,6 +69,7 @@ export default function ProductionStudio({ projectId, phase, scenes, members, cu
   const [sequences, setSequences] = useState<EditSequence[]>([]);
   const [renderedVideoSources, setRenderedVideoSources] = useState<RenderedVideoSource[]>([]);
   const [selectedRunId, setSelectedRunId] = useState("");
+  const [studioTab, setStudioTab] = useState<"Set" | "Performance" | "AI generation" | "Edit">("Set");
   const [selectedTakeId, setSelectedTakeId] = useState("");
   const [selectedSequenceId, setSelectedSequenceId] = useState("");
   const [sceneId, setSceneId] = useState("");
@@ -526,6 +527,14 @@ export default function ProductionStudio({ projectId, phase, scenes, members, cu
     {error && <div className="casting-alert error">{error}</div>}
     {notice && <div className="casting-alert success">{notice}</div>}
 
+    <div className="studio-subtabs" role="tablist" aria-label="Studio workspace">
+      {(["Set", "Performance", "AI generation", "Edit"] as const).map(tab => (
+        <button key={tab} type="button" role="tab" aria-selected={studioTab === tab}
+          className={studioTab === tab ? "studio-subtab active" : "studio-subtab"}
+          onClick={() => setStudioTab(tab)}>{tab}</button>
+      ))}
+    </div>
+    {studioTab === "Set" && <>
     <div className="production-workspace-grid">
       <section className="production-panel">
         <div className="casting-panel-heading"><div><div className="section-kicker">M2.1 · SCENE RUNTIME</div><h3>Scene runs</h3></div><Activity size={17} /></div>
@@ -566,6 +575,8 @@ export default function ProductionStudio({ projectId, phase, scenes, members, cu
       </section>
     </div>
 
+    </>}
+    {studioTab === "Performance" && <>
     {selectedRun && <MotionCaptureSetup projectId={projectId} sceneRunId={selectedRun.id} castMembers={selectedRun.cast_members} productionAssets={productionAssets} />}
 
     {selectedRun && <BodyMotionTestPanel castMembers={selectedRun.cast_members} productionAssets={productionAssets} />}
@@ -574,9 +585,10 @@ export default function ProductionStudio({ projectId, phase, scenes, members, cu
 
     {selectedRun && <PerformanceComposer projectId={projectId} sceneRunId={selectedRun.id} castMembers={selectedRun.cast_members} productionAssets={productionAssets} editable={writable} />}
 
-    {selectedRun && <AIShotPackagePanel projectId={projectId} sceneRunId={selectedRun.id} castMembers={selectedRun.cast_members} editable={writable} />}
+    </>}
+    {studioTab === "AI generation" && selectedRun && <AIShotPackagePanel projectId={projectId} sceneRunId={selectedRun.id} castMembers={selectedRun.cast_members} editable={writable} />}
 
-    {selectedRun && <section className="production-panel production-cast-runtime">
+    {studioTab === "Set" && selectedRun && <section className="production-panel production-cast-runtime">
       <div className="casting-panel-heading"><div><div className="section-kicker">CAST MEMBER INSTANCES</div><h3>Who is performing each role?</h3></div><UserRound size={17} /></div>
 
       <section className="production-panel production-people-markers">
@@ -660,7 +672,7 @@ export default function ProductionStudio({ projectId, phase, scenes, members, cu
       })}
     </section>}
 
-    <div className="production-workspace-grid production-lower-grid">
+    {studioTab === "Performance" && <div className="production-workspace-grid production-lower-grid">
       <section className="production-panel">
         <div className="casting-panel-heading"><div><div className="section-kicker">M2.2 · PERFORMANCE RECORDING</div><h3>Takes & event stream</h3></div><Video size={17} /></div>
         <label className="production-select-label">Scene run<select value={selectedRunId} onChange={event => setSelectedRunId(event.target.value)}><option value="">Choose run</option>{runs.map(run => <option key={run.id} value={run.id}>{run.scene_title} · {run.id.slice(0,8)}</option>)}</select></label>
@@ -731,6 +743,8 @@ export default function ProductionStudio({ projectId, phase, scenes, members, cu
         {!selectedTake && <p className="muted-note">Start a scene run, then start a take. Append ordered events and finalize it before selecting it for editing.</p>}
       </section>
 
+    </div>}
+    {studioTab === "Edit" && <div className="production-workspace-grid production-lower-grid">
       <section className="production-panel">
         <div className="casting-panel-heading"><div><div className="section-kicker">M3 · NON-DESTRUCTIVE EDITING</div><h3>Assembly timeline</h3></div><Film size={17} /></div>
         {writable && <form className="production-inline-form" onSubmit={createSequence}>
@@ -820,6 +834,6 @@ export default function ProductionStudio({ projectId, phase, scenes, members, cu
           </div>}
         </>}
       </section>
-    </div>
+    </div>}
   </section>;
 }
