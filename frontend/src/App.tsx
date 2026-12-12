@@ -1817,6 +1817,7 @@ function WorkspaceApp() {
             <section className="workspace-view">
               <button className="back-button" onClick={showProjects}><ArrowLeft size={15} /> All projects</button>
               {error && <div className="error-banner">{error}</div>}
+              {projectTab === "Overview" && <>
               <div className="detail-hero">
                 <div className="eyebrow"><span className="eyebrow-line" /> PROJECT WORKSPACE</div>
                 <div className="detail-meta"><span>{selectedProject.format === "tv_series" ? "TV series" : "Movie"}</span><span>{selectedProject.category === "documentary" ? "Documentary" : "Fiction"}</span><span>{selectedProject.genre || "No genre / subject"}</span><span>{selectedProject.visibility}</span><span>Created {new Date(selectedProject.created_at).toLocaleDateString()}</span></div>
@@ -1833,6 +1834,7 @@ function WorkspaceApp() {
                 </div>
               </div>
 
+              </>}
               <nav className="project-primary-tabs" aria-label="Project workspace">
                 {([
                   ["Overview", true],
