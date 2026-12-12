@@ -472,6 +472,7 @@ function WorkspaceApp() {
         ? await api<DocumentaryProduction>(`/api/projects/${projectId}/documentary/production`)
         : null;
       setSelectedProject(detail);
+      setProjectTab(detail.current_phase === "production" ? "Studio" : currentStoryboard ? "Storyboard" : "Story");
       setDocumentaryResearch(currentResearch);
       setDocumentaryProduction(currentProduction);
       setResearchSourceTitle(""); setResearchSourceType("article");
