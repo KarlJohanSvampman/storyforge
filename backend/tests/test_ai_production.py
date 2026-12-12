@@ -305,3 +305,44 @@ def test_provider_generation_brief_keeps_environment_activity_and_blocking_separ
     assert '"Mara"' in sections["principal_character_identity"]
     assert "Station alarm" in sections["sound_and_audio_references"]
     assert "do not reduce it to crowd density" in brief["prompt_text"]
+
+
+
+def test_ai_worker_receives_provider_ready_generation_request():
+    from app.ai_production_jobs import _provider_generation_request
+
+    manifest = {
+        "shot": {"prompt": "A cinematic wide shot.", "duration_ms": 4000},
+        "generation": {"requested_output": "photorealistic_live_action_video"},
+        "generation_brief": {
+            "prompt_text": "PRODUCTION INSTRUCTIONS\\nPreserve the scene context.",
+            "sections": {"selected_background_activity": "Passengers board a train."},
+            "instructions": ["Keep extras distinct from principal characters."],
+        },
+        "environment": {"context_snapshot": {"location": {"name": "Central Station"}}},
+        "characters": [{"story_character": {"name": "Mara"}}],
+        "scene_blocking": {"people_markers": [{"type": "crowd", "count": 12}]},
+        "continuity": {"previous_shot_references": [{"sha256": "abc"}]},
+        "audio": {"reference_assets": [{"download_url": "/signed/audio"}]},
+        "production_assets": [{"id": "prop-1"}],
+        "performances": [{"body": {"id": "take-1"}}],
+        "previs": [{"id": "previs-1"}],
+    }
+
+    request = _provider_generation_request(manifest)
+    assert request["schema"] == "storyforge.provider-generation-request"
+    assert request["prompt_text"] == manifest["generation_brief"]["prompt_text"]
+    assert request["sections"]["selected_background_activity"] == "Passengers board a train."
+    assert request["environment"] == manifest["environment"]
+    assert request["characters"] == manifest["characters"]
+    assert request["scene_blocking"] == manifest["scene_blocking"]
+    assert request["continuity"] == manifest["continuity"]
+    assert request["audio"] == manifest["audio"]
+    assert request["performances"] == manifest["performances"]
+
+
+def test_ai_worker_generation_request_supports_legacy_packages():
+    from app.ai_production_jobs import _provider_generation_request
+
+    request = _provider_generation_request({"shot": {"prompt": "Legacy shot prompt."}})
+    assert request["prompt_text"] == "Legacy shot prompt."
