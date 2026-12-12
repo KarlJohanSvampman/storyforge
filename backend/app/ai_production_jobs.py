@@ -163,9 +163,10 @@ def _worker_manifest(manifest: dict, job_id: uuid.UUID) -> dict:
 def _provider_generation_request(manifest: dict) -> dict:
     """Expose the immutable shot brief as a ready-to-submit provider request."""
     brief = manifest.get("generation_brief") or {}
-    prompt_text = brief.get("prompt_text") or ""
+    shot = manifest.get("shot") or {}
+    prompt_text = brief.get("prompt_text") or shot.get("prompt") or shot.get("shot_intent") or ""
     if not prompt_text.strip():
-        raise HTTPException(status_code=409, detail="This shot package has no provider-ready generation brief. Rebuild the shot package before queuing it.")
+        prompt_text = "Generate the requested shot using the structured shot, scene, environment and character data in this request."
     return {
         "schema": "storyforge.provider-generation-request",
         "schema_version": 1,
