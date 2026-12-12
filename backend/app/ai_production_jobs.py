@@ -160,6 +160,31 @@ def _worker_manifest(manifest: dict, job_id: uuid.UUID) -> dict:
     return result
 
 
+def _provider_generation_request(manifest: dict) -> dict:
+    """Expose the immutable shot brief as a ready-to-submit provider request."""
+    brief = manifest.get("generation_brief") or {}
+    prompt_text = brief.get("prompt_text") or ""
+    if not prompt_text.strip():
+        raise HTTPException(status_code=409, detail="This shot package has no provider-ready generation brief. Rebuild the shot package before queuing it.")
+    return {
+        "schema": "storyforge.provider-generation-request",
+        "schema_version": 1,
+        "prompt_text": prompt_text,
+        "sections": brief.get("sections") or {},
+        "instructions": brief.get("instructions") or [],
+        "shot": manifest.get("shot") or {},
+        "generation": manifest.get("generation") or {},
+        "environment": manifest.get("environment") or {},
+        "characters": manifest.get("characters") or [],
+        "scene_blocking": manifest.get("scene_blocking") or {},
+        "continuity": manifest.get("continuity") or {},
+        "audio": manifest.get("audio") or {},
+        "production_assets": manifest.get("production_assets") or [],
+        "performances": manifest.get("performances") or [],
+        "previs": manifest.get("previs") or [],
+    }
+
+
 def _media_file(kind: str, resource_id: uuid.UUID, job: AIProductionJob, db: Session) -> tuple[Path, str, str]:
     if kind == "production_asset":
         row = db.scalar(select(ProductionAsset).where(ProductionAsset.id == resource_id, ProductionAsset.project_id == job.project_id))
@@ -294,10 +319,14 @@ def claim_ai_production_job(db: DbSession, x_storyforge_worker_token: str | None
     package.status = "processing"
     db.commit()
     db.refresh(row)
+    worker_manifest = _worker_manifest(package.manifest_json, row.id)
+    generation_request = _provider_generation_request(worker_manifest)
+    generation_request["source_manifest_sha256"] = package.manifest_sha256
     return {"job": _read(row), "package": {
         "id": str(package.id), "revision": package.revision,
         "manifest_sha256": package.manifest_sha256,
-        "manifest": _worker_manifest(package.manifest_json, row.id),
+        "manifest": worker_manifest,
+        "generation_request": generation_request,
     }, "media_base_url": os.getenv("STORYFORGE_PUBLIC_BASE_URL", "").rstrip("/") or None}
 
 
