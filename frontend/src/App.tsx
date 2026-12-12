@@ -293,6 +293,7 @@ function WorkspaceApp() {
   const [currentUser, setCurrentUser] = useState<CurrentUser | null>(null);
   const [projects, setProjects] = useState<Project[]>([]);
   const [view, setView] = useState<"overview" | "projects" | "detail">("overview");
+  const [projectTab, setProjectTab] = useState<"Overview" | "Story" | "Storyboard" | "Studio" | "Release">("Overview");
   const [selectedProject, setSelectedProject] = useState<ProjectDetail | null>(null);
   const [contributions, setContributions] = useState<Contribution[]>([]);
   const [selectedContribution, setSelectedContribution] = useState<ContributionDetail | null>(null);
@@ -1832,7 +1833,20 @@ function WorkspaceApp() {
                 </div>
               </div>
 
+              <nav className="project-primary-tabs" aria-label="Project workspace">
+                {([
+                  ["Overview", true],
+                  ["Story", true],
+                  ["Storyboard", !!storyboard || selectedProject.current_phase === "storyboard"],
+                  ["Studio", !!storyboard && selectedProject.current_phase !== "development"],
+                  ["Release", !!storyboard && selectedProject.current_phase === "production"],
+                ] as const).filter(([, available]) => available).map(([tab]) => (
+                  <button key={tab} type="button" className={projectTab === tab ? "project-primary-tab active" : "project-primary-tab"}
+                    aria-current={projectTab === tab ? "page" : undefined} onClick={() => setProjectTab(tab)}>{tab}</button>
+                ))}
+              </nav>
 
+              {projectTab === "Story" && <>
               {selectedProject.category === "documentary" && documentaryResearch && (
                 <section className="documentary-research-section">
                   <div className="section-heading contribution-heading">
@@ -2420,6 +2434,9 @@ function WorkspaceApp() {
                   </section>
                 )}
 
+              </>}
+
+              {projectTab === "Storyboard" && <>
               {(selectedProject.current_phase === "storyboard" || storyboard !== null) && (
                 <section className="storyboard-section">
                   <div className="section-heading contribution-heading">
@@ -2887,6 +2904,9 @@ function WorkspaceApp() {
                 </section>
               )}
 
+              </>}
+
+              {projectTab === "Studio" && <>
               {storyboard && selectedProject.current_phase !== "development" && (
                 <CastingWorkspace
                   projectId={selectedProject.id}
@@ -2909,10 +2929,16 @@ function WorkspaceApp() {
                 />
               )}
 
+              </>}
+
+              {projectTab === "Release" && <>
               <ProjectCredits projectId={selectedProject.id} />
               {storyboard && selectedProject.current_phase === "production" && <ProjectPublication projectId={selectedProject.id} storyboardId={storyboard.id} canPublish={myMembership?.role === "owner"} />}
               <ProjectShowcaseSettings projectId={selectedProject.id} canManage={myMembership?.role === "owner"} />
 
+              </>}
+
+              {projectTab === "Story" && <>
               <section className="contributions-section">
                 <div className="section-heading contribution-heading">
                   <div><div className="section-kicker">THE STORY TAKES SHAPE</div><h2>Contributions <span className="contribution-count">{contributions.length}</span></h2></div>
@@ -2966,7 +2992,7 @@ function WorkspaceApp() {
                     </div>
                   </div>
                 )}
-              </section>
+              </>}
             </section>
           )}
           <footer className="footer"><span>STORYFORGE COLLECTIVE</span><span><a href="/creator-settings">Creator profile</a> · Built together, one story at a time.</span></footer>
