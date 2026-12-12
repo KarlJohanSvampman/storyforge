@@ -1625,3 +1625,40 @@ a { color: inherit; text-decoration: none; }
   .studio-subtabs { margin: 12px 0 17px; }
   .studio-subtab { padding: 9px 11px; }
 }
+
+
+/* Compact project-level navigation: one primary row, contextual sub-tabs only inside tools. */
+.project-primary-tabs {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  overflow-x: auto;
+  margin: 20px 0 25px;
+  padding: 8px 0 10px;
+  border-bottom: 1px solid var(--line);
+  background: #171916;
+}
+.project-primary-tab {
+  flex: 0 0 auto;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: #92988a;
+  padding: 10px 15px;
+  font-size: 11px;
+  cursor: pointer;
+}
+.project-primary-tab:hover { color: #e4e9d8; background: #242a20; }
+.project-primary-tab.active {
+  color: #e0e9c8;
+  background: #303a27;
+  box-shadow: inset 0 -2px 0 var(--accent);
+}
+.project-primary-tabs + .studio-subtabs { margin-top: 0; }
+@media (max-width: 640px) {
+  .project-primary-tabs { margin: 12px 0 18px; }
+  .project-primary-tab { padding: 9px 12px; }
+}
