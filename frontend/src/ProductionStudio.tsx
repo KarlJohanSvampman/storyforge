@@ -534,6 +534,18 @@ export default function ProductionStudio({ projectId, phase, scenes, members, cu
           onClick={() => setStudioTab(tab)}>{tab}</button>
       ))}
     </div>
+    {(studioTab === "Performance" || studioTab === "AI generation") && (
+      <div className="production-panel production-scene-context">
+        <label className="production-select-label">
+          Scene run
+          <select value={selectedRunId} onChange={event => setSelectedRunId(event.target.value)}>
+            <option value="">Choose a scene run…</option>
+            {runs.map(run => <option key={run.id} value={run.id}>{run.scene_title} · {run.status}</option>)}
+          </select>
+        </label>
+        {selectedRun && <p className="muted-note">Working on <strong>{selectedRun.scene_title}</strong> · {selectedRun.status}</p>}
+      </div>
+    )}
     {studioTab === "Set" && <>
     <div className="production-workspace-grid">
       <section className="production-panel">
@@ -577,6 +589,7 @@ export default function ProductionStudio({ projectId, phase, scenes, members, cu
 
     </>}
     {studioTab === "Performance" && <>
+    {!selectedRun && <div className="production-viewport-empty"><Clapperboard size={24} /><span>Choose a scene run above, or prepare one in Set, to work on performances.</span></div>}
     {selectedRun && <MotionCaptureSetup projectId={projectId} sceneRunId={selectedRun.id} castMembers={selectedRun.cast_members} productionAssets={productionAssets} />}
 
     {selectedRun && <BodyMotionTestPanel castMembers={selectedRun.cast_members} productionAssets={productionAssets} />}
@@ -586,7 +599,9 @@ export default function ProductionStudio({ projectId, phase, scenes, members, cu
     {selectedRun && <PerformanceComposer projectId={projectId} sceneRunId={selectedRun.id} castMembers={selectedRun.cast_members} productionAssets={productionAssets} editable={writable} />}
 
     </>}
-    {studioTab === "AI generation" && selectedRun && <AIShotPackagePanel projectId={projectId} sceneRunId={selectedRun.id} castMembers={selectedRun.cast_members} editable={writable} />}
+    {studioTab === "AI generation" && (selectedRun
+      ? <AIShotPackagePanel projectId={projectId} sceneRunId={selectedRun.id} castMembers={selectedRun.cast_members} editable={writable} />
+      : <div className="production-viewport-empty"><Clapperboard size={24} /><span>Choose a scene run above, or prepare one in Set, before creating AI shot packages.</span></div>)}}
 
     {studioTab === "Set" && selectedRun && <section className="production-panel production-cast-runtime">
       <div className="casting-panel-heading"><div><div className="section-kicker">CAST MEMBER INSTANCES</div><h3>Who is performing each role?</h3></div><UserRound size={17} /></div>
