@@ -160,6 +160,12 @@ export default function ProductionStudio({ projectId, phase, scenes, members, cu
   const writable = canManage && phase === "production";
 
   useEffect(() => {
+    const sceneTakes = takes.filter(take => take.scene_run_id === selectedRunId);
+    if (selectedTake?.scene_run_id === selectedRunId) return;
+    setSelectedTakeId(sceneTakes[0]?.id || "");
+  }, [selectedRunId, takes, selectedTake?.scene_run_id]);
+
+  useEffect(() => {
     let alive = true;
     setIsPlaying(false); setPlayheadMs(0); setReplayData(null);
     if (!selectedTake || !["finalized", "selected"].includes(selectedTake.status)) return;
@@ -690,8 +696,7 @@ export default function ProductionStudio({ projectId, phase, scenes, members, cu
     {studioTab === "Performance" && <div className="production-workspace-grid production-lower-grid">
       <section className="production-panel">
         <div className="casting-panel-heading"><div><div className="section-kicker">M2.2 · PERFORMANCE RECORDING</div><h3>Takes & event stream</h3></div><Video size={17} /></div>
-        <label className="production-select-label">Scene run<select value={selectedRunId} onChange={event => setSelectedRunId(event.target.value)}><option value="">Choose run</option>{runs.map(run => <option key={run.id} value={run.id}>{run.scene_title} · {run.id.slice(0,8)}</option>)}</select></label>
-        <label className="production-select-label">Take<select value={selectedTakeId} onChange={event => setSelectedTakeId(event.target.value)}><option value="">Choose take</option>{takes.map(take => <option key={take.id} value={take.id}>Take {take.take_number} · {take.status} · {take.duration_ms ?? "—"} ms</option>)}</select></label>
+        <label className="production-select-label">Take<select value={selectedTakeId} onChange={event => setSelectedTakeId(event.target.value)} disabled={!selectedRun}><option value="">Choose take</option>{takes.filter(take => take.scene_run_id === selectedRunId).map(take => <option key={take.id} value={take.id}>Take {take.take_number} · {take.status} · {take.duration_ms ?? "—"} ms</option>)}</select></label>
         {selectedRun?.status === "running" && writable && <div className="production-inline-form">
           <input value={takeTitle} onChange={event => setTakeTitle(event.target.value)} aria-label="Take title" placeholder="Take title"/>
           <button className="secondary-button" disabled={busy || !takeTitle.trim()} onClick={createTake}><Plus size={12}/> Start take</button>
