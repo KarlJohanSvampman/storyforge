@@ -1662,3 +1662,95 @@ a { color: inherit; text-decoration: none; }
   .project-primary-tabs { margin: 12px 0 18px; }
   .project-primary-tab { padding: 9px 12px; }
 }
+
+
+/* Compact contextual disclosures in the production studio */
+.production-tool-stack {
+  display: grid;
+  gap: 9px;
+  margin-top: 12px;
+}
+.production-tool-disclosure {
+  min-width: 0;
+  border: 1px solid #3c483a;
+  border-radius: 7px;
+  background: #1c241d;
+  overflow: clip;
+}
+.production-tool-disclosure > summary {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 48px;
+  padding: 10px 13px;
+  color: #e0e8d7;
+  cursor: pointer;
+  list-style: none;
+  user-select: none;
+}
+.production-tool-disclosure > summary::-webkit-details-marker { display: none; }
+.production-tool-disclosure > summary::before {
+  content: "+";
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  flex: 0 0 18px;
+  border: 1px solid #56634b;
+  border-radius: 50%;
+  color: #c4d58a;
+  font-size: 13px;
+  line-height: 1;
+}
+.production-tool-disclosure[open] > summary {
+  border-bottom: 1px solid #354134;
+  background: #222c23;
+}
+.production-tool-disclosure[open] > summary::before { content: "−"; }
+.production-tool-disclosure > summary strong {
+  flex: 0 0 auto;
+  font-size: 10px;
+  font-weight: 600;
+}
+.production-tool-disclosure > summary span {
+  min-width: 0;
+  color: #929e8c;
+  font-size: 9px;
+  line-height: 1.45;
+}
+.production-tool-disclosure > summary:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -3px;
+  border-radius: 6px;
+}
+.production-tool-disclosure > :not(summary) {
+  margin-left: 12px;
+  margin-right: 12px;
+}
+.production-tool-disclosure > .production-panel {
+  margin-top: 12px;
+  margin-bottom: 12px;
+}
+.production-tool-disclosure > .production-panel:last-child { margin-bottom: 12px; }
+.production-tool-disclosure > .production-tool-disclosure {
+  margin: 10px 12px;
+}
+.production-tool-disclosure > .runtime-cast-row {
+  margin-left: 12px;
+  margin-right: 12px;
+}
+.production-tool-disclosure .take-event-list {
+  margin-top: 10px;
+  margin-bottom: 12px;
+}
+@media (max-width: 640px) {
+  .production-tool-disclosure > summary {
+    align-items: flex-start;
+    flex-wrap: wrap;
+    gap: 6px 9px;
+    padding: 11px;
+  }
+  .production-tool-disclosure > summary::before { margin-top: 1px; }
+  .production-tool-disclosure > summary strong { flex: 1 1 calc(100% - 30px); }
+  .production-tool-disclosure > summary span { flex: 1 1 100%; padding-left: 27px; }
+}
