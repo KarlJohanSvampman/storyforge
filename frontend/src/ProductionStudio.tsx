@@ -665,7 +665,6 @@ export default function ProductionStudio({ projectId, phase, scenes, members, cu
         {selectedRun.status === "prepared" && writable && <button type="button" className="primary-button" disabled={busy} onClick={savePeopleMarkers}>Save scene markers</button>}
       </section>
       </details>
-      </details>
       <details className="production-tool-disclosure"><summary><strong>Cast & controller assignments</strong><span>{selectedRun.cast_members.length} cast {selectedRun.cast_members.length === 1 ? "member" : "members"} · configure who controls each role.</span></summary>
       {selectedRun.cast_members.length === 0 && <p className="muted-note">This scene has no character instances.</p>}
       {selectedRun.cast_members.map(instance => {
