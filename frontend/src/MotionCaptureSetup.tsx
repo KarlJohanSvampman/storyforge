@@ -62,7 +62,7 @@ function percent(value: number, extent: number): number {
   return Math.max(0, Math.min(100, 50 + value / extent * 100));
 }
 
-export default function MotionCaptureSetup({ projectId, sceneRunId, castMembers, productionAssets = [], activeCastMemberId, onSelectedCastMemberChange }: { projectId: string; sceneRunId: string; castMembers: CaptureCastMember[]; productionAssets?: SceneProductionAsset[]; activeCastMemberId?: string; onSelectedCastMemberChange?: (id: string) => void }) {
+export default function MotionCaptureSetup({ projectId, sceneRunId, castMembers, productionAssets = [], selectedCastMemberId, onSelectedCastMemberChange }: { projectId: string; sceneRunId: string; castMembers: CaptureCastMember[]; productionAssets?: SceneProductionAsset[]; selectedCastMemberId?: string; onSelectedCastMemberChange?: (id: string) => void }) {
   const [captureTakeId, setCaptureTakeId] = useState("");
   const [captureStatus, setCaptureStatus] = useState<"idle" | "recording" | "uploading">("idle");
   const [captureTakes, setCaptureTakes] = useState<CaptureTake[]>([]);
