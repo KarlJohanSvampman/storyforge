@@ -553,28 +553,32 @@ export default function ProductionStudio({ projectId, phase, scenes, members, cu
       </div>
     )}
     {studioTab === "Set" && <>
-    <div className="production-workspace-grid">
-      <section className="production-panel">
-        <div className="casting-panel-heading"><div><div className="section-kicker">M2.1 · SCENE RUNTIME</div><h3>Scene runs</h3></div><Activity size={17} /></div>
-        {writable && <form className="production-inline-form" onSubmit={createRun}>
+    <div className="production-set-toolbar">
+      <label className="production-select-label">
+        Active scene
+        <select value={selectedRunId} onChange={event => setSelectedRunId(event.target.value)}>
+          <option value="">Choose a scene run…</option>
+          {runs.map(run => <option key={run.id} value={run.id}>{run.scene_title} · {run.status}</option>)}
+        </select>
+      </label>
+      {writable && <form className="production-set-prepare" onSubmit={createRun}>
+        <label className="production-select-label">
+          Prepare scene
           <select value={sceneId} onChange={event => setSceneId(event.target.value)} aria-label="Choose storyboard scene">
-            <option value="">Choose a scene…</option>{scenes.map(scene => <option key={scene.id} value={scene.id}>{scene.title}</option>)}
+            <option value="">Choose storyboard scene…</option>
+            {scenes.map(scene => <option key={scene.id} value={scene.id}>{scene.title}</option>)}
           </select>
-          <button className="secondary-button" disabled={busy || !sceneId}><Plus size={13} /> Prepare run</button>
-        </form>}
-        <div className="production-run-list">
-          {runs.length === 0 && <p className="muted-note">No scene runs yet. Prepare a scene to create its cast-member instances.</p>}
-          {runs.map(run => <button type="button" className={`production-run-row ${run.id === selectedRunId ? "selected" : ""}`} key={run.id} onClick={() => setSelectedRunId(run.id)}>
-            <span><strong>{run.scene_title} · {run.id.slice(0,8)}</strong><small>{run.cast_members.length} cast instances · {new Date(run.created_at).toLocaleString()}</small></span>
-            <span className={`production-status ${run.status}`}>{run.status}</span>
-          </button>)}
-        </div>
-      </section>
+        </label>
+        <button className="secondary-button" disabled={busy || !sceneId}><Plus size={13} /> Prepare run</button>
+      </form>}
+      {selectedRun && <span className={`production-status ${selectedRun.status}`}>{selectedRun.status}</span>}
+    </div>
 
-      <section className="production-panel production-runtime-panel">
-        <div className="casting-panel-heading"><div><div className="section-kicker">LIVE SET</div><h3>{selectedRun?.scene_title || "Select a scene run"}</h3></div><Camera size={17} /></div>
-        {selectedRun ? <>
-          <ThreeSceneViewport castMembers={selectedRun.cast_members} productionAssets={productionAssets} sceneLocationId={selectedRun.location_id} sceneTitle={selectedRun.scene_title} cameraPreset={cameraPreset} replayEvents={selectedTake?.scene_run_id === selectedRun.id ? (selectedTake.status === "recording" ? selectedTake.events : replayData?.events || selectedTake.events) : []} playheadMs={playheadMs} onCameraSnapshot={captureCameraSnapshot} cameraTrackOverride={cameraTrackOverride && cameraTrackOverride.takeId === selectedTake?.id ? cameraTrackOverride.keyframes : undefined} />
+    <section className="production-panel production-runtime-panel production-set-viewport">
+      <div className="casting-panel-heading"><div><div className="section-kicker">LIVE SET · SCENE VIEWPORT</div><h3>{selectedRun?.scene_title || "Select a scene run"}</h3></div><Camera size={17} /></div>
+      {selectedRun ? <>
+        <ThreeSceneViewport castMembers={selectedRun.cast_members} productionAssets={productionAssets} sceneLocationId={selectedRun.location_id} sceneTitle={selectedRun.scene_title} cameraPreset={cameraPreset} replayEvents={selectedTake?.scene_run_id === selectedRun.id ? (selectedTake.status === "recording" ? selectedTake.events : replayData?.events || selectedTake.events) : []} playheadMs={playheadMs} onCameraSnapshot={captureCameraSnapshot} cameraTrackOverride={cameraTrackOverride && cameraTrackOverride.takeId === selectedTake?.id ? cameraTrackOverride.keyframes : undefined} />
+        <div className="production-set-viewport-tools">
           <label className="production-camera-select">Virtual camera<select value={cameraPreset} disabled={selectedRun.status !== "running"} onChange={event => changeCamera(event.target.value as CameraPreset)}>
             <option value="wide">Wide master</option><option value="close">Close-up</option><option value="overhead">Overhead</option><option value="reverse">Reverse angle</option>
           </select></label>
@@ -589,10 +593,20 @@ export default function ProductionStudio({ projectId, phase, scenes, members, cu
             {writable && selectedRun.status === "paused" && <><button className="primary-button" disabled={busy} onClick={() => transitionRun("running")}><Play size={13} /> Resume</button><button className="quiet-button" disabled={busy} onClick={() => transitionRun("completed")}><Check size={13} /> Complete</button></>}
             {writable && selectedRun.status === "prepared" && <button className="quiet-button" disabled={busy} onClick={() => transitionRun("aborted")}>Abort</button>}
           </div>
-        </> : <div className="production-viewport-empty"><Clapperboard size={26} /><span>Choose or prepare a scene run to load the set.</span></div>}
-      </section>
-    </div>
+        </div>
+      </> : <div className="production-viewport-empty"><Clapperboard size={26} /><span>Choose or prepare a scene run to load the set.</span></div>}
+    </section>
 
+    <details className="production-tool-disclosure production-run-library">
+      <summary><strong>Scene run library</strong><span>{runs.length} prepared or recorded scene runs · switch or revisit a run.</span></summary>
+      <div className="production-run-list">
+        {runs.length === 0 && <p className="muted-note">No scene runs yet. Prepare a scene to create its cast-member instances.</p>}
+        {runs.map(run => <button type="button" className={`production-run-row ${run.id === selectedRunId ? "selected" : ""}`} key={run.id} onClick={() => setSelectedRunId(run.id)}>
+          <span><strong>{run.scene_title} · {run.id.slice(0,8)}</strong><small>{run.cast_members.length} cast instances · {new Date(run.created_at).toLocaleString()}</small></span>
+          <span className={`production-status ${run.status}`}>{run.status}</span>
+        </button>)}
+      </div>
+    </details>
     </>}
     {studioTab === "Performance" && <>
     {!selectedRun && <div className="production-viewport-empty"><Clapperboard size={24} /><span>Choose a scene run above, or prepare one in Set, to work on performances.</span></div>}
