@@ -610,11 +610,19 @@ export default function ProductionStudio({ projectId, phase, scenes, members, cu
     </>}
     {studioTab === "Performance" && <>
     {!selectedRun && <div className="production-viewport-empty"><Clapperboard size={24} /><span>Choose a scene run above, or prepare one in Set, to work on performances.</span></div>}
-    {selectedRun && <div className="production-tool-stack">
-      <details className="production-tool-disclosure"><summary><strong>Body motion capture</strong><span>Record full-body movement from a headset or tracked device.</span></summary><MotionCaptureSetup projectId={projectId} sceneRunId={selectedRun.id} castMembers={selectedRun.cast_members} productionAssets={productionAssets} /></details>
-      <details className="production-tool-disclosure"><summary><strong>Body tracking test</strong><span>Preview and validate body tracking before recording.</span></summary><BodyMotionTestPanel castMembers={selectedRun.cast_members} productionAssets={productionAssets} /></details>
-      <details className="production-tool-disclosure"><summary><strong>Face capture</strong><span>Capture facial expressions and performance data.</span></summary><FaceCapturePanel projectId={projectId} sceneRunId={selectedRun.id} castMembers={selectedRun.cast_members} productionAssets={productionAssets} /></details>
-      <details className="production-tool-disclosure" open><summary><strong>Compose performance</strong><span>Synchronize body, face and voice takes into one performance.</span></summary><PerformanceComposer projectId={projectId} sceneRunId={selectedRun.id} castMembers={selectedRun.cast_members} productionAssets={productionAssets} editable={writable} /></details>
+    {selectedRun && <div className="production-performance-workflow">
+      <details className="production-tool-disclosure production-capture-tools">
+        <summary><strong>Capture tools</strong><span>Record body and facial performances, or test tracking before a take.</span></summary>
+        <div className="production-capture-tools-grid">
+          <section><div className="section-kicker">BODY PERFORMANCE</div><MotionCaptureSetup projectId={projectId} sceneRunId={selectedRun.id} castMembers={selectedRun.cast_members} productionAssets={productionAssets} /></section>
+          <section><div className="section-kicker">LIVE BODY TEST · NO RECORDING</div><BodyMotionTestPanel castMembers={selectedRun.cast_members} productionAssets={productionAssets} /></section>
+          <section><div className="section-kicker">FACIAL PERFORMANCE</div><FaceCapturePanel projectId={projectId} sceneRunId={selectedRun.id} castMembers={selectedRun.cast_members} productionAssets={productionAssets} /></section>
+        </div>
+      </details>
+      <section className="production-performance-compose">
+        <div className="production-step-heading"><span>01</span><div><strong>Compose actor performance</strong><small>Choose finalized body and face takes, link voice or dialogue, then synchronize them on the scene timeline.</small></div></div>
+        <PerformanceComposer projectId={projectId} sceneRunId={selectedRun.id} castMembers={selectedRun.cast_members} productionAssets={productionAssets} editable={writable} />
+      </section>
     </div>}
 
     </>}
@@ -710,9 +718,9 @@ export default function ProductionStudio({ projectId, phase, scenes, members, cu
       </details>
     </section>}
 
-    {studioTab === "Performance" && <div className="production-workspace-grid production-lower-grid">
+    {studioTab === "Performance" && <div className="production-performance-takes">
       <section className="production-panel">
-        <div className="casting-panel-heading"><div><div className="section-kicker">M2.2 · PERFORMANCE RECORDING</div><h3>Takes & event stream</h3></div><Video size={17} /></div>
+        <div className="casting-panel-heading"><div><div className="section-kicker">02 · SCENE RECORDINGS</div><h3>Scene takes & playback</h3></div><Video size={17} /></div>
         <label className="production-select-label">Take<select value={selectedTakeId} onChange={event => setSelectedTakeId(event.target.value)} disabled={!selectedRun}><option value="">Choose take</option>{takes.filter(take => take.scene_run_id === selectedRunId).map(take => <option key={take.id} value={take.id}>Take {take.take_number} · {take.status} · {take.duration_ms ?? "—"} ms</option>)}</select></label>
         {selectedRun?.status === "running" && writable && <div className="production-inline-form">
           <input value={takeTitle} onChange={event => setTakeTitle(event.target.value)} aria-label="Take title" placeholder="Take title"/>
