@@ -749,6 +749,7 @@ export default function ProductionStudio({ projectId, phase, scenes, members, cu
             </div>
           </>}
 
+          <details className="production-tool-disclosure"><summary><strong>Event stream</strong><span>Append manual cues and inspect the recorded event log.</span></summary>
           {writable && selectedTake.status === "recording" && <form className="casting-form" onSubmit={recordEvent}>
             <div className="section-kicker">APPEND EVENT</div>
             <label>Event type<select value={eventType} onChange={event => setEventType(event.target.value as typeof eventType)}>
@@ -762,6 +763,7 @@ export default function ProductionStudio({ projectId, phase, scenes, members, cu
             <button type="button" className="primary-button" disabled={busy} onClick={finalizeTake}><Check size={13}/> Finalize take</button>
           </form>}
           <div className="take-event-list">{selectedTake.events.map(item => <div key={item.id}><small>{item.timestamp_ms} ms · #{item.sequence_number}</small><strong>{item.event_type}</strong><code>{JSON.stringify(item.payload)}</code></div>)}</div>
+          </details>
           {writable && selectedTake.status === "finalized" && <button className="primary-button" disabled={busy} onClick={() => chooseTake(selectedTake)}><Check size={13} /> Select take</button>}
         </>}
         {!selectedTake && <p className="muted-note">Start a scene run, then start a take. Append ordered events and finalize it before selecting it for editing.</p>}
