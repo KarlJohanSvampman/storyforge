@@ -72,19 +72,34 @@ export default function PerformanceComposer({projectId,sceneRunId,castMembers,pr
  function edit(item:Composition){setEditing(item);setCastId(item.cast_member_instance_id);setBodyId(item.body_take_id);setFaceId(item.facial_take_id);setVoiceAssetId(item.voice_asset_id||"");setDialogueElementId(item.dialogue_element_id||"");setBodyOffset(String(item.body_offset_ms));setFaceOffset(String(item.facial_offset_ms));setVoiceOffset(String(item.voice_offset_ms||0));setLabel(item.label)}
  return <section className="production-panel performance-composer">
   <div className="casting-panel-heading"><div><div className="section-kicker">M2.3.15 · PERFORMANCE COMPOSER</div><h3>Synchronize body, face & voice</h3></div><AudioLines size={18}/></div>
-  <p className="muted-note">Body, facial and optional voice recordings remain independent Actor performance assets. Align them on the scene-run clock, then save an immutable composition revision. Positive offsets delay a channel; negative offsets advance it.</p>
-  <VoiceBooth projectId={projectId} editable={editable} actorLabel={castMembers.find(member=>member.id===castId)?.character_name_snapshot||castMembers.find(member=>member.id===castId)?.character_name||"selected actor"} onSaved={asset=>{setVoiceAssets(current=>[asset,...current.filter(item=>item.id!==asset.id)]);setVoiceAssetId(asset.id);setNotice("Voice recording linked. Set its scene offset and save the synchronized composition.");}}/>
-  <div className="performance-composer-grid">
+  <p className="muted-note">Choose one actor and their finalized body and face takes. Add voice or dialogue only when needed; timing controls stay out of the way until you want to fine-tune synchronization.</p>
+  <div className="performance-composer-grid performance-composer-primary">
    <label>Actor / cast member<select value={castId} onChange={e=>{setCastId(e.target.value);setEditing(null)}}>{castMembers.map(c=><option key={c.id} value={c.id}>{c.character_name_snapshot||c.character_name||"Character"} · {c.actor_name_snapshot||c.actor_name||"Actor"}</option>)}</select></label>
    <label>Body take<select value={bodyId} onChange={e=>setBodyId(e.target.value)}><option value="">Choose finalized body take…</option>{bodies.map(t=><option key={t.id} value={t.id}>{t.title} · {ms(t.duration_ms)}</option>)}</select></label>
    <label>Facial take<select value={faceId} onChange={e=>setFaceId(e.target.value)}><option value="">Choose finalized facial take…</option>{faces.map(t=><option key={t.id} value={t.id}>{t.title} · {ms(t.duration_ms)}</option>)}</select></label>
+  </div>
+  <details className="production-tool-disclosure performance-optional-section">
+   <summary><strong>Voice & dialogue</strong><span>Add a voice recording or link a line from the current screenplay revision.</span></summary>
+   <div className="performance-optional-content">
+  <VoiceBooth projectId={projectId} editable={editable} actorLabel={castMembers.find(member=>member.id===castId)?.character_name_snapshot||castMembers.find(member=>member.id===castId)?.character_name||"selected actor"} onSaved={asset=>{setVoiceAssets(current=>[asset,...current.filter(item=>item.id!==asset.id)]);setVoiceAssetId(asset.id);setNotice("Voice recording linked. Set its scene offset and save the synchronized composition.");}}/>
+    <div className="performance-composer-grid">
    <label>Screenplay dialogue line (optional)<select value={dialogueElementId} onChange={e=>setDialogueElementId(e.target.value)}><option value="">No screenplay line linked</option>{actorDialogueLines.map(line=><option key={line.id} value={line.id}>{line.character_name_snapshot||"Character"} · {line.content.slice(0,90)} · Script r{line.script_revision_number}</option>)}</select></label>
    <label>Voice recording (optional)<select value={voiceAssetId} onChange={e=>setVoiceAssetId(e.target.value)}><option value="">No voice recording linked</option>{voiceAssets.map(asset=><option key={asset.id} value={asset.id}>{asset.title} · {ms(asset.duration_ms)}</option>)}</select></label>
+    </div>
+   </div>
+  </details>
+  <details className="production-tool-disclosure performance-optional-section">
+   <summary><strong>Timing & alignment</strong><span>Adjust channel offsets or give this composition a descriptive name.</span></summary>
+   <div className="performance-optional-content">
+    <div className="performance-composer-grid">
    <label>Body offset (ms)<input type="number" step="10" min="-3600000" max="3600000" value={bodyOffset} onChange={e=>setBodyOffset(e.target.value)}/></label>
    <label>Face offset (ms)<input type="number" step="10" min="-3600000" max="3600000" value={faceOffset} onChange={e=>setFaceOffset(e.target.value)}/></label>
    {voiceAssetId&&<label>Voice offset (ms)<input type="number" step="10" min="-3600000" max="3600000" value={voiceOffset} onChange={e=>setVoiceOffset(e.target.value)}/></label>}
    <label>Composition label<input maxLength={160} value={label} onChange={e=>setLabel(e.target.value)}/></label>
-  </div>
+    </div>
+   </div>
+  </details>
+
   <div className="performance-sync-preview">
    <div className="performance-sync-scale"><span>Scene time · {bounds.startMs} ms</span><span>Combined duration · {ms(duration)}</span></div>
    <div className="performance-sync-track"><span>BODY</span><div className="performance-sync-track-rail"><i style={{left:`${(Number(bodyOffset)-bounds.startMs)/Math.max(1,duration)*100}%`,width:`${Math.max(3,(selectedBody?.duration_ms||0)/Math.max(1,duration)*100)}%`}}/></div><b>{bodyOffset} ms</b></div>
