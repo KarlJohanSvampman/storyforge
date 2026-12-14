@@ -62,7 +62,7 @@ function percent(value: number, extent: number): number {
   return Math.max(0, Math.min(100, 50 + value / extent * 100));
 }
 
-export default function MotionCaptureSetup({ projectId, sceneRunId, castMembers, productionAssets = [] }: { projectId: string; sceneRunId: string; castMembers: CaptureCastMember[]; productionAssets?: SceneProductionAsset[] }) {
+export default function MotionCaptureSetup({ projectId, sceneRunId, castMembers, productionAssets = [], activeCastMemberId, onSelectedCastMemberChange }: { projectId: string; sceneRunId: string; castMembers: CaptureCastMember[]; productionAssets?: SceneProductionAsset[]; selectedCastMemberId?: string; onSelectedCastMemberChange?: (id: string) => void }) {
   const [captureTakeId, setCaptureTakeId] = useState("");
   const [captureStatus, setCaptureStatus] = useState<"idle" | "recording" | "uploading">("idle");
   const [captureTakes, setCaptureTakes] = useState<CaptureTake[]>([]);
@@ -88,7 +88,7 @@ export default function MotionCaptureSetup({ projectId, sceneRunId, castMembers,
   const referenceSpaceRef = useRef<XRSpaceLike | null>(null);
   const calibrationRef = useRef<Calibration | null>(null);
   const calibrationsByCastMemberRef = useRef<Record<string, Calibration>>({});
-  const [selectedCastMemberId, setSelectedCastMemberId] = useState(castMembers[0]?.id || "");
+  const activeCastMemberId = selectedCastMemberId ?? castMembers[0]?.id ?? "";
   const latestRef = useRef<TrackingState>(EMPTY);
   const lastUiUpdateRef = useRef(0);
   const [tracking, setTracking] = useState<TrackingState>(EMPTY);
@@ -579,7 +579,7 @@ export default function MotionCaptureSetup({ projectId, sceneRunId, castMembers,
   }
 
   function selectCastMember(id: string) {
-    setSelectedCastMemberId(id);
+    onSelectedCastMemberChange?.(id);
     const saved = calibrationsByCastMemberRef.current[id] || null;
     calibrationRef.current = saved;
     setCalibrated(!!saved);
