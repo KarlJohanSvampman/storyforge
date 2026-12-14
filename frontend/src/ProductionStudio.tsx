@@ -596,13 +596,12 @@ export default function ProductionStudio({ projectId, phase, scenes, members, cu
     </>}
     {studioTab === "Performance" && <>
     {!selectedRun && <div className="production-viewport-empty"><Clapperboard size={24} /><span>Choose a scene run above, or prepare one in Set, to work on performances.</span></div>}
-    {selectedRun && <MotionCaptureSetup projectId={projectId} sceneRunId={selectedRun.id} castMembers={selectedRun.cast_members} productionAssets={productionAssets} />}
-
-    {selectedRun && <BodyMotionTestPanel castMembers={selectedRun.cast_members} productionAssets={productionAssets} />}
-
-    {selectedRun && <FaceCapturePanel projectId={projectId} sceneRunId={selectedRun.id} castMembers={selectedRun.cast_members} productionAssets={productionAssets} />}
-
-    {selectedRun && <PerformanceComposer projectId={projectId} sceneRunId={selectedRun.id} castMembers={selectedRun.cast_members} productionAssets={productionAssets} editable={writable} />}
+    {selectedRun && <div className="production-tool-stack">
+      <details className="production-tool-disclosure"><summary><strong>Body motion capture</strong><span>Record full-body movement from a headset or tracked device.</span></summary><MotionCaptureSetup projectId={projectId} sceneRunId={selectedRun.id} castMembers={selectedRun.cast_members} productionAssets={productionAssets} /></details>
+      <details className="production-tool-disclosure"><summary><strong>Body tracking test</strong><span>Preview and validate body tracking before recording.</span></summary><BodyMotionTestPanel castMembers={selectedRun.cast_members} productionAssets={productionAssets} /></details>
+      <details className="production-tool-disclosure"><summary><strong>Face capture</strong><span>Capture facial expressions and performance data.</span></summary><FaceCapturePanel projectId={projectId} sceneRunId={selectedRun.id} castMembers={selectedRun.cast_members} productionAssets={productionAssets} /></details>
+      <details className="production-tool-disclosure" open><summary><strong>Compose performance</strong><span>Synchronize body, face and voice takes into one performance.</span></summary><PerformanceComposer projectId={projectId} sceneRunId={selectedRun.id} castMembers={selectedRun.cast_members} productionAssets={productionAssets} editable={writable} /></details>
+    </div>}
 
     </>}
     {studioTab === "AI generation" && (selectedRun
@@ -612,6 +611,7 @@ export default function ProductionStudio({ projectId, phase, scenes, members, cu
     {studioTab === "Set" && selectedRun && <section className="production-panel production-cast-runtime">
       <div className="casting-panel-heading"><div><div className="section-kicker">CAST MEMBER INSTANCES</div><h3>Who is performing each role?</h3></div><UserRound size={17} /></div>
 
+      <details className="production-tool-disclosure"><summary><strong>People & crowd markers</strong><span>Optional scene-specific background activity and blocking.</span></summary>
       <section className="production-panel production-people-markers">
         <div className="casting-panel-heading"><div><div className="section-kicker">SCENE BLOCKING · BACKGROUND ACTIVITY</div><h3>People & crowd markers</h3></div><UserRound size={17} /></div>
         <p className="muted-note">Scene-specific individuals, crowds and activity groups are separate from the main cast and the environment's baseline activity. Setup locks when the run starts.</p>
@@ -664,6 +664,8 @@ export default function ProductionStudio({ projectId, phase, scenes, members, cu
         {activeMarkers.length === 0 && <p className="muted-note">No additional people placed; environment background activity remains the baseline.</p>}
         {selectedRun.status === "prepared" && writable && <button type="button" className="primary-button" disabled={busy} onClick={savePeopleMarkers}>Save scene markers</button>}
       </section>
+      </details>
+      <details className="production-tool-disclosure"><summary><strong>Cast & controller assignments</strong><span>{selectedRun.cast_members.length} cast {selectedRun.cast_members.length === 1 ? "member" : "members"} · configure who controls each role.</span></summary>
       {selectedRun.cast_members.length === 0 && <p className="muted-note">This scene has no character instances.</p>}
       {selectedRun.cast_members.map(instance => {
         const draft = controllerDrafts[instance.id] || { controller_type: instance.controller_type, controller_user_id: instance.controller_user_id || currentUserId || "", control_mode: instance.control_mode };
@@ -691,6 +693,7 @@ export default function ProductionStudio({ projectId, phase, scenes, members, cu
           </div>}
         </article>;
       })}
+      </details>
     </section>}
 
     {studioTab === "Performance" && <div className="production-workspace-grid production-lower-grid">
@@ -745,6 +748,7 @@ export default function ProductionStudio({ projectId, phase, scenes, members, cu
             </div>
           </>}
 
+          <details className="production-tool-disclosure"><summary><strong>Event stream</strong><span>Append manual cues and inspect the recorded event log.</span></summary>
           {writable && selectedTake.status === "recording" && <form className="casting-form" onSubmit={recordEvent}>
             <div className="section-kicker">APPEND EVENT</div>
             <label>Event type<select value={eventType} onChange={event => setEventType(event.target.value as typeof eventType)}>
@@ -758,6 +762,7 @@ export default function ProductionStudio({ projectId, phase, scenes, members, cu
             <button type="button" className="primary-button" disabled={busy} onClick={finalizeTake}><Check size={13}/> Finalize take</button>
           </form>}
           <div className="take-event-list">{selectedTake.events.map(item => <div key={item.id}><small>{item.timestamp_ms} ms · #{item.sequence_number}</small><strong>{item.event_type}</strong><code>{JSON.stringify(item.payload)}</code></div>)}</div>
+          </details>
           {writable && selectedTake.status === "finalized" && <button className="primary-button" disabled={busy} onClick={() => chooseTake(selectedTake)}><Check size={13} /> Select take</button>}
         </>}
         {!selectedTake && <p className="muted-note">Start a scene run, then start a take. Append ordered events and finalize it before selecting it for editing.</p>}
