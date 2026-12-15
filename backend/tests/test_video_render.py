@@ -173,7 +173,7 @@ def test_video_render_worker_persists_mp4_asset_and_authenticated_download(monke
 
     monkeypatch.setenv("STORYFORGE_RENDERED_SCENE_DIR", str(tmp_path))
     scene_master_path = tmp_path / "completed-scene-master.mp4"
-    scene_master_path.write_bytes(b"completed-scene-master")
+    _run_ffmpeg(source, scene_master_path)
     with SessionLocal() as db:
         source_run = db.query(SceneRun).filter(SceneRun.project_id == uuid.UUID(project_id)).first()
         assert source_run is not None
