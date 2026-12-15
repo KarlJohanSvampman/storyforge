@@ -224,6 +224,11 @@ def test_headless_3d_manifest_snapshots_immutable_performance_sources(monkeypatc
 
     selected = client.post(f"/api/projects/{project_id}/takes/{body_id}/select")
     assert selected.status_code == 200, selected.text
+    activated = client.post(
+        f"/api/projects/{project_id}/production/activate",
+        json={"reason": "Enable scene render manifest integration test."},
+    )
+    assert activated.status_code == 200, activated.text
     sequence_response = client.post(f"/api/projects/{project_id}/edit-sequences", json={
         "name": "Captured performance render",
     })
