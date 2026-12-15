@@ -51,7 +51,42 @@ def render_manifest_frames(manifest: dict, output_dir: Path) -> int:
             page = browser.new_page(viewport={"width": width, "height": height}, device_scale_factor=1)
             page.set_default_timeout(60_000)
 
-            # Serve only immutable asset files explicitly snapshotted in this job.
+            # Serve only immutable asset and performance files explicitly snapshotted in this job.
+            performance_chunks = {}
+            for clip in clips:
+                for performance in clip.get("captured_performances", []):
+                    for channel in ("body_chunks", "facial_chunks"):
+                        for chunk in performance.get(channel, []):
+                            digest = str(chunk.get("sha256") or "")
+                            storage_key = str(chunk.get("storage_key") or "")
+                            if not digest or not storage_key:
+                                raise RuntimeError("Captured performance chunk is missing its immutable storage identity.")
+                            url_path = f"/__storyforge_performance__/{digest}"
+                            chunk["render_url"] = url_path
+                            performance_chunks[url_path] = chunk
+            capture_root = Path(os.getenv("STORYFORGE_CAPTURE_DIR", "/app/storage/captures")).resolve()
+
+            def fulfill_performance(route):
+                requested_path = urlparse(route.request.url).path
+                chunk = performance_chunks.get(requested_path)
+                if chunk is None:
+                    route.fulfill(status=404, body="Performance chunk is not part of this render snapshot.")
+                    return
+                candidate = (capture_root / str(chunk.get("storage_key", ""))).resolve()
+                if capture_root not in candidate.parents or not candidate.is_file():
+                    route.fulfill(status=404, body="Snapshotted performance chunk is unavailable.")
+                    return
+                checksum = hashlib.sha256()
+                with candidate.open("rb") as source:
+                    for part in iter(lambda: source.read(1024 * 1024), b""):
+                        checksum.update(part)
+                if checksum.hexdigest() != chunk.get("sha256"):
+                    route.fulfill(status=409, body="Performance chunk failed SHA-256 integrity verification.")
+                    return
+                route.fulfill(path=str(candidate), content_type="application/gzip",
+                              headers={"Cache-Control": "no-store"})
+
+            page.route("**/__storyforge_performance__/*", fulfill_performance)
             assets = {
                 asset.get("render_url"): asset
                 for clip in clips
