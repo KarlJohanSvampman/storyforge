@@ -210,8 +210,9 @@ def add_item(project_id: uuid.UUID, sequence_id: uuid.UUID, payload: EditSequenc
         if scene_rendered_asset is None:
             raise HTTPException(status_code=422, detail="Only completed scene masters from this project can be added to Final Cut.")
         render_job = db.get(SceneRenderJob, scene_rendered_asset.render_job_id)
-        if render_job is None or render_job.status != "completed":
-            raise HTTPException(status_code=422, detail="Final Cut sources must be completed scene renders.")
+        source_manifest = db.get(SceneRenderManifest, scene_rendered_asset.manifest_id)
+        if render_job is None or render_job.status != "completed" or source_manifest is None or source_manifest.project_id != project_id:
+            raise HTTPException(status_code=422, detail="Final Cut sources must be completed scene renders with a valid project manifest.")
         scene_id = scene_rendered_asset.scene_id
         source_duration_ms = scene_rendered_asset.duration_ms
     if source_duration_ms is None or payload.in_ms >= payload.out_ms or payload.out_ms > source_duration_ms:
@@ -254,6 +255,16 @@ def update_item(project_id: uuid.UUID, sequence_id: uuid.UUID, item_id: uuid.UUI
         source_duration_ms = ai_job.output_duration_ms if ai_job and ai_job.status == "approved" else None
         if ai_job is None or not ai_job.output_storage_key:
             raise HTTPException(status_code=409, detail="The approved AI video source is no longer available.")
+    elif item.scene_rendered_asset_id:
+        scene_asset = db.scalar(select(SceneRenderedAsset).where(
+            SceneRenderedAsset.id == item.scene_rendered_asset_id,
+            SceneRenderedAsset.project_id == project_id,
+        ))
+        render_job = db.get(SceneRenderJob, scene_asset.render_job_id) if scene_asset else None
+        source_manifest = db.get(SceneRenderManifest, scene_asset.manifest_id) if scene_asset else None
+        source_duration_ms = scene_asset.duration_ms if scene_asset and render_job and render_job.status == "completed" and source_manifest and source_manifest.project_id == project_id else None
+        if source_duration_ms is None or sequence.sequence_type != "final_cut":
+            raise HTTPException(status_code=409, detail="The completed scene master is no longer available as a Final Cut source.")
     else:
         video_asset = db.get(ProductionVideoAsset, item.production_video_asset_id) if item.production_video_asset_id else None
         source_duration_ms = video_asset.duration_ms if video_asset and video_asset.status == "active" and video_asset.project_id == project_id else None
@@ -472,10 +483,10 @@ def export_sequence(project_id: uuid.UUID, sequence_id: uuid.UUID, db: DbSession
                 SceneRenderedAsset.project_id == project_id,
             ))
             render_job = db.get(SceneRenderJob, asset.render_job_id) if asset else None
-            if asset is None or render_job is None or render_job.status != "completed":
-                raise HTTPException(status_code=409, detail="Every Final Cut clip must reference a completed scene master.")
-            manifest = db.get(SceneRenderManifest, asset.manifest_id)
-            scene_snapshot = manifest.manifest_json.get("scene", {}) if manifest and isinstance(manifest.manifest_json, dict) else {}
+            manifest = db.get(SceneRenderManifest, asset.manifest_id) if asset else None
+            if asset is None or render_job is None or render_job.status != "completed" or manifest is None or manifest.project_id != project_id:
+                raise HTTPException(status_code=409, detail="Every Final Cut clip must reference a completed scene master with a valid project manifest.")
+            scene_snapshot = manifest.manifest_json.get("scene", {}) if isinstance(manifest.manifest_json, dict) else {}
             source = {
                 "source_type": "completed_scene_master", "scene_rendered_asset_id": str(asset.id),
                 "render_job_id": str(asset.render_job_id), "scene_id": str(asset.scene_id),
