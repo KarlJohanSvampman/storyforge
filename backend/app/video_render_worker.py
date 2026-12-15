@@ -174,10 +174,21 @@ def _captured_voice_audio_manifest(manifest: dict) -> dict | None:
     }
 
 
-def _render_captured_voice_mix(manifest: dict, output_path: Path) -> Path | None:
-    audio_manifest = _captured_voice_audio_manifest(manifest)
-    if audio_manifest is None:
+def _render_scene_audio_mix(manifest: dict, output_path: Path) -> Path | None:
+    """Mix captured voice with the immutable Final Cut dialogue/music/effects tracks."""
+    captured = _captured_voice_audio_manifest(manifest)
+    sequence_tracks = manifest.get("audio_tracks", [])
+    if not isinstance(sequence_tracks, list):
+        raise RuntimeError("Headless scene manifest contains invalid sequence audio tracks.")
+    tracks = list(sequence_tracks)
+    if captured is not None:
+        tracks.extend(captured["tracks"])
+    if not tracks:
         return None
+    audio_manifest = {
+        "duration_ms": int(manifest.get("duration_ms", 0)),
+        "sample_rate": 48000, "channels": 2, "tracks": tracks,
+    }
     render_audio_manifest(audio_manifest, output_path)
     return output_path
 
@@ -648,7 +659,7 @@ def process_job(job_id: uuid.UUID, snapshot: dict) -> None:
                 raise RuntimeError("Headless 3D manifest revision does not match its render job.")
             work_dir.mkdir(parents=True, exist_ok=True)
             frame_count = render_headless_3d_frames(manifest, work_dir)
-            voice_mix_path = _render_captured_voice_mix(manifest, work_dir / "captured-voice-mix.wav")
+            voice_mix_path = _render_scene_audio_mix(manifest, work_dir / "scene-audio-mix.wav")
             _run_frame_sequence(
                 work_dir, output_path, int(manifest.get("fps", 24)),
                 extension="png", audio_path=voice_mix_path,
