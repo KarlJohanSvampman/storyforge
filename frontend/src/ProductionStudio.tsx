@@ -159,6 +159,11 @@ export default function ProductionStudio({ projectId, phase, scenes, members, cu
   useEffect(() => { setPerformanceActorId(current => selectedRun?.cast_members.some(member => member.id === current) ? current : selectedRun?.cast_members[0]?.id || ""); }, [selectedRunId, selectedRun?.cast_members]);
   const selectedTake = takes.find(item => item.id === selectedTakeId) || null;
   const takeRun = selectedTake ? runs.find(item => item.id === selectedTake.scene_run_id) || null : null;
+  const currentReplayEvent = replayData?.events.reduce<TakeEvent | null>((current, event) =>
+    event.timestamp_ms <= playheadMs && (!current || event.timestamp_ms >= current.timestamp_ms) ? event : current, null) || null;
+  const replayEventActor = currentReplayEvent?.cast_member_instance_id
+    ? takeRun?.cast_members.find(member => member.id === currentReplayEvent.cast_member_instance_id)?.character_name_snapshot || "Unknown actor"
+    : "Scene-level event";
   const selectedSequence = sequences.find(item => item.id === selectedSequenceId) || null;
   const writable = canManage && phase === "production";
 
@@ -758,7 +763,13 @@ export default function ProductionStudio({ projectId, phase, scenes, members, cu
               </div>
               <input aria-label="Replay position" className="replay-scrubber" type="range" min="0" max={Math.max(1,replayData.duration_ms)} value={Math.min(playheadMs,replayData.duration_ms)} onChange={event => { setIsPlaying(false); setPlayheadMs(Number(event.target.value)); }} />
               <div className="replay-marker-row">{replayData.events.map(event => <button key={event.id} type="button" title={`${event.event_type} · ${event.timestamp_ms} ms`} style={{ left: `${replayData.duration_ms ? event.timestamp_ms / replayData.duration_ms * 100 : 0}%` }} onClick={() => { setIsPlaying(false); setPlayheadMs(event.timestamp_ms); }} />)}</div>
-              <div className="replay-event-strip">{replayData.events.map(event => <button key={event.id} type="button" className={playheadMs >= event.timestamp_ms ? "active" : ""} onClick={() => { setIsPlaying(false); setPlayheadMs(event.timestamp_ms); }}><small>{event.timestamp_ms} ms</small><strong>{event.event_type}</strong></button>)}</div>
+              <div className="replay-event-strip">{replayData.events.map(event => <button key={event.id} type="button" className={event.id === currentReplayEvent?.id ? "active" : playheadMs > event.timestamp_ms ? "passed" : ""} aria-pressed={event.id === currentReplayEvent?.id} onClick={() => { setIsPlaying(false); setPlayheadMs(event.timestamp_ms); }}><small>{event.timestamp_ms} ms</small><strong>{event.event_type.replaceAll("_", " ")}</strong></button>)}</div>
+              <section className="replay-event-inspector" aria-live="polite">
+                {currentReplayEvent ? <>
+                  <div className="replay-event-inspector-heading"><div><span className="section-kicker">EVENT AT PLAYHEAD</span><strong>{currentReplayEvent.event_type.replaceAll("_", " ")}</strong><small>{currentReplayEvent.timestamp_ms} ms · {replayEventActor}</small></div><span>#{currentReplayEvent.sequence_number}</span></div>
+                  <pre>{JSON.stringify(currentReplayEvent.payload, null, 2)}</pre>
+                </> : <p className="muted-note">Move the playhead or select an event to inspect what was recorded at that moment.</p>}
+              </section>
               <p className="muted-note">Recorded position, rotation, scale and camera preset events are reconstructed where payloads contain supported values. This is event playback, not a deterministic physics or skeletal-animation replay.</p>
             </div>
             {selectedTake && ["finalized", "selected"].includes(selectedTake.status) && <CameraTrackEditor
