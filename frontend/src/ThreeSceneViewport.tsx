@@ -14,6 +14,7 @@ type CastVisual = {
 
 type ReplayEvent = {
   timestamp_ms: number;
+  sequence_number: number;
   event_type: string;
   cast_member_instance_id: string | null;
   payload: Record<string, unknown>;
@@ -368,7 +369,7 @@ export default function ThreeSceneViewport({
     controls.enabled = !cameraTrackPreviewActiveRef.current;
     const cameraEvents = replayEvents
       .filter((event) => event.event_type === "camera")
-      .sort((a, b) => a.timestamp_ms - b.timestamp_ms);
+      .sort((a, b) => a.timestamp_ms - b.timestamp_ms || a.sequence_number - b.sequence_number);
     const sourceKeyframes = cameraEvents
       .filter(event => event.payload.track_version === 1 && event.payload.keyframe === true)
       .map(event => ({
