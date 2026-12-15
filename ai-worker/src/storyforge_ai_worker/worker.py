@@ -43,9 +43,17 @@ def _walk_resources(value: Any):
                     "filename": str(item.get("filename") or item.get("original_filename") or ""),
                 }
                 previous = found.get(key)
-                if previous and (previous["download_url"] != record["download_url"] or previous["sha256"] != record["sha256"]):
-                    raise ValueError(f"Conflicting immutable media records for resource {key}.")
-                found[key] = record
+                if previous:
+                    previous_url = urlparse(previous["download_url"])
+                    current_url = urlparse(record["download_url"])
+                    same_resource_path = (
+                        previous_url.netloc.lower() == current_url.netloc.lower()
+                        and previous_url.path == current_url.path
+                    )
+                    if not same_resource_path or previous["sha256"] != record["sha256"]:
+                        raise ValueError(f"Conflicting immutable media records for resource {key}.")
+                else:
+                    found[key] = record
             for child in item.values():
                 visit(child)
         elif isinstance(item, list):
