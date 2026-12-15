@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 
 from .audio import _project_access, _safe_path, _sequence_or_404
 from .scene_rendered_assets import _path as _scene_master_path
-from .models import AIProductionJob, AudioClip, AudioTrack, CastMemberInstance, EditSequence, EditSequenceItem, PerformanceEvent, PerformanceTake, ProductionAsset, ProductionAssetBinding, ProductionMediaAsset, ProductionVideoAsset, SceneRenderJob, SceneRenderManifest, SceneRenderedAsset, SceneRun, StoryboardScene, SubtitleCue, TitleCard, VideoRenderJob
+from .models import AIProductionJob, AudioClip, AudioTrack, CastMemberInstance, EditSequence, EditSequenceItem, FacialPerformanceChunk, PerformanceCaptureChunk, PerformanceCompositionRevision, PerformanceEvent, PerformanceTake, ProductionAsset, ProductionAssetBinding, ProductionMediaAsset, ProductionVideoAsset, SceneRenderJob, SceneRenderManifest, SceneRenderedAsset, SceneRun, StoryboardScene, SubtitleCue, TitleCard, VideoRenderJob
 from .projects import CurrentUser, DbSession, _membership, _project_or_404
 from .schemas import FinalCutRenderCreate, ProductionVideoAssetRead, TitleCardCreate, TitleCardRead, TitleCardUpdate, VideoRenderJobRead
 from .video_quality_control import run_quality_control
@@ -230,6 +230,68 @@ def create_headless_scene_render(
         events = db.scalars(select(PerformanceEvent).where(
             PerformanceEvent.take_id == take.id,
         ).order_by(PerformanceEvent.timestamp_ms, PerformanceEvent.sequence_number)).all()
+
+        # Snapshot the latest immutable body/face alignment for each actor in this run.
+        # Chunk payloads remain in content-addressed capture storage; the manifest records
+        # their exact identities so a later renderer can load the same source data.
+        captured_performances = []
+        if renderer == "3d":
+            for member in cast:
+                composition = db.scalar(
+                    select(PerformanceCompositionRevision).where(
+                        PerformanceCompositionRevision.project_id == project.id,
+                        PerformanceCompositionRevision.scene_run_id == run.id,
+                        PerformanceCompositionRevision.cast_member_instance_id == member.id,
+                    ).order_by(
+                        PerformanceCompositionRevision.revision.desc(),
+                        PerformanceCompositionRevision.created_at.desc(),
+                    ).limit(1)
+                )
+                if composition is None:
+                    continue
+                body_chunks = db.scalars(
+                    select(PerformanceCaptureChunk)
+                    .where(PerformanceCaptureChunk.take_id == composition.body_take_id)
+                    .order_by(PerformanceCaptureChunk.chunk_index)
+                ).all()
+                facial_chunks = db.scalars(
+                    select(FacialPerformanceChunk)
+                    .where(FacialPerformanceChunk.take_id == composition.facial_take_id)
+                    .order_by(FacialPerformanceChunk.chunk_index)
+                ).all()
+                voice = db.get(ProductionMediaAsset, composition.voice_asset_id) if composition.voice_asset_id else None
+                captured_performances.append({
+                    "composition_id": str(composition.composition_id),
+                    "composition_revision_id": str(composition.id),
+                    "composition_revision": composition.revision,
+                    "cast_member_instance_id": str(member.id),
+                    "body_take_id": str(composition.body_take_id),
+                    "facial_take_id": str(composition.facial_take_id),
+                    "body_offset_ms": composition.body_offset_ms,
+                    "facial_offset_ms": composition.facial_offset_ms,
+                    "voice_offset_ms": composition.voice_offset_ms,
+                    "dialogue_element_id": str(composition.dialogue_element_id) if composition.dialogue_element_id else None,
+                    "label": composition.label,
+                    "body_chunks": [{
+                        "chunk_id": str(chunk.id), "chunk_index": chunk.chunk_index,
+                        "storage_key": chunk.storage_key, "sha256": chunk.sha256,
+                        "size_bytes": chunk.size_bytes, "sample_count": chunk.sample_count,
+                        "start_timestamp_ms": chunk.start_timestamp_ms,
+                        "end_timestamp_ms": chunk.end_timestamp_ms,
+                    } for chunk in body_chunks],
+                    "facial_chunks": [{
+                        "chunk_id": str(chunk.id), "chunk_index": chunk.chunk_index,
+                        "storage_key": chunk.storage_key, "sha256": chunk.sha256,
+                        "size_bytes": chunk.size_bytes, "sample_count": chunk.sample_count,
+                        "start_timestamp_ms": chunk.start_timestamp_ms,
+                        "end_timestamp_ms": chunk.end_timestamp_ms,
+                    } for chunk in facial_chunks],
+                    "voice_asset": ({
+                        "asset_id": str(voice.id), "storage_key": voice.storage_key,
+                        "sha256": voice.sha256, "size_bytes": voice.size_bytes,
+                        "content_type": voice.content_type, "duration_ms": voice.duration_ms,
+                    } if voice is not None and voice.status == "active" else None),
+                })
         clips.append({
             "item_id": str(item.id), "take_id": str(take.id), "scene_id": str(scene.id),
             "scene_title": scene.title, "item_order": item.item_order,
@@ -256,6 +318,7 @@ def create_headless_scene_render(
                 "cast_member_instance_id": str(event.cast_member_instance_id) if event.cast_member_instance_id else None,
                 "payload": event.payload or {},
             } for event in events],
+            "captured_performances": captured_performances,
         })
 
     transition_ms = 450
@@ -273,6 +336,7 @@ def create_headless_scene_render(
     manifest = {
         "format_version": 2, "renderer": ("storyforge-headless-3d-v1" if renderer == "3d" else "storyforge-headless-animatic-v1"),
         "asset_snapshot_version": 1,
+        "performance_snapshot_version": 1 if renderer == "3d" else None,
         "project_id": str(project.id), "sequence_id": str(sequence.id),
         "sequence_revision": sequence.revision_number, "width": 1280, "height": 720,
         "fps": 24, "duration_ms": total_duration, "clips": clips,
