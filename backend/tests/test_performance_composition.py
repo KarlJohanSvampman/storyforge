@@ -249,7 +249,7 @@ def test_headless_3d_manifest_snapshots_immutable_performance_sources(monkeypatc
     assert manifest["performance_snapshot_version"] == 1
     assert manifest["capabilities"]["skeletal_animation"] is True
     assert manifest["capabilities"]["facial_animation"] is True
-    assert manifest["capabilities"]["voice_performance_mix"] is False
+    assert manifest["capabilities"]["voice_performance_mix"] is True
     captured = manifest["clips"][0]["captured_performances"]
     assert len(captured) == 1
     snapshot = captured[0]

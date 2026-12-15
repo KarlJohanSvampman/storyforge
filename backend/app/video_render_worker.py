@@ -81,7 +81,10 @@ def _run_ffmpeg(input_path: Path, output_path: Path) -> None:
     os.replace(temporary, output_path)
 
 
-def _run_frame_sequence(frames_dir: Path, output_path: Path, fps: int, extension: str = "jpg") -> None:
+def _run_frame_sequence(
+    frames_dir: Path, output_path: Path, fps: int, extension: str = "jpg",
+    audio_path: Path | None = None,
+) -> None:
     ffmpeg = shutil.which("ffmpeg")
     if not ffmpeg:
         raise RuntimeError("FFmpeg is not installed in the video renderer container.")
@@ -90,10 +93,20 @@ def _run_frame_sequence(frames_dir: Path, output_path: Path, fps: int, extension
     command = [
         ffmpeg, "-hide_banner", "-loglevel", "error", "-nostdin", "-y",
         "-framerate", str(fps), "-i", str(frames_dir / f"frame-%06d.{extension}"),
-        "-an", "-c:v", "libx264", "-preset", os.getenv("STORYFORGE_VIDEO_PRESET", "medium"),
-        "-crf", os.getenv("STORYFORGE_VIDEO_CRF", "20"), "-pix_fmt", "yuv420p",
-        "-movflags", "+faststart", str(temporary),
     ]
+    if audio_path is not None:
+        if not audio_path.is_file():
+            raise RuntimeError("Captured voice mix was not produced.")
+        command.extend(["-i", str(audio_path), "-map", "0:v:0", "-map", "1:a:0"])
+    else:
+        command.append("-an")
+    command.extend([
+        "-c:v", "libx264", "-preset", os.getenv("STORYFORGE_VIDEO_PRESET", "medium"),
+        "-crf", os.getenv("STORYFORGE_VIDEO_CRF", "20"), "-pix_fmt", "yuv420p",
+    ])
+    if audio_path is not None:
+        command.extend(["-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-shortest"])
+    command.extend(["-movflags", "+faststart", str(temporary)])
     try:
         result = subprocess.run(command, capture_output=True, text=True, check=False, timeout=6 * 60 * 60)
     except Exception:
@@ -106,6 +119,67 @@ def _run_frame_sequence(frames_dir: Path, output_path: Path, fps: int, extension
         temporary.unlink(missing_ok=True)
         raise RuntimeError("FFmpeg completed without producing an animatic MP4.")
     os.replace(temporary, output_path)
+
+
+def _captured_voice_audio_manifest(manifest: dict) -> dict | None:
+    """Build a bounded, timeline-aligned audio mix from immutable scene voice snapshots."""
+    clips = manifest.get("clips")
+    if not isinstance(clips, list) or not clips:
+        return None
+    starts = [0]
+    for index in range(1, len(clips)):
+        previous_duration = int(clips[index - 1].get("duration_ms", 0))
+        overlap = int(clips[index].get("transition_duration_ms", 0))
+        starts.append(starts[-1] + previous_duration - max(0, overlap))
+
+    tracks = []
+    for clip_index, clip in enumerate(clips):
+        clip_duration = int(clip.get("duration_ms", 0))
+        clip_start = starts[clip_index]
+        for performance in clip.get("captured_performances", []):
+            voice = performance.get("voice_asset")
+            if not isinstance(voice, dict):
+                continue
+            storage_key = str(voice.get("storage_key") or "")
+            digest = str(voice.get("sha256") or "")
+            source_duration = int(voice.get("duration_ms") or 0)
+            if not storage_key or not digest or source_duration <= 0:
+                raise RuntimeError("Captured voice snapshot is missing its immutable media identity or duration.")
+            offset = int(performance.get("voice_offset_ms", 0))
+            source_in = max(0, -offset)
+            timeline_start = max(0, clip_start + offset)
+            clip_consumed = max(0, offset)
+            available_source = source_duration - source_in
+            available_clip = clip_duration - clip_consumed
+            duration = min(available_source, available_clip)
+            if duration <= 0:
+                continue
+            tracks.append({
+                "id": f"captured-voice-{clip_index}-{performance.get('composition_revision_id', 'revision')}",
+                "name": str(performance.get("label") or "Captured dialogue"),
+                "role": "dialogue", "gain": 1.0, "pan": 0.0,
+                "clips": [{
+                    "media_asset_id": str(voice.get("asset_id") or ""),
+                    "storage_key": storage_key, "sha256": digest,
+                    "filename": str(voice.get("filename") or "captured-voice"),
+                    "source_in_ms": source_in, "source_out_ms": source_in + duration,
+                    "timeline_start_ms": timeline_start, "gain": 1.0,
+                }],
+            })
+    if not tracks:
+        return None
+    return {
+        "duration_ms": int(manifest.get("duration_ms", 0)),
+        "sample_rate": 48000, "channels": 2, "tracks": tracks,
+    }
+
+
+def _render_captured_voice_mix(manifest: dict, output_path: Path) -> Path | None:
+    audio_manifest = _captured_voice_audio_manifest(manifest)
+    if audio_manifest is None:
+        return None
+    render_audio_manifest(audio_manifest, output_path)
+    return output_path
 
 
 def _probe_video(path: Path) -> dict:
@@ -574,8 +648,16 @@ def process_job(job_id: uuid.UUID, snapshot: dict) -> None:
                 raise RuntimeError("Headless 3D manifest revision does not match its render job.")
             work_dir.mkdir(parents=True, exist_ok=True)
             frame_count = render_headless_3d_frames(manifest, work_dir)
-            _run_frame_sequence(work_dir, output_path, int(manifest.get("fps", 24)), extension="png")
-            print(f"Rendered {frame_count} headless Three.js frames for {job_id}.", flush=True)
+            voice_mix_path = _render_captured_voice_mix(manifest, work_dir / "captured-voice-mix.wav")
+            _run_frame_sequence(
+                work_dir, output_path, int(manifest.get("fps", 24)),
+                extension="png", audio_path=voice_mix_path,
+            )
+            print(
+                f"Rendered {frame_count} headless Three.js frames for {job_id}"
+                + (" with captured voice audio." if voice_mix_path else " without captured voice audio."),
+                flush=True,
+            )
         elif render_source == "webm_upload":
             if input_path is None or not input_path.is_file():
                 raise RuntimeError("Uploaded WebM source is missing from shared storage.")
