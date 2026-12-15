@@ -108,16 +108,13 @@ def test_worker_gets_signed_pinned_media_and_can_upload_reviewable_video(monkeyp
         json={"take_id": "00000000-0000-0000-0000-000000000001", "in_ms": 0, "out_ms": 1000},
     )
     assert blocked_take.status_code == 422
-    assert "rendered, approved video clips only" in blocked_take.json()["detail"]
+    assert "completed scene masters only" in blocked_take.json()["detail"]
     final_clip = client.post(
         f"/api/projects/{project_id}/edit-sequences/{final_cut_id}/items",
         json={"ai_production_job_id": job_id, "in_ms": 0, "out_ms": 2400},
     )
-    assert final_clip.status_code == 201, final_clip.text
-    final_export = client.post(f"/api/projects/{project_id}/edit-sequences/{final_cut_id}/export")
-    assert final_export.status_code == 201, final_export.text
-    assert final_export.json()["manifest"]["sequence_type"] == "final_cut"
-    assert final_export.json()["manifest"]["clips"][0]["source_type"] == "ai_generated_video"
+    assert final_clip.status_code == 422, final_clip.text
+    assert "completed scene masters only" in final_clip.json()["detail"]
 
     sequence = client.post(f"/api/projects/{project_id}/edit-sequences", json={"name": "AI assembly"})
     assert sequence.status_code == 201, sequence.text
