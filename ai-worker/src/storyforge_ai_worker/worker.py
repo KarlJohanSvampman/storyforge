@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import copy
 import hashlib
 import logging
 import mimetypes
@@ -57,6 +58,15 @@ def _walk_resources(value: Any):
 
 def _is_image(record: dict) -> bool:
     return record.get("content_type", "").lower().startswith("image/") or record.get("media_type", "").lower() in IMAGE_TYPES
+
+
+def _without_signed_urls(value: Any):
+    """Remove short-lived media credentials before provider prompt construction."""
+    if isinstance(value, dict):
+        return {key: _without_signed_urls(item) for key, item in value.items() if key != "download_url"}
+    if isinstance(value, list):
+        return [_without_signed_urls(item) for item in value]
+    return copy.deepcopy(value)
 
 
 def _safe_extension(record: dict) -> str:
@@ -229,7 +239,7 @@ class StoryForgeAIWorker:
                 if record["id"] in media_files and _is_image(record)
             }
             output = self.provider.render(
-                package["generation_request"], image_files, job_dir / "output",
+                _without_signed_urls(package["generation_request"]), image_files, job_dir / "output",
                 cancelled=lambda: self._cancelled(job_id),
                 progress=report_progress,
             )
