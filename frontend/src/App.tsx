@@ -2941,7 +2941,8 @@ function WorkspaceApp() {
 
               </>}
 
-              {projectTab === "Story" && <>
+              {projectTab === "Story" && (
+                <>
               <section className="contributions-section">
                 <div className="section-heading contribution-heading">
                   <div><div className="section-kicker">THE STORY TAKES SHAPE</div><h2>Contributions <span className="contribution-count">{contributions.length}</span></h2></div>
@@ -2995,7 +2996,9 @@ function WorkspaceApp() {
                     </div>
                   </div>
                 )}
-              </>}
+                </section>
+                </>
+              )}
             </section>
           )}
           <footer className="footer"><span>STORYFORGE COLLECTIVE</span><span><a href="/creator-settings">Creator profile</a> · Built together, one story at a time.</span></footer>

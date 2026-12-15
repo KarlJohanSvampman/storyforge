@@ -99,7 +99,9 @@ export default function ProductionStudio({ projectId, phase, scenes, members, cu
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
-  const [markerDrafts, setMarkerDrafts] = useState<Record<string, PeopleMarker[]>>({});\n  const markerDragRef = useRef<string | null>(null);\n  const [extras, setExtras] = useState<ProjectExtra[]>([]);
+  const [markerDrafts, setMarkerDrafts] = useState<Record<string, PeopleMarker[]>>({});
+  const markerDragRef = useRef<string | null>(null);
+  const [extras, setExtras] = useState<ProjectExtra[]>([]);
 
   async function refresh() {
     const [runRows, takeRows, sequenceRows, aiVideoRows] = await Promise.all([
@@ -636,7 +638,7 @@ export default function ProductionStudio({ projectId, phase, scenes, members, cu
     </>}
     {studioTab === "AI generation" && (selectedRun
       ? <AIShotPackagePanel projectId={projectId} sceneRunId={selectedRun.id} castMembers={selectedRun.cast_members} editable={writable} />
-      : <div className="production-viewport-empty"><Clapperboard size={24} /><span>Choose a scene run above, or prepare one in Set, before creating AI shot packages.</span></div>)}}
+      : <div className="production-viewport-empty"><Clapperboard size={24} /><span>Choose a scene run above, or prepare one in Set, before creating AI shot packages.</span></div>)}
 
     {studioTab === "Set" && selectedRun && <section className="production-panel production-cast-runtime">
       <div className="casting-panel-heading"><div><div className="section-kicker">CAST MEMBER INSTANCES</div><h3>Who is performing each role?</h3></div><UserRound size={17} /></div>
