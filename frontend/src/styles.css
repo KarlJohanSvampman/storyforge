@@ -1843,3 +1843,8 @@ a { color: inherit; text-decoration: none; }
   .performance-replay-viewport .casting-panel-heading { align-items: flex-start; }
   .performance-replay-viewport .muted-note { max-width: 55%; }
 }
+
+/* Replay event filtering stays compact beside the transport controls. */
+.replay-event-filter { display: inline-flex; align-items: center; gap: 6px; color: var(--muted, #a5a5a5); font-size: .7rem; }
+.replay-event-filter select { max-width: 190px; min-height: 32px; padding: 5px 8px; border: 1px solid var(--panel-border, rgba(255,255,255,.16)); border-radius: 5px; background: var(--panel, #17191d); color: var(--text, #eee); font-size: .72rem; text-transform: capitalize; }
+@media (max-width: 640px) { .replay-event-filter { flex: 1 1 100%; } .replay-event-filter select { flex: 1; max-width: none; } }
