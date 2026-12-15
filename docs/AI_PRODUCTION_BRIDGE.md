@@ -343,3 +343,20 @@ Completed Final Cut masters can be inspected through an authenticated on-demand 
 - Subtitle cue range and overlap validation.
 
 The Final Cut review panel provides the in-browser master preview, a technical report with pass/warning/fail states, and a browser-local pre-publication checklist for full playback, picture flags, subtitles, audio balance, rights/credits, and delivery settings. A failed technical report blocks the UI's review-complete indication; warnings require human review. The checklist is a local review aid, not a server-side publication permission or approval record.
+
+
+## M2.4.13 — Standalone AI shot worker
+
+The standalone `ai-worker` package now includes an executable queue worker that connects the durable shot queue to the configured ComfyUI provider.
+
+- Polls `POST /api/ai-production/worker/claim` and processes one immutable shot-package revision at a time.
+- Downloads the signed media records pinned in the manifest, verifies every downloaded file against its SHA-256 digest, and refuses media URLs outside the configured StoryForge API/public-base hosts.
+- Passes verified image references to the ComfyUI provider and retains non-image production media as structured generation context.
+- Reports progress and provider metadata through the worker update endpoint.
+- Polls the authenticated worker status endpoint so owner/editor cancellation is observed before and after generation and while media is being downloaded.
+- Uploads generated MP4 footage through the authenticated output endpoint. StoryForge validates the container signature and stores its own SHA-256 before moving the job into human review.
+- A generated shot remains a review item; this worker does not approve it, add it to Final Cut, assemble a scene, or delete original takes.
+
+Run `python -m pip install -e ai-worker` and then `storyforge-ai-worker` on a worker host. Configure `STORYFORGE_API_URL`, `STORYFORGE_AI_WORKER_TOKEN`, `STORYFORGE_COMFYUI_URL` and `STORYFORGE_AI_COMFYUI_WORKFLOW`. The API and worker must share the same random worker token.
+
+The ComfyUI API exposes a global interrupt rather than a safe per-prompt cancellation primitive. To avoid interrupting unrelated jobs on a shared ComfyUI server, cancellation prevents StoryForge output ingestion but may leave the remote ComfyUI prompt running until it finishes. A later provider-specific cancellation integration can address this if the installed server offers isolated job cancellation.
