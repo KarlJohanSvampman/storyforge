@@ -65,6 +65,12 @@ jobs:
         working-directory: backend
         run: python -m pytest -q tests
 
+      - name: Run standalone Render Node input tests
+        working-directory: render-node
+        env:
+          PYTHONPATH: src
+        run: python -m unittest discover -s tests -v
+
   frontend:
     name: Frontend TypeScript build
     runs-on: ubuntu-24.04
