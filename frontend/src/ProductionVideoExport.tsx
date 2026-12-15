@@ -365,7 +365,7 @@ export default function ProductionVideoExport({
         <Film size={13} /> Render 2D animatic
       </button>
       <button type="button" className="secondary-button" disabled={loading || rendering || videoJob?.status === "queued" || videoJob?.status === "running" || orderedItems.length === 0} onClick={() => void renderHeadless("3d")}>
-        <Film size={13} /> Render 3D scene (captured body + face)
+        <Film size={13} /> Render 3D scene (performance + audio)
       </button>
       {videoJob?.status === "completed" && videoJob.download_url && <a className="secondary-button" href={videoJob.download_url}><Download size={13} /> Download MP4</a>}
       {videoJob && (videoJob.status === "queued" || videoJob.status === "running") && <small>{videoJob.render_source === "headless_3d" ? "Headless Three.js render" : videoJob.render_source === "headless_animatic" ? "Headless 2D animatic" : "Server encoding"}: {videoJob.status}</small>}
