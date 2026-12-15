@@ -1,0 +1,221 @@
+from __future__ import annotations
+
+import json
+import mimetypes
+import os
+import subprocess
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+import uuid
+from pathlib import Path
+from typing import Any, Callable
+
+
+def build_shot_prompt(request: dict) -> str:
+    """Build one-shot conditioning text from StoryForge's provider-neutral request."""
+    shot = request.get("shot") or {}
+    sections = request.get("sections") or {}
+    instructions = request.get("instructions") or []
+    lines = [
+        "Generate exactly one photorealistic live-action shot.",
+        f"Shot: {shot.get('title') or shot.get('key') or 'Untitled shot'}",
+        f"Duration target: {shot.get('duration_ms', 'unspecified')} milliseconds",
+    ]
+    for label, value in (
+        ("Director intent", shot.get("intent")),
+        ("Shot prompt", request.get("prompt_text") or shot.get("prompt")),
+        ("Camera specification", shot.get("camera")),
+        ("Generation constraints", shot.get("generation_constraints")),
+        ("Scene and story context", sections),
+        ("Environment", request.get("environment")),
+        ("Character identity and performance", request.get("characters")),
+        ("Scene blocking", request.get("scene_blocking")),
+        ("Continuity references and policy", request.get("continuity")),
+        ("Performance guidance", request.get("performances")),
+        ("Production assets", request.get("production_assets")),
+        ("Previsualization guidance", request.get("previs")),
+        ("Audio references (editorial guidance only)", request.get("audio")),
+    ):
+        if value not in (None, "", [], {}):
+            rendered = json.dumps(value, ensure_ascii=False, sort_keys=True) if isinstance(value, (dict, list)) else str(value)
+            lines.append(f"{label}: {rendered}")
+    lines.extend(f"Production instruction: {item}" for item in instructions if item)
+    lines.append(
+        "Maintain the exact identity, facial structure, hairstyle, wardrobe and props in the supplied "
+        "approved character and previous-shot references. Respect the supplied environment and blocking. "
+        "Do not add titles, subtitles, watermarks, or unrelated characters."
+    )
+    return "\n".join(lines)
+
+
+def _replace(value: Any, replacements: dict[str, str]) -> Any:
+    if isinstance(value, dict):
+        return {key: _replace(item, replacements) for key, item in value.items()}
+    if isinstance(value, list):
+        return [_replace(item, replacements) for item in value]
+    if isinstance(value, str):
+        for token, replacement in replacements.items():
+            value = value.replace(token, replacement)
+        if "{{storyforge." in value:
+            raise ValueError(f"Unresolved StoryForge workflow placeholder: {value[:160]}")
+    return value
+
+
+def _reference_ids(value: Any):
+    """Yield IDs for pinned character and continuity reference records."""
+    if isinstance(value, dict):
+        if value.get("id") and (value.get("download_url") or value.get("sha256")):
+            yield str(value["id"])
+        for child in value.values():
+            yield from _reference_ids(child)
+    elif isinstance(value, list):
+        for child in value:
+            yield from _reference_ids(child)
+
+
+class ComfyUIShotProvider:
+    """Generate a single StoryForge AI shot using a user-configured ComfyUI API workflow.
+
+    Workflow input placeholders:
+      {{storyforge.prompt_text}}
+      {{storyforge.negative_prompt}}
+      {{storyforge.reference:<resource UUID>}}
+    """
+
+    name = "ComfyUI"
+
+    def __init__(self, base_url: str | None = None, workflow_path: str | None = None,
+                 timeout_seconds: int | None = None, negative_prompt: str | None = None):
+        self.base_url = (base_url or os.environ.get("STORYFORGE_COMFYUI_URL", "")).rstrip("/")
+        path = workflow_path or os.environ.get("STORYFORGE_AI_COMFYUI_WORKFLOW", "")
+        self.workflow_path = Path(path).expanduser() if path else None
+        self.timeout = max(60, int(timeout_seconds or os.environ.get("STORYFORGE_COMFYUI_TIMEOUT_SECONDS", "7200")))
+        self.negative_prompt = negative_prompt if negative_prompt is not None else os.environ.get("STORYFORGE_COMFYUI_NEGATIVE_PROMPT", "")
+        if not self.base_url:
+            raise ValueError("STORYFORGE_COMFYUI_URL is required.")
+        if self.workflow_path is None or not self.workflow_path.is_file():
+            raise ValueError("STORYFORGE_AI_COMFYUI_WORKFLOW must point to an API-format ComfyUI workflow JSON file.")
+
+    def _request(self, path: str, data: bytes | None = None, content_type: str | None = None) -> bytes:
+        headers = {"Content-Type": content_type} if content_type else {}
+        try:
+            with urllib.request.urlopen(urllib.request.Request(self.base_url + path, data=data, headers=headers), timeout=min(self.timeout, 120)) as response:
+                return response.read()
+        except urllib.error.HTTPError as exc:
+            detail = exc.read().decode("utf-8", "replace")
+            raise RuntimeError(f"ComfyUI returned HTTP {exc.code}: {detail[:2000]}") from exc
+        except urllib.error.URLError as exc:
+            raise RuntimeError(f"Could not reach ComfyUI at {self.base_url}: {exc}") from exc
+
+    def _upload_reference(self, resource_id: str, path: Path) -> str:
+        content_type = mimetypes.guess_type(path.name)[0] or "application/octet-stream"
+        extension = mimetypes.guess_extension(content_type) or path.suffix or ".bin"
+        filename = f"storyforge-{resource_id}{extension}"
+        boundary = "----StoryForge" + uuid.uuid4().hex
+        body = (
+            f"--{boundary}\r\nContent-Disposition: form-data; name=\"image\"; filename=\"{filename}\"\r\n"
+            f"Content-Type: {content_type}\r\n\r\n"
+        ).encode() + path.read_bytes() + f"\r\n--{boundary}--\r\n".encode()
+        response = json.loads(self._request("/upload/image", body, f"multipart/form-data; boundary={boundary}"))
+        name = str(response.get("name") or "")
+        if not name:
+            raise RuntimeError(f"ComfyUI did not accept reference image {resource_id}.")
+        subfolder = str(response.get("subfolder") or "").strip("/")
+        return f"{subfolder}/{name}" if subfolder else name
+
+    def _wait_for_video(self, prompt_id: str, cancelled: Callable[[], bool], progress: Callable[[int], None]) -> dict:
+        deadline = time.monotonic() + self.timeout
+        while time.monotonic() < deadline:
+            if cancelled():
+                raise RuntimeError("StoryForge job cancellation was requested.")
+            payload = json.loads(self._request(f"/history/{urllib.parse.quote(prompt_id)}"))
+            record = payload.get(prompt_id)
+            if record:
+                status = record.get("status") or {}
+                if status.get("status_str") == "error" or (status.get("completed") is False and status.get("messages")):
+                    raise RuntimeError(f"ComfyUI shot generation failed: {json.dumps(status.get('messages', []))[-3000:]}")
+                if status.get("completed") or record.get("outputs"):
+                    for node in (record.get("outputs") or {}).values():
+                        for kind in ("videos", "gifs", "images"):
+                            for item in node.get(kind, []):
+                                if str(item.get("filename") or "").lower().endswith(".mp4"):
+                                    return item
+            progress(70)
+            time.sleep(1.5)
+        raise TimeoutError(f"ComfyUI did not finish shot {prompt_id} within {self.timeout} seconds.")
+
+    @staticmethod
+    def _probe(path: Path) -> tuple[int, int, int]:
+        try:
+            result = subprocess.run(
+                ["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
+                 "stream=width,height:format=duration", "-of", "json", str(path)],
+                capture_output=True, text=True, timeout=30, check=False,
+            )
+        except FileNotFoundError as exc:
+            raise RuntimeError("The AI worker requires FFprobe (install FFmpeg).") from exc
+        if result.returncode:
+            raise RuntimeError(f"FFprobe could not inspect generated shot: {result.stderr[-2000:]}")
+        data = json.loads(result.stdout or "{}")
+        streams = data.get("streams") or []
+        duration = float((data.get("format") or {}).get("duration") or 0)
+        if not streams or duration <= 0:
+            raise RuntimeError("Generated output has no valid video stream or duration.")
+        width, height = int(streams[0].get("width") or 0), int(streams[0].get("height") or 0)
+        if width <= 0 or height <= 0:
+            raise RuntimeError("Generated output has invalid dimensions.")
+        return round(duration * 1000), width, height
+
+    def render(self, generation_request: dict, reference_files: dict[str, Path], work_dir: Path,
+               cancelled: Callable[[], bool] = lambda: False,
+               progress: Callable[[int], None] = lambda value: None) -> dict:
+        workflow = json.loads(self.workflow_path.read_text(encoding="utf-8"))
+        if not isinstance(workflow, dict) or not workflow:
+            raise ValueError("ComfyUI workflow must be a non-empty API-format prompt graph.")
+        replacements = {
+            "{{storyforge.prompt_text}}": build_shot_prompt(generation_request),
+            "{{storyforge.negative_prompt}}": self.negative_prompt,
+        }
+        ids = list(dict.fromkeys(_reference_ids(generation_request)))
+        for index, resource_id in enumerate(ids, start=1):
+            if cancelled():
+                raise RuntimeError("StoryForge job cancellation was requested.")
+            path = reference_files.get(resource_id)
+            if path is None or not path.is_file():
+                raise ValueError(f"Pinned shot reference {resource_id} was not downloaded by the worker.")
+            replacements[f"{{{{storyforge.reference:{resource_id}}}}}"] = self._upload_reference(resource_id, path)
+            progress(min(25, 5 + round(index / max(1, len(ids)) * 20)))
+        prepared = _replace(workflow, replacements)
+        queued = json.loads(self._request("/prompt", json.dumps({"prompt": prepared}).encode(), "application/json"))
+        prompt_id = str(queued.get("prompt_id") or "")
+        if not prompt_id:
+            raise RuntimeError(f"ComfyUI rejected the shot workflow: {json.dumps(queued)[:2000]}")
+        progress(30)
+        output = self._wait_for_video(prompt_id, cancelled, progress)
+        query = urllib.parse.urlencode({
+            "filename": output["filename"], "subfolder": output.get("subfolder") or "",
+            "type": output.get("type") or "output",
+        })
+        work_dir.mkdir(parents=True, exist_ok=True)
+        target = work_dir / "generated-shot.mp4"
+        temporary = target.with_suffix(".mp4.part")
+        try:
+            with urllib.request.urlopen(self.base_url + f"/view?{query}", timeout=min(self.timeout, 120)) as response, temporary.open("wb") as stream:
+                while chunk := response.read(1024 * 1024):
+                    stream.write(chunk)
+            if not temporary.is_file() or temporary.stat().st_size == 0:
+                raise RuntimeError("ComfyUI returned an empty shot video.")
+            temporary.replace(target)
+        except Exception:
+            temporary.unlink(missing_ok=True)
+            raise
+        duration_ms, width, height = self._probe(target)
+        progress(95)
+        return {
+            "provider_name": self.name, "model_name": str((generation_request.get("generation") or {}).get("model") or "configured-workflow"),
+            "remote_job_id": prompt_id, "path": target,
+            "duration_ms": duration_ms, "width": width, "height": height,
+            "metadata": {"workflow": self.workflow_path.name, "reference_count": len(ids)},
+        }
