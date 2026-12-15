@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import mimetypes
 import os
+import subprocess
 import time
 import urllib.error
 import urllib.parse
@@ -154,6 +155,31 @@ class ComfyUIAdapter:
             time.sleep(1.5)
         raise TimeoutError(f"ComfyUI did not finish render {prompt_id} within {self.timeout} seconds.")
 
+    @staticmethod
+    def _probe_video(path: Path) -> tuple[int, int, int]:
+        try:
+            result = subprocess.run(
+                [
+                    "ffprobe", "-v", "error", "-select_streams", "v:0",
+                    "-show_entries", "stream=width,height:format=duration",
+                    "-of", "json", str(path),
+                ],
+                capture_output=True, text=True, check=False, timeout=30,
+            )
+        except FileNotFoundError as exc:
+            raise RuntimeError("ComfyUI adapter requires ffprobe (install FFmpeg on the Render Node).") from exc
+        if result.returncode != 0:
+            raise RuntimeError(f"Could not inspect ComfyUI MP4 output: {result.stderr[-2000:]}")
+        metadata = json.loads(result.stdout or "{}")
+        streams = metadata.get("streams") or []
+        duration = float((metadata.get("format") or {}).get("duration") or 0)
+        if not streams or duration <= 0:
+            raise RuntimeError("ComfyUI output has no valid video stream or duration.")
+        width, height = int(streams[0].get("width") or 0), int(streams[0].get("height") or 0)
+        if width <= 0 or height <= 0:
+            raise RuntimeError("ComfyUI output has invalid video dimensions.")
+        return round(duration * 1000), width, height
+
     def render(self, context: RenderContext) -> dict:
         manifest = context.job.get("manifest_json") or {}
         context.report_progress(5)
@@ -195,11 +221,15 @@ class ComfyUIAdapter:
         context.work_dir.mkdir(parents=True, exist_ok=True)
         target = context.work_dir / "comfyui-scene-render.mp4"
         target.write_bytes(video_bytes)
+        duration_ms, width, height = self._probe_video(target)
         context.report_progress(95)
         return {
             "adapter": "comfyui-video",
             "provider_job_id": prompt_id,
             "artifact": {"kind": "video/mp4", "local_path": str(target)},
+            "duration_ms": duration_ms,
+            "width": width,
+            "height": height,
             "metadata": {
                 "provider": "ComfyUI",
                 "workflow": self.workflow_path.name,
