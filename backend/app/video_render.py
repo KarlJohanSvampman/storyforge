@@ -153,11 +153,6 @@ async def create_video_render(
         await file.close()
 
 
-@router.post(
-    "/api/projects/{project_id}/edit-sequences/{sequence_id}/scene-renders",
-    response_model=VideoRenderJobRead,
-    status_code=status.HTTP_202_ACCEPTED,
-)
 def _snapshot_headless_audio_tracks(db: Session, project_id: uuid.UUID, sequence_id: uuid.UUID, duration_ms: int) -> list[dict]:
     """Freeze the audible Final Cut audio tracks into a headless scene render manifest."""
     tracks = db.scalars(select(AudioTrack).where(
@@ -220,6 +215,11 @@ def _snapshot_headless_audio_tracks(db: Session, project_id: uuid.UUID, sequence
     return snapshot
 
 
+@router.post(
+    "/api/projects/{project_id}/edit-sequences/{sequence_id}/scene-renders",
+    response_model=VideoRenderJobRead,
+    status_code=status.HTTP_202_ACCEPTED,
+)
 def create_headless_scene_render(
     project_id: uuid.UUID,
     sequence_id: uuid.UUID,
