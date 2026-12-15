@@ -724,12 +724,27 @@ export default function ProductionStudio({ projectId, phase, scenes, members, cu
     {studioTab === "Performance" && <div className="production-performance-takes">
       <section className="production-panel">
         <div className="casting-panel-heading"><div><div className="section-kicker">02 · SCENE RECORDINGS</div><h3>Scene takes & playback</h3></div><Video size={17} /></div>
-        <label className="production-select-label">Take<select value={selectedTakeId} onChange={event => setSelectedTakeId(event.target.value)} disabled={!selectedRun}><option value="">Choose take</option>{takes.filter(take => take.scene_run_id === selectedRunId).map(take => <option key={take.id} value={take.id}>Take {take.take_number} · {take.status} · {take.duration_ms ?? "—"} ms</option>)}</select></label>
+        <div className="take-review-list" aria-label="Scene recordings">
+          {takes.filter(take => take.scene_run_id === selectedRunId).length === 0 && <p className="muted-note">No recordings for this scene yet.</p>}
+          {takes.filter(take => take.scene_run_id === selectedRunId).map(take => <button type="button" key={take.id} className={selectedTakeId === take.id ? "take-review-row active" : "take-review-row"} aria-pressed={selectedTakeId === take.id} onClick={() => setSelectedTakeId(take.id)}>
+            <span className="take-review-row-main"><strong>{take.title || `Take ${take.take_number}`}</strong><small>Take {take.take_number} · {take.events.length} events</small></span>
+            <span className="take-review-row-meta"><strong>{take.duration_ms == null ? (take.status === "recording" ? "Recording" : "—") : `${(take.duration_ms / 1000).toFixed(1)} s`}</strong><small className={`take-review-status ${take.status}`}>{take.status}</small></span>
+          </button>)}
+        </div>
         {selectedRun?.status === "running" && writable && <div className="production-inline-form">
           <input value={takeTitle} onChange={event => setTakeTitle(event.target.value)} aria-label="Take title" placeholder="Take title"/>
           <button className="secondary-button" disabled={busy || !takeTitle.trim()} onClick={createTake}><Plus size={12}/> Start take</button>
         </div>}
         {selectedTake && <>
+          <div className="take-review-heading">
+            <div><div className="section-kicker">SELECTED RECORDING · TAKE {selectedTake.take_number}</div><h4>{selectedTake.title || `Take ${selectedTake.take_number}`}</h4><p>{takeRun?.cast_members.find(member => member.id === selectedTake.cast_member_instance_id)?.character_name_snapshot || "Scene-level recording"} · {selectedTake.events.length} recorded events</p></div>
+            <span className={`take-review-status-pill ${selectedTake.status}`}>{selectedTake.status}</span>
+          </div>
+          <div className="take-review-actions">
+            {selectedTake.status === "recording" && <><label>Duration (ms)<input type="number" min="0" value={durationInput} onChange={event => setDurationInput(event.target.value)} /></label><button type="button" className="primary-button" disabled={busy} onClick={finalizeTake}><Check size={13}/> Finalize take</button></>}
+            {writable && selectedTake.status === "finalized" && <button type="button" className="primary-button" disabled={busy} onClick={() => chooseTake(selectedTake)}><Check size={13}/> Select for edit</button>}
+            {selectedTake.status === "selected" && <span className="muted-note">Selected for editorial use</span>}
+          </div>
           <div className="take-metrics"><div><strong>{selectedTake.events.length}</strong><span>Events</span></div><div><strong>{selectedTake.duration_ms ?? "Recording"}</strong><span>Duration ms</span></div><div><strong>{selectedTake.status}</strong><span>Editorial state</span></div></div>
           {replayData && <>
             <div className="replay-panel">
@@ -783,12 +798,9 @@ export default function ProductionStudio({ projectId, phase, scenes, members, cu
             <label>Cast member<select value={eventInstanceId} onChange={event => setEventInstanceId(event.target.value)}><option value="">Scene-level event</option>{takeRun?.cast_members.map(item => <option key={item.id} value={item.id}>{item.character_name_snapshot}</option>)}</select></label>
             <label>Payload (JSON)<textarea rows={3} value={eventPayload} onChange={event => setEventPayload(event.target.value)} /></label>
             <button className="secondary-button" disabled={busy || !eventType.trim()}><Plus size={12} /> Record event</button>
-            <label>Take duration (ms)<input type="number" min="0" value={durationInput} onChange={event => setDurationInput(event.target.value)} /></label>
-            <button type="button" className="primary-button" disabled={busy} onClick={finalizeTake}><Check size={13}/> Finalize take</button>
           </form>}
           <div className="take-event-list">{selectedTake.events.map(item => <div key={item.id}><small>{item.timestamp_ms} ms · #{item.sequence_number}</small><strong>{item.event_type}</strong><code>{JSON.stringify(item.payload)}</code></div>)}</div>
           </details>
-          {writable && selectedTake.status === "finalized" && <button className="primary-button" disabled={busy} onClick={() => chooseTake(selectedTake)}><Check size={13} /> Select take</button>}
         </>}
         {!selectedTake && <p className="muted-note">Start a scene run, then start a take. Append ordered events and finalize it before selecting it for editing.</p>}
       </section>
