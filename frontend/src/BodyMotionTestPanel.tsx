@@ -52,7 +52,7 @@ function buildSkeleton(points: Landmark[]): { skeleton: CanonicalSkeleton; head:
 export default function BodyMotionTestPanel({ castMembers, productionAssets = [], selectedCastMemberId, onSelectedCastMemberChange }: { castMembers: CastMember[]; productionAssets?: SceneProductionAsset[]; selectedCastMemberId?: string; onSelectedCastMemberChange?: (id: string) => void }) {
   const videoRef = useRef<HTMLVideoElement>(null), streamRef = useRef<MediaStream|null>(null), trackerRef = useRef<PoseTracker|null>(null), rafRef = useRef(0), lastUiRef = useRef(0);
   const [deviceId,setDeviceId] = useState(""), [devices,setDevices] = useState<MediaDeviceInfo[]>([]);
-  const [castId,setCastId] = useState(castMembers[0]?.id||"");
+  const castId = selectedCastMemberId || castMembers[0]?.id || "";
   const [loading,setLoading] = useState(false), [active,setActive] = useState(false), [detected,setDetected] = useState(false);
   const [status,setStatus] = useState("Camera not connected"), [error,setError] = useState("");
   const [pose,setPose] = useState<ReturnType<typeof buildSkeleton>>(null);

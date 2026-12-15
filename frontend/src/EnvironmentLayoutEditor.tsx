@@ -64,7 +64,7 @@ export default function EnvironmentLayoutEditor({ elementsJson, layoutJson, onEl
       </svg>
     </div>
     {selected && <div className="environment-layout-properties">
-      <strong>{selected.name}</strong>
+      <label>Name <input type="text" value={selected.name} onChange={event => renameSelected(event.target.value)} /></label>
       <label>Width <input type="number" min="2" max="60" value={selected.width} onChange={event => updatePlaced(selected.id, { width: Number(event.target.value) })} /></label>
       <label>Depth <input type="number" min="2" max="60" value={selected.height} onChange={event => updatePlaced(selected.id, { height: Number(event.target.value) })} /></label>
       <label>Rotation <input type="number" min="-180" max="180" value={selected.rotation || 0} onChange={event => updatePlaced(selected.id, { rotation: Number(event.target.value) })} /></label>

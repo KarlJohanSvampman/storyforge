@@ -10,7 +10,8 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from .audio import _project_access, _safe_path, _sequence_or_404
-from .models import AIProductionJob, AudioClip, AudioTrack, CastMemberInstance, EditSequence, EditSequenceItem, PerformanceEvent, PerformanceTake, ProductionAsset, ProductionAssetBinding, ProductionMediaAsset, ProductionVideoAsset, SceneRun, StoryboardScene, SubtitleCue, TitleCard, VideoRenderJob
+from .scene_rendered_assets import _path as _scene_master_path
+from .models import AIProductionJob, AudioClip, AudioTrack, CastMemberInstance, EditSequence, EditSequenceItem, PerformanceEvent, PerformanceTake, ProductionAsset, ProductionAssetBinding, ProductionMediaAsset, ProductionVideoAsset, SceneRenderJob, SceneRenderManifest, SceneRenderedAsset, SceneRun, StoryboardScene, SubtitleCue, TitleCard, VideoRenderJob
 from .projects import CurrentUser, DbSession, _membership, _project_or_404
 from .schemas import FinalCutRenderCreate, ProductionVideoAssetRead, TitleCardCreate, TitleCardRead, TitleCardUpdate, VideoRenderJobRead
 from .video_quality_control import run_quality_control
@@ -428,38 +429,26 @@ def create_final_cut_render(
     previous_duration_ms = 0
     for index, item in enumerate(items):
         source_key = source_hash = source_title = source_duration_ms = source_type = None
-        if item.take_id is not None:
-            raise HTTPException(status_code=422, detail="Final Cut cannot contain performance takes or previs.")
-        if item.ai_production_job_id:
-            ai_job = db.scalar(select(AIProductionJob).where(
-                AIProductionJob.id == item.ai_production_job_id,
-                AIProductionJob.project_id == project_id,
-            ))
-            if ai_job is None or ai_job.status != "approved" or not ai_job.output_storage_key:
-                raise HTTPException(status_code=409, detail="Every Final Cut clip must reference approved AI footage.")
-            source_key, source_hash = ai_job.output_storage_key, ai_job.output_sha256
-            source_title, source_duration_ms = ai_job.output_filename or "AI generated shot", ai_job.output_duration_ms
-            source_type = "ai_generated_video"
-        elif item.production_video_asset_id:
-            asset = db.scalar(select(ProductionVideoAsset).where(
-                ProductionVideoAsset.id == item.production_video_asset_id,
-                ProductionVideoAsset.project_id == project_id,
-                ProductionVideoAsset.status == "active",
-            ))
-            if asset is None:
-                raise HTTPException(status_code=409, detail="A rendered scene video is missing or archived.")
-            source_sequence = db.get(EditSequence, asset.sequence_id)
-            if source_sequence is None or source_sequence.sequence_type == "final_cut":
-                raise HTTPException(status_code=409, detail="A Final Cut master cannot be used as an input scene source.")
-            source_key, source_hash = asset.storage_key, asset.sha256
-            source_title, source_duration_ms = asset.title, asset.duration_ms
-            source_type = "rendered_scene_video"
-        else:
-            raise HTTPException(status_code=422, detail="Final Cut clips must reference approved rendered video sources.")
+        if item.scene_rendered_asset_id is None:
+            raise HTTPException(status_code=422, detail="Final Cut can contain completed scene masters only.")
+        asset = db.scalar(select(SceneRenderedAsset).where(
+            SceneRenderedAsset.id == item.scene_rendered_asset_id,
+            SceneRenderedAsset.project_id == project_id,
+        ))
+        render_job = db.get(SceneRenderJob, asset.render_job_id) if asset else None
+        if asset is None or render_job is None or render_job.status != "completed":
+            raise HTTPException(status_code=409, detail="Every Final Cut clip must reference a completed scene master.")
+        source_manifest = db.get(SceneRenderManifest, asset.manifest_id)
+        if source_manifest is None or source_manifest.project_id != project_id:
+            raise HTTPException(status_code=409, detail="The completed scene master has no valid project render manifest.")
+        source_key, source_hash = asset.storage_key, asset.sha256
+        source_title = asset.metadata_json.get("scene_title") or asset.original_filename
+        source_duration_ms = asset.duration_ms
+        source_type = "completed_scene_master"
 
         if source_duration_ms is None or item.in_ms < 0 or item.out_ms <= item.in_ms or item.out_ms > source_duration_ms:
             raise HTTPException(status_code=422, detail=f'Clip "{source_title}" has invalid source trim points.')
-        source_path = _safe_path(source_key)
+        source_path = _scene_master_path(source_key)
         if not source_path.is_file():
             raise HTTPException(status_code=409, detail=f'Rendered source "{source_title}" is missing from storage.')
         transition = item.transition if index > 0 else "cut"

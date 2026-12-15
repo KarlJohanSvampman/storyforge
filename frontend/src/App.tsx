@@ -1063,7 +1063,7 @@ function WorkspaceApp() {
 
   async function submitScene(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!selectedProject || !sceneTitle.trim()) return;
+    if (!selectedProject || !storyboard || !sceneTitle.trim()) return;
     setLoading(true);
     setError("");
     try {

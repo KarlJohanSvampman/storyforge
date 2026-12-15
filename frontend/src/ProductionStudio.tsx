@@ -1,5 +1,5 @@
 import { FormEvent, useEffect, useRef, useState } from "react";
-import { Activity, Camera, Check, ChevronDown, ChevronUp, Clapperboard, Download, Film, Lock, Pause, Play, Plus, Radio, Save, Square, UserRound, Video } from "lucide-react";
+import { Camera, Check, ChevronDown, ChevronUp, Clapperboard, Download, Film, Lock, Pause, Play, Plus, Radio, Save, Square, UserRound, Video } from "lucide-react";
 import ThreeSceneViewport from "./ThreeSceneViewport";
 import type { SceneProductionAsset } from "./productionScene";
 import AudioTimeline from "./AudioTimeline";
@@ -765,10 +765,10 @@ export default function ProductionStudio({ projectId, phase, scenes, members, cu
               </div>
               <input aria-label="Replay position" className="replay-scrubber" type="range" min="0" max={Math.max(1,replayData.duration_ms)} value={Math.min(playheadMs,replayData.duration_ms)} onChange={event => { setIsPlaying(false); setPlayheadMs(Number(event.target.value)); }} />
               <div className="replay-marker-row">{replayData.events.map(event => <button key={event.id} type="button" title={`${event.event_type} · ${event.timestamp_ms} ms`} style={{ left: `${replayData.duration_ms ? event.timestamp_ms / replayData.duration_ms * 100 : 0}%` }} onClick={() => { setIsPlaying(false); setPlayheadMs(event.timestamp_ms); }} />)}</div>
-              <div className="replay-event-strip">{replayData.events.map(event => <button key={event.id} type="button" className={event.id === currentReplayEvent?.id ? "active" : playheadMs > event.timestamp_ms ? "passed" : ""} aria-pressed={event.id === currentReplayEvent?.id} onClick={() => { setIsPlaying(false); setPlayheadMs(event.timestamp_ms); }}><small>{event.timestamp_ms} ms</small><strong>{event.event_type.replaceAll("_", " ")}</strong></button>)}</div>
+              <div className="replay-event-strip">{replayData.events.map(event => <button key={event.id} type="button" className={event.id === currentReplayEvent?.id ? "active" : playheadMs > event.timestamp_ms ? "passed" : ""} aria-pressed={event.id === currentReplayEvent?.id} onClick={() => { setIsPlaying(false); setPlayheadMs(event.timestamp_ms); }}><small>{event.timestamp_ms} ms</small><strong>{event.event_type.replace(/_/g, " ")}</strong></button>)}</div>
               <section className="replay-event-inspector" aria-live="polite">
                 {currentReplayEvent ? <>
-                  <div className="replay-event-inspector-heading"><div><span className="section-kicker">EVENT AT PLAYHEAD</span><strong>{currentReplayEvent.event_type.replaceAll("_", " ")}</strong><small>{currentReplayEvent.timestamp_ms} ms · {replayEventActor}</small></div><span>#{currentReplayEvent.sequence_number}</span></div>
+                  <div className="replay-event-inspector-heading"><div><span className="section-kicker">EVENT AT PLAYHEAD</span><strong>{currentReplayEvent.event_type.replace(/_/g, " ")}</strong><small>{currentReplayEvent.timestamp_ms} ms · {replayEventActor}</small></div><span>#{currentReplayEvent.sequence_number}</span></div>
                   <pre>{JSON.stringify(currentReplayEvent.payload, null, 2)}</pre>
                 </> : <p className="muted-note">Move the playhead or select an event to inspect what was recorded at that moment.</p>}
               </section>
