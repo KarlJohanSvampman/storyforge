@@ -329,7 +329,7 @@ export default function ProductionVideoExport({
       <div><div className="section-kicker">M4 · VIDEO EXPORT</div><h4>Sequence render</h4></div>
       <Film size={18} />
     </div>
-    <p className="muted-note">Choose browser capture, a 2D animatic, or a browser-independent 3D scene render. The current headless 3D renderer includes character and environment assets plus transform/camera events; it does not yet apply synchronized skeletal or facial capture. The separate audio master can be included with browser capture.</p>
+    <p className="muted-note">Choose browser capture, a 2D animatic, or a browser-independent 3D scene render. The headless 3D renderer applies synchronized body and facial capture to compatible GLTF character rigs. Voice performance audio is not yet mixed into this render; use browser capture when you need the separate audio master.</p>
     {error && <p className="production-error">{error}</p>}
     {loading && <p className="muted-note">Loading replay data for {orderedItems.length} clips…</p>}
     {!loading && orderedItems.length > 0 && <div className="video-export-preview">
@@ -365,7 +365,7 @@ export default function ProductionVideoExport({
         <Film size={13} /> Render 2D animatic
       </button>
       <button type="button" className="secondary-button" disabled={loading || rendering || videoJob?.status === "queued" || videoJob?.status === "running" || orderedItems.length === 0} onClick={() => void renderHeadless("3d")}>
-        <Film size={13} /> Render 3D scene (static performance)
+        <Film size={13} /> Render 3D scene (captured body + face)
       </button>
       {videoJob?.status === "completed" && videoJob.download_url && <a className="secondary-button" href={videoJob.download_url}><Download size={13} /> Download MP4</a>}
       {videoJob && (videoJob.status === "queued" || videoJob.status === "running") && <small>{videoJob.render_source === "headless_3d" ? "Headless Three.js render" : videoJob.render_source === "headless_animatic" ? "Headless 2D animatic" : "Server encoding"}: {videoJob.status}</small>}

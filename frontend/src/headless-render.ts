@@ -1,5 +1,5 @@
 import {
-  createProductionStage, disposeProductionStage, loadProductionAssets, renderProductionClip,
+  createProductionStage, disposeProductionStage, loadCapturedPerformances, loadProductionAssets, renderProductionClip,
   type ProductionStage, type SceneClip,
 } from "./productionScene";
 
@@ -104,6 +104,7 @@ window.storyForgeRenderer = {
     if (frameCount < 1 || frameCount > 14400) throw new Error("Render exceeds the ten-minute frame budget.");
     stage = createProductionStage(width, height);
     await loadProductionAssets(stage, clips);
+    await loadCapturedPerformances(stage, clips);
     return { frame_count: frameCount };
   },
   renderFrame,
