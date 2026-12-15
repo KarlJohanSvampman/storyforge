@@ -57,6 +57,30 @@ class Client:
     def job_action(self, job_id: str, action: str, lease: str, payload: dict | None = None) -> dict:
         return self.request("POST", f"/api/render-nodes/{self.node_id}/jobs/{job_id}/{action}", payload or {}, lease=lease)
 
+    def download_character_reference(self, job_id: str, asset_id: str, lease: str, destination: str | Path) -> Path:
+        target = Path(destination)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        endpoint = (
+            f"/api/render-nodes/{self.node_id}/jobs/{job_id}/inputs/"
+            f"character-references/{asset_id}"
+        )
+        headers = {"Authorization": f"Bearer {self.token}", "X-Job-Lease-Token": lease}
+        request = urllib.request.Request(self.base_url + endpoint, headers=headers, method="GET")
+        temporary = target.with_suffix(target.suffix + ".part")
+        try:
+            with urllib.request.urlopen(request, timeout=120) as response, temporary.open("wb") as output:
+                while chunk := response.read(1024 * 1024):
+                    output.write(chunk)
+            temporary.replace(target)
+            return target
+        except urllib.error.HTTPError as exc:
+            temporary.unlink(missing_ok=True)
+            detail = exc.read().decode("utf-8", "replace")
+            raise ApiError(exc.code, detail) from exc
+        except Exception:
+            temporary.unlink(missing_ok=True)
+            raise
+
     def upload_artifact(self, job_id: str, lease: str, file_path: str | Path) -> dict:
         path = Path(file_path)
         boundary = "storyforge-" + uuid.uuid4().hex
