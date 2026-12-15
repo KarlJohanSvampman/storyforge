@@ -195,6 +195,8 @@ def test_scene_render_manifest_is_immutable_snapshot_of_scene_edit():
 
 def test_project_level_edit_cannot_create_scene_render_manifest():
     client, project_id, _, _, _ = _scene_with_casting("No scene manifest for project sequence")
+    activated = client.post(f"/api/projects/{project_id}/production/activate", json={"reason": "Ready for editorial checks."})
+    assert activated.status_code == 200, activated.text
     sequence = client.post(
         f"/api/projects/{project_id}/edit-sequences",
         json={"name": "Legacy project sequence"},
@@ -334,6 +336,15 @@ def test_render_node_registration_matching_lease_and_completion(monkeypatch, tmp
         },
     )
     assert submitted.status_code == 202, submitted.text
+
+    # This scheduler is global across projects. Isolate the compatibility assertion
+    # from queued work left by other integration tests.
+    with SessionLocal() as db:
+        db.query(SceneRenderJob).filter(
+            SceneRenderJob.status == "queued",
+            SceneRenderJob.id != __import__("uuid").UUID(submitted.json()["id"]),
+        ).update({"status": "cancelled"})
+        db.commit()
 
     registered = client.post(
         "/api/render-nodes/register",
