@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 
 from .audio import _project_access, _safe_path, _sequence_or_404
 from .scene_rendered_assets import _path as _scene_master_path
-from .models import AIProductionJob, AudioClip, AudioTrack, CastMemberInstance, EditSequence, EditSequenceItem, FacialPerformanceChunk, PerformanceCaptureChunk, PerformanceCompositionRevision, PerformanceEvent, PerformanceTake, ProductionAsset, ProductionAssetBinding, ProductionMediaAsset, ProductionVideoAsset, SceneRenderJob, SceneRenderManifest, SceneRenderedAsset, SceneRun, StoryboardScene, SubtitleCue, TitleCard, VideoRenderJob
+from .models import AIProductionJob, AudioClip, AudioTrack, CastMemberInstance, CharacterReferenceAsset, CharacterVisualProfileReference, CharacterVisualProfileRevision, EditSequence, EditSequenceItem, FacialPerformanceChunk, PerformanceCaptureChunk, PerformanceCompositionRevision, PerformanceEvent, PerformanceTake, ProductionAsset, ProductionAssetBinding, ProductionMediaAsset, ProductionVideoAsset, ProjectLocation, SceneRenderJob, SceneRenderManifest, SceneRenderedAsset, SceneRun, StoryboardScene, SubtitleCue, TitleCard, VideoRenderJob
 from .projects import CurrentUser, DbSession, _membership, _project_or_404
 from .schemas import FinalCutRenderCreate, ProductionVideoAssetRead, TitleCardCreate, TitleCardRead, TitleCardUpdate, VideoRenderJobRead
 from .video_quality_control import run_quality_control
@@ -293,10 +293,45 @@ def create_headless_scene_render(
             PerformanceEvent.take_id == take.id,
         ).order_by(PerformanceEvent.timestamp_ms, PerformanceEvent.sequence_number)).all()
 
-        # Snapshot the latest immutable body/face alignment for each actor in this run.
-        # Chunk payloads remain in content-addressed capture storage; the manifest records
-        # their exact identities so a later renderer can load the same source data.
+        # Snapshot the latest immutable body/face alignment and visual identity for each
+        # character in this run. References are content-addressed and retain their exact
+        # profile revision, role, storage key and checksum for reproducible downstream AI renders.
         captured_performances = []
+        character_identity_snapshots = []
+        if renderer == "3d":
+            for member in cast:
+                profile = db.scalar(select(CharacterVisualProfileRevision).where(
+                    CharacterVisualProfileRevision.project_id == project.id,
+                    CharacterVisualProfileRevision.character_id == member.character_id,
+                ).order_by(CharacterVisualProfileRevision.revision.desc()).limit(1))
+                if profile is None:
+                    continue
+                reference_rows = db.execute(
+                    select(CharacterVisualProfileReference, CharacterReferenceAsset)
+                    .join(CharacterReferenceAsset, CharacterReferenceAsset.id == CharacterVisualProfileReference.asset_id)
+                    .where(CharacterVisualProfileReference.revision_id == profile.id)
+                    .order_by(CharacterVisualProfileReference.order_index, CharacterVisualProfileReference.id)
+                ).all()
+                character_identity_snapshots.append({
+                    "character_id": str(member.character_id),
+                    "character_name": member.character_name_snapshot,
+                    "profile_revision_id": str(profile.id),
+                    "profile_revision": profile.revision,
+                    "appearance": profile.appearance_json or {},
+                    "wardrobe": profile.wardrobe_json or {},
+                    "voice": profile.voice_json or {},
+                    "performance": profile.performance_json or {},
+                    "prompt_guidance": profile.prompt_guidance,
+                    "references": [{
+                        "asset_id": str(asset.id), "label": asset.label,
+                        "reference_role": asset.reference_role, "usage_role": link.usage_role,
+                        "order_index": link.order_index, "notes": link.notes,
+                        "media_type": asset.media_type, "file_format": asset.file_format,
+                        "content_type": asset.content_type, "version": asset.version,
+                        "size_bytes": asset.size_bytes, "sha256": asset.sha256,
+                        "storage_key": asset.storage_key,
+                    } for link, asset in reference_rows],
+                })
         if renderer == "3d":
             for member in cast:
                 composition = db.scalar(
@@ -354,10 +389,29 @@ def create_headless_scene_render(
                         "content_type": voice.content_type, "duration_ms": voice.duration_ms,
                     } if voice is not None and voice.status == "active" else None),
                 })
+        location = db.scalar(select(ProjectLocation).where(
+            ProjectLocation.id == scene.location_id,
+            ProjectLocation.project_id == project.id,
+        )) if scene.location_id else None
+        environment_snapshot = ({
+            "location_id": str(location.id), "name": location.name,
+            "description": location.description, "environment_type": location.environment_type,
+            "time_period": location.time_period, "visual_notes": location.visual_notes,
+            "background_activity_profiles": location.background_activity_profiles or [],
+            "condition_presets": location.condition_presets or [],
+            "environment_elements": location.environment_elements or [],
+            "layout_map": location.layout_map or {},
+            "scene_conditions": scene.environment_conditions or {},
+        } if location is not None else ({
+            "location_id": str(scene.location_id),
+            "scene_conditions": scene.environment_conditions or {},
+        } if scene.location_id else {"scene_conditions": scene.environment_conditions or {}}))
         clips.append({
             "item_id": str(item.id), "take_id": str(take.id), "scene_id": str(scene.id),
             "scene_title": scene.title, "item_order": item.item_order,
             "location_id": str(scene.location_id) if scene.location_id else None,
+            "environment_snapshot": environment_snapshot,
+            "character_identity": character_identity_snapshots,
             "in_ms": item.in_ms, "out_ms": item.out_ms,
             "duration_ms": item.out_ms - item.in_ms,
             "transition": item.transition, "title_overlay": item.title_overlay,
@@ -397,8 +451,10 @@ def create_headless_scene_render(
 
     audio_tracks = _snapshot_headless_audio_tracks(db, project.id, sequence.id, total_duration) if renderer == "3d" else []
     manifest = {
-        "format_version": 3, "renderer": ("storyforge-headless-3d-v1" if renderer == "3d" else "storyforge-headless-animatic-v1"),
-        "asset_snapshot_version": 1,
+        "format_version": 4, "renderer": ("storyforge-headless-3d-v1" if renderer == "3d" else "storyforge-headless-animatic-v1"),
+        "asset_snapshot_version": 2,
+        "character_identity_snapshot_version": 1 if renderer == "3d" else None,
+        "environment_snapshot_version": 1,
         "performance_snapshot_version": 1 if renderer == "3d" else None,
         "project_id": str(project.id), "sequence_id": str(sequence.id),
         "sequence_revision": sequence.revision_number, "width": 1280, "height": 720,
