@@ -47,7 +47,13 @@ The context contains the claimed job (including immutable manifest JSON and
 checksum), a unique per-attempt work directory, `report_progress(0..100)`, and
 `cancelled()`. Adapters should stop promptly when cancelled, verify/download
 all referenced inputs they consume, and return JSON-serializable result
-metadata. Model/provider SDKs belong in adapter packages, not this runtime.
+metadata. Before the adapter is invoked, the Node downloads every character
+reference pinned in the immutable manifest through the active job lease, verifies
+its SHA-256, and adds a `local_path` to that reference entry in the adapter's
+working manifest copy. Adapters can use these local files alongside the profile
+appearance, wardrobe, performance and prompt guidance; the original server
+manifest and its checksum remain unchanged. Model/provider SDKs belong in
+adapter packages, not this runtime.
 
 A production adapter returns an `artifact.local_path` pointing to its finished
 MP4, plus positive `duration_ms`, `width`, and `height` values. The Node

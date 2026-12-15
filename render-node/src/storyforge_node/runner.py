@@ -9,7 +9,7 @@ import uuid
 from concurrent.futures import ThreadPoolExecutor, Future
 from pathlib import Path
 
-from .adapters import RenderContext, load_adapter
+from .adapters import RenderContext, load_adapter, prepare_character_reference_inputs
 from .client import ApiError, Client
 from .config import Config, load_state, save_state
 
@@ -76,6 +76,7 @@ class NodeRunner:
             self.client.job_action(job_id, "start", lease)
             renewer = threading.Thread(target=renew, daemon=True)
             renewer.start()
+            job = prepare_character_reference_inputs(job, self.client, work_dir)
             adapter = load_adapter(self.config.adapter)
             context = RenderContext(job, work_dir, report, lost.is_set)
             result = adapter.render(context)
