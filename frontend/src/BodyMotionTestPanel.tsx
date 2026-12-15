@@ -49,14 +49,14 @@ function buildSkeleton(points: Landmark[]): { skeleton: CanonicalSkeleton; head:
   return { skeleton:{...base, joints, tracked:[...tracked], inferred:(Object.keys(joints) as (keyof typeof joints)[]).filter(name=>!tracked.includes(name as never))}, head, leftWrist, rightWrist };
 }
 
-export default function BodyMotionTestPanel({ castMembers, productionAssets = [] }: { castMembers: CastMember[]; productionAssets?: SceneProductionAsset[] }) {
+export default function BodyMotionTestPanel({ castMembers, productionAssets = [], selectedCastMemberId, onSelectedCastMemberChange }: { castMembers: CastMember[]; productionAssets?: SceneProductionAsset[]; selectedCastMemberId?: string; onSelectedCastMemberChange?: (id: string) => void }) {
   const videoRef = useRef<HTMLVideoElement>(null), streamRef = useRef<MediaStream|null>(null), trackerRef = useRef<PoseTracker|null>(null), rafRef = useRef(0), lastUiRef = useRef(0);
   const [deviceId,setDeviceId] = useState(""), [devices,setDevices] = useState<MediaDeviceInfo[]>([]);
   const [castId,setCastId] = useState(castMembers[0]?.id||"");
   const [loading,setLoading] = useState(false), [active,setActive] = useState(false), [detected,setDetected] = useState(false);
   const [status,setStatus] = useState("Camera not connected"), [error,setError] = useState("");
   const [pose,setPose] = useState<ReturnType<typeof buildSkeleton>>(null);
-  useEffect(()=>{setCastId(current=>castMembers.some(member=>member.id===current)?current:castMembers[0]?.id||"")},[castMembers]);
+
   useEffect(()=>()=>{cancelAnimationFrame(rafRef.current);trackerRef.current?.close();streamRef.current?.getTracks().forEach(track=>track.stop())},[]);
   async function connect(){
     setError("");setLoading(true);setStatus("Requesting camera permission…");
@@ -109,7 +109,7 @@ export default function BodyMotionTestPanel({ castMembers, productionAssets = []
       <span className="muted-note">{status}</span>
     </div>
     <div className="face-capture-toolbar">
-      <label>Character rig<select value={castId} onChange={event=>setCastId(event.target.value)}><option value="">Procedural avatar</option>{castMembers.map(item=><option key={item.id} value={item.id}>{item.character_name_snapshot} · {item.actor_name_snapshot}</option>)}</select></label>
+      <label>Character rig<select value={castId} onChange={event=>onSelectedCastMemberChange?.(event.target.value)}><option value="">Procedural avatar</option>{castMembers.map(item=><option key={item.id} value={item.id}>{item.character_name_snapshot} · {item.actor_name_snapshot}</option>)}</select></label>
       <label>Camera<select value={deviceId} onChange={event=>setDeviceId(event.target.value)} disabled={active}><option value="">Default camera</option>{devices.map(device=><option key={device.deviceId} value={device.deviceId}>{device.label||`Camera ${device.deviceId.slice(0,6)}`}</option>)}</select></label>
     </div>
     <div className="face-capture-workspace body-motion-workspace">

@@ -62,7 +62,7 @@ function percent(value: number, extent: number): number {
   return Math.max(0, Math.min(100, 50 + value / extent * 100));
 }
 
-export default function MotionCaptureSetup({ projectId, sceneRunId, castMembers, productionAssets = [] }: { projectId: string; sceneRunId: string; castMembers: CaptureCastMember[]; productionAssets?: SceneProductionAsset[] }) {
+export default function MotionCaptureSetup({ projectId, sceneRunId, castMembers, productionAssets = [], selectedCastMemberId, onSelectedCastMemberChange }: { projectId: string; sceneRunId: string; castMembers: CaptureCastMember[]; productionAssets?: SceneProductionAsset[]; selectedCastMemberId?: string; onSelectedCastMemberChange?: (id: string) => void }) {
   const [captureTakeId, setCaptureTakeId] = useState("");
   const [captureStatus, setCaptureStatus] = useState<"idle" | "recording" | "uploading">("idle");
   const [captureTakes, setCaptureTakes] = useState<CaptureTake[]>([]);
@@ -88,7 +88,7 @@ export default function MotionCaptureSetup({ projectId, sceneRunId, castMembers,
   const referenceSpaceRef = useRef<XRSpaceLike | null>(null);
   const calibrationRef = useRef<Calibration | null>(null);
   const calibrationsByCastMemberRef = useRef<Record<string, Calibration>>({});
-  const [selectedCastMemberId, setSelectedCastMemberId] = useState(castMembers[0]?.id || "");
+  const activeCastMemberId = selectedCastMemberId ?? castMembers[0]?.id ?? "";
   const latestRef = useRef<TrackingState>(EMPTY);
   const lastUiUpdateRef = useRef(0);
   const [tracking, setTracking] = useState<TrackingState>(EMPTY);
@@ -104,7 +104,7 @@ export default function MotionCaptureSetup({ projectId, sceneRunId, castMembers,
     matchedSegments: [],
     missingSegments: [],
   });
-  const selectedCharacterId = castMembers.find(member => member.id === selectedCastMemberId)?.character_id || selectedCastMemberId;
+  const selectedCharacterId = castMembers.find(member => member.id === activeCastMemberId)?.character_id || activeCastMemberId;
   const selectedCharacterAsset = productionAssets.find(asset => asset.target_type === "character" && asset.target_id === selectedCharacterId);
   const selectedRigAssetId = selectedCharacterAsset?.asset_id || null;
 
@@ -263,7 +263,7 @@ export default function MotionCaptureSetup({ projectId, sceneRunId, castMembers,
     if (captureBufferRef.current.length >= 60) enqueueCaptureChunk(captureBufferRef.current.splice(0, 60));
   }
   async function beginCapture() {
-    if (!sessionRef.current || !tracking.tracking || !calibrated || !selectedCastMemberId) {
+    if (!sessionRef.current || !tracking.tracking || !calibrated || !activeCastMemberId) {
       setError("Connect Quest, select an actor and calibrate the capture zone before Action.");
       return;
     }
@@ -273,7 +273,7 @@ export default function MotionCaptureSetup({ projectId, sceneRunId, castMembers,
         method: "POST",
         body: JSON.stringify({
           title: `Quest performance · ${new Date().toLocaleString()}`,
-          cast_member_instance_id: selectedCastMemberId,
+          cast_member_instance_id: activeCastMemberId,
           state_snapshot: {
             capture_source: "webxr_quest_head_and_hands", sample_rate_hz: 30,
             skeleton_format: "storyforge.humanoid", skeleton_version: 1, coordinate_space: "actor-local-meters",
@@ -570,7 +570,7 @@ export default function MotionCaptureSetup({ projectId, sceneRunId, castMembers,
     const { x, y, z, w } = orientation;
     const yaw = Math.atan2(2 * (w * y + x * z), 1 - 2 * (y * y + z * z));
     calibrationRef.current = { origin: { x: head.x, y: 0, z: head.z }, yaw };
-    if (selectedCastMemberId) calibrationsByCastMemberRef.current[selectedCastMemberId] = calibrationRef.current;
+    if (activeCastMemberId) calibrationsByCastMemberRef.current[activeCastMemberId] = calibrationRef.current;
     zoneGroupRef.current?.position.set(head.x, 0, head.z);
     zoneGroupRef.current?.rotation.set(0, yaw, 0);
     setCalibrated(true);
@@ -579,7 +579,7 @@ export default function MotionCaptureSetup({ projectId, sceneRunId, castMembers,
   }
 
   function selectCastMember(id: string) {
-    setSelectedCastMemberId(id);
+    onSelectedCastMemberChange?.(id);
     const saved = calibrationsByCastMemberRef.current[id] || null;
     calibrationRef.current = saved;
     setCalibrated(!!saved);
@@ -637,8 +637,8 @@ export default function MotionCaptureSetup({ projectId, sceneRunId, castMembers,
         <span className="muted-note">{supported === null ? "Checking WebXR support…" : supported ? status : "Immersive WebXR is not available here."}</span>
       </div>
       {error && <div className="casting-alert error">{error}</div>}
-      <label className="motion-capture-actor-select">Actor / character<select value={selectedCastMemberId} onChange={event => selectCastMember(event.target.value)}><option value="">Choose a cast member…</option>{castMembers.map(member => <option key={member.id} value={member.id}>{member.character_name_snapshot} · {member.actor_name_snapshot}</option>)}</select></label>
-      <div className="motion-capture-calibration-actions"><button type="button" className="secondary-button" onClick={calibrate} disabled={!tracking.head || !selectedCastMemberId}>Calibrate zone from current position</button><button type="button" className="quiet-button" onClick={() => { calibrationRef.current = null; if (selectedCastMemberId) delete calibrationsByCastMemberRef.current[selectedCastMemberId]; setCalibrated(false); zoneGroupRef.current?.position.set(0, 0, 0); zoneGroupRef.current?.rotation.set(0, 0, 0); }}>Reset calibration</button><span className="muted-note">{calibrated ? "Calibrated to actor-facing direction" : "Calibration required before measuring boundaries"}</span></div>
+      <label className="motion-capture-actor-select">Actor / character<select value={activeCastMemberId} onChange={event => selectCastMember(event.target.value)}><option value="">Choose a cast member…</option>{castMembers.map(member => <option key={member.id} value={member.id}>{member.character_name_snapshot} · {member.actor_name_snapshot}</option>)}</select></label>
+      <div className="motion-capture-calibration-actions"><button type="button" className="secondary-button" onClick={calibrate} disabled={!tracking.head || !activeCastMemberId}>Calibrate zone from current position</button><button type="button" className="quiet-button" onClick={() => { calibrationRef.current = null; if (activeCastMemberId) delete calibrationsByCastMemberRef.current[activeCastMemberId]; setCalibrated(false); zoneGroupRef.current?.position.set(0, 0, 0); zoneGroupRef.current?.rotation.set(0, 0, 0); }}>Reset calibration</button><span className="muted-note">{calibrated ? "Calibrated to actor-facing direction" : "Calibration required before measuring boundaries"}</span></div>
       <div className="motion-capture-dimensions">
         <label>Physical width (m)<input type="number" min="1" max="8" step="0.1" value={physicalWidth} onChange={event => setPhysicalWidth(Math.max(1, Math.min(8, Number(event.target.value) || 1)))} /></label>
         <label>Physical depth (m)<input type="number" min="1" max="8" step="0.1" value={physicalDepth} onChange={event => setPhysicalDepth(Math.max(1, Math.min(8, Number(event.target.value) || 1)))} /></label>
@@ -649,10 +649,10 @@ export default function MotionCaptureSetup({ projectId, sceneRunId, castMembers,
       <div className="motion-capture-avatar-preview">
         <div className="motion-capture-zone-heading"><strong>Live avatar preview</strong><span>{tracking.tracking ? "Live tracking" : "Waiting for tracking"}</span></div>
         <LiveAvatarPreview
-          key={selectedCastMemberId}
-          characterName={castMembers.find(member => member.id === selectedCastMemberId)?.character_name_snapshot || "Performer"}
+          key={activeCastMemberId}
+          characterName={castMembers.find(member => member.id === activeCastMemberId)?.character_name_snapshot || "Performer"}
           modelUrl={(() => {
-            const member = castMembers.find(item => item.id === selectedCastMemberId);
+            const member = castMembers.find(item => item.id === activeCastMemberId);
             return productionAssets.find(asset => asset.target_type === "character" && !!member?.character_id && asset.target_id === member.character_id)?.download_url
               || productionAssets.find(asset => asset.target_type === "character" && !!member?.character_id && asset.target_id === member.character_id)?.render_url
               || undefined;
@@ -679,7 +679,7 @@ export default function MotionCaptureSetup({ projectId, sceneRunId, castMembers,
         <div className="motion-capture-actions">
           {captureStatus === "recording"
             ? <button type="button" className="primary-button" onClick={() => void cutCapture()}>■ Cut · Save take</button>
-            : <button type="button" className="primary-button" onClick={() => void beginCapture()} disabled={!tracking.tracking || !calibrated || !selectedCastMemberId || captureStatus === "uploading" || replayPlaying}>● Action · Record</button>}
+            : <button type="button" className="primary-button" onClick={() => void beginCapture()} disabled={!tracking.tracking || !calibrated || !activeCastMemberId || captureStatus === "uploading" || replayPlaying}>● Action · Record</button>}
           <span className="muted-note">{captureTakeId ? `Take ${captureTakeId.slice(0, 8)}` : "No active take"}</span>
         </div>
         <label className="motion-capture-actor-select">Saved body takes

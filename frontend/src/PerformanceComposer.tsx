@@ -11,14 +11,14 @@ type FacialTake = { id:string; scene_run_id:string; cast_member_instance_id:stri
 type VoiceAsset = { id:string; title:string; content_type:string; duration_ms:number|null; status:string };
 type DialogueLine = {id:string;element_order:number;content:string;character_id:string|null;character_name_snapshot:string|null;script_revision_number:number};
 type Composition = { id:string; revision_id:string; revision:number; scene_run_id:string; cast_member_instance_id:string; body_take_id:string; facial_take_id:string; body_offset_ms:number; facial_offset_ms:number; voice_asset_id:string|null; voice_offset_ms:number; dialogue_element_id:string|null; dialogue_text:string|null; dialogue_character_name:string|null; dialogue_script_revision:number|null; voice_title:string|null; voice_duration_ms:number; label:string; body_duration_ms:number; facial_duration_ms:number; timeline_start_ms:number; timeline_end_ms:number; duration_ms:number; alignment:{clock:string;rule:string} };
-type Props={projectId:string;sceneRunId:string;castMembers:SceneCastMember[];productionAssets:SceneProductionAsset[];editable:boolean};
+type Props={projectId:string;sceneRunId:string;castMembers:SceneCastMember[];productionAssets:SceneProductionAsset[];editable:boolean;selectedCastMemberId?:string;onSelectedCastMemberChange?:(id:string)=>void};
 async function request<T>(url:string,init?:RequestInit):Promise<T>{const response=await fetch(url,{...init,headers:{"Content-Type":"application/json",...(init?.headers||{})}});const data=await response.json().catch(()=>null);if(!response.ok)throw new Error(data?.detail?.message||data?.detail||`Request failed (${response.status})`);return data as T}
 const root=(projectId:string)=>`/api/projects/${projectId}`;
 const ms=(value:number|null|undefined)=>value==null?"—":`${(value/1000).toFixed(2)} s`;
 
-export default function PerformanceComposer({projectId,sceneRunId,castMembers,productionAssets,editable}:Props){
+export default function PerformanceComposer({projectId,sceneRunId,castMembers,productionAssets,editable,selectedCastMemberId,onSelectedCastMemberChange}:Props){
  const [bodyTakes,setBodyTakes]=useState<CaptureTake[]>([]),[faceTakes,setFaceTakes]=useState<FacialTake[]>([]),[voiceAssets,setVoiceAssets]=useState<VoiceAsset[]>([]);
- const [compositions,setCompositions]=useState<Composition[]>([]),[castId,setCastId]=useState(castMembers[0]?.id||"");
+ const [compositions,setCompositions]=useState<Composition[]>([]),castId=selectedCastMemberId??castMembers[0]?.id??"";
  const [dialogueLines,setDialogueLines]=useState<DialogueLine[]>([]),[dialogueElementId,setDialogueElementId]=useState("");
  const [bodyId,setBodyId]=useState(""),[faceId,setFaceId]=useState(""),[voiceAssetId,setVoiceAssetId]=useState(""),[bodyOffset,setBodyOffset]=useState("0"),[faceOffset,setFaceOffset]=useState("0"),[voiceOffset,setVoiceOffset]=useState("0");
  const [label,setLabel]=useState("Synchronized performance"),[editing,setEditing]=useState<Composition|null>(null),[playbackId,setPlaybackId]=useState("");
@@ -45,7 +45,7 @@ export default function PerformanceComposer({projectId,sceneRunId,castMembers,pr
   request<{scene_id:string}>(`${root(projectId)}/scene-runs/${sceneRunId}`),
   request<any>(`${root(projectId)}/storyboard`)
  ]).then(([run,storyboard])=>{if(!alive)return;const scene=storyboard?.scenes?.find((item:any)=>item.id===run.scene_id);const latest=[...(scene?.script_versions||[])].sort((a:any,b:any)=>b.revision_number-a.revision_number)[0];setDialogueLines((latest?.elements||[]).filter((item:any)=>item.element_type==="dialogue").map((item:any)=>({...item,script_revision_number:latest.revision_number}))) }).catch(e=>{if(alive)setError(e instanceof Error?e.message:"Could not load scene dialogue")});return()=>{alive=false}},[projectId,sceneRunId]);
- useEffect(()=>{setCastId(v=>castMembers.some(c=>c.id===v)?v:castMembers[0]?.id||"")},[castMembers]);
+
  const bodies=useMemo(()=>bodyTakes.filter(t=>t.cast_member_instance_id===castId),[bodyTakes,castId]);
  const faces=useMemo(()=>faceTakes.filter(t=>t.cast_member_instance_id===castId),[faceTakes,castId]);
  useEffect(()=>{setBodyId(v=>bodies.some(t=>t.id===v)?v:bodies[0]?.id||"");setFaceId(v=>faces.some(t=>t.id===v)?v:faces[0]?.id||"")},[bodies,faces]);
@@ -69,12 +69,12 @@ export default function PerformanceComposer({projectId,sceneRunId,castMembers,pr
   }catch(e){setError(e instanceof Error?e.message:"Could not save composition")}
   finally{setBusy(false)}
  }
- function edit(item:Composition){setEditing(item);setCastId(item.cast_member_instance_id);setBodyId(item.body_take_id);setFaceId(item.facial_take_id);setVoiceAssetId(item.voice_asset_id||"");setDialogueElementId(item.dialogue_element_id||"");setBodyOffset(String(item.body_offset_ms));setFaceOffset(String(item.facial_offset_ms));setVoiceOffset(String(item.voice_offset_ms||0));setLabel(item.label)}
+ function edit(item:Composition){setEditing(item);onSelectedCastMemberChange?.(item.cast_member_instance_id);setBodyId(item.body_take_id);setFaceId(item.facial_take_id);setVoiceAssetId(item.voice_asset_id||"");setDialogueElementId(item.dialogue_element_id||"");setBodyOffset(String(item.body_offset_ms));setFaceOffset(String(item.facial_offset_ms));setVoiceOffset(String(item.voice_offset_ms||0));setLabel(item.label)}
  return <section className="production-panel performance-composer">
   <div className="casting-panel-heading"><div><div className="section-kicker">M2.3.15 · PERFORMANCE COMPOSER</div><h3>Synchronize body, face & voice</h3></div><AudioLines size={18}/></div>
   <p className="muted-note">Choose one actor and their finalized body and face takes. Add voice or dialogue only when needed; timing controls stay out of the way until you want to fine-tune synchronization.</p>
   <div className="performance-composer-grid performance-composer-primary">
-   <label>Actor / cast member<select value={castId} onChange={e=>{setCastId(e.target.value);setEditing(null)}}>{castMembers.map(c=><option key={c.id} value={c.id}>{c.character_name_snapshot||c.character_name||"Character"} · {c.actor_name_snapshot||c.actor_name||"Actor"}</option>)}</select></label>
+   <label>Actor / cast member<select value={castId} onChange={e=>{onSelectedCastMemberChange?.(e.target.value);setEditing(null)}}>{castMembers.map(c=><option key={c.id} value={c.id}>{c.character_name_snapshot||c.character_name||"Character"} · {c.actor_name_snapshot||c.actor_name||"Actor"}</option>)}</select></label>
    <label>Body take<select value={bodyId} onChange={e=>setBodyId(e.target.value)}><option value="">Choose finalized body take…</option>{bodies.map(t=><option key={t.id} value={t.id}>{t.title} · {ms(t.duration_ms)}</option>)}</select></label>
    <label>Facial take<select value={faceId} onChange={e=>setFaceId(e.target.value)}><option value="">Choose finalized facial take…</option>{faces.map(t=><option key={t.id} value={t.id}>{t.title} · {ms(t.duration_ms)}</option>)}</select></label>
   </div>

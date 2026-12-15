@@ -70,6 +70,7 @@ export default function ProductionStudio({ projectId, phase, scenes, members, cu
   const [renderedVideoSources, setRenderedVideoSources] = useState<RenderedVideoSource[]>([]);
   const [selectedRunId, setSelectedRunId] = useState("");
   const [studioTab, setStudioTab] = useState<"Set" | "Performance" | "AI generation" | "Edit">("Set");
+  const [performanceActorId, setPerformanceActorId] = useState("");
   const [selectedTakeId, setSelectedTakeId] = useState("");
   const [selectedSequenceId, setSelectedSequenceId] = useState("");
   const [sceneId, setSceneId] = useState("");
@@ -154,6 +155,8 @@ export default function ProductionStudio({ projectId, phase, scenes, members, cu
   }, [projectId]);
 
   const selectedRun = runs.find(item => item.id === selectedRunId) || null;
+  const performanceActor = selectedRun?.cast_members.find(member => member.id === performanceActorId) || selectedRun?.cast_members[0] || null;
+  useEffect(() => { setPerformanceActorId(current => selectedRun?.cast_members.some(member => member.id === current) ? current : selectedRun?.cast_members[0]?.id || ""); }, [selectedRunId, selectedRun?.cast_members]);
   const selectedTake = takes.find(item => item.id === selectedTakeId) || null;
   const takeRun = selectedTake ? runs.find(item => item.id === selectedTake.scene_run_id) || null : null;
   const selectedSequence = sequences.find(item => item.id === selectedSequenceId) || null;
@@ -614,14 +617,14 @@ export default function ProductionStudio({ projectId, phase, scenes, members, cu
       <details className="production-tool-disclosure production-capture-tools">
         <summary><strong>Capture tools</strong><span>Record body and facial performances, or test tracking before a take.</span></summary>
         <div className="production-capture-tools-grid">
-          <section><div className="section-kicker">BODY PERFORMANCE</div><MotionCaptureSetup projectId={projectId} sceneRunId={selectedRun.id} castMembers={selectedRun.cast_members} productionAssets={productionAssets} /></section>
-          <section><div className="section-kicker">LIVE BODY TEST · NO RECORDING</div><BodyMotionTestPanel castMembers={selectedRun.cast_members} productionAssets={productionAssets} /></section>
-          <section><div className="section-kicker">FACIAL PERFORMANCE</div><FaceCapturePanel projectId={projectId} sceneRunId={selectedRun.id} castMembers={selectedRun.cast_members} productionAssets={productionAssets} /></section>
+          <section><div className="section-kicker">BODY PERFORMANCE</div><MotionCaptureSetup projectId={projectId} sceneRunId={selectedRun.id} castMembers={selectedRun.cast_members} productionAssets={productionAssets} selectedCastMemberId={performanceActor?.id || ""} onSelectedCastMemberChange={setPerformanceActorId} /></section>
+          <section><div className="section-kicker">LIVE BODY TEST · NO RECORDING</div><BodyMotionTestPanel castMembers={selectedRun.cast_members} productionAssets={productionAssets} selectedCastMemberId={performanceActor?.id || ""} onSelectedCastMemberChange={setPerformanceActorId} /></section>
+          <section><div className="section-kicker">FACIAL PERFORMANCE</div><FaceCapturePanel projectId={projectId} sceneRunId={selectedRun.id} castMembers={selectedRun.cast_members} productionAssets={productionAssets} selectedCastMemberId={performanceActor?.id || ""} onSelectedCastMemberChange={setPerformanceActorId} /></section>
         </div>
       </details>
       <section className="production-performance-compose">
         <div className="production-step-heading"><span>01</span><div><strong>Compose actor performance</strong><small>Choose finalized body and face takes, link voice or dialogue, then synchronize them on the scene timeline.</small></div></div>
-        <PerformanceComposer projectId={projectId} sceneRunId={selectedRun.id} castMembers={selectedRun.cast_members} productionAssets={productionAssets} editable={writable} />
+        <PerformanceComposer projectId={projectId} sceneRunId={selectedRun.id} castMembers={selectedRun.cast_members} productionAssets={productionAssets} editable={writable} selectedCastMemberId={performanceActor?.id || ""} onSelectedCastMemberChange={setPerformanceActorId} />
       </section>
     </div>}
 
