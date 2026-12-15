@@ -401,6 +401,8 @@ def create_headless_scene_render(
             "condition_presets": location.condition_presets or [],
             "environment_elements": location.environment_elements or [],
             "layout_map": location.layout_map or {},
+            "run_layout_snapshot": run.environment_layout_snapshot or {},
+            "run_context_snapshot": run.environment_context_snapshot or {},
             "scene_conditions": scene.environment_conditions or {},
         } if location is not None else ({
             "location_id": str(scene.location_id),
