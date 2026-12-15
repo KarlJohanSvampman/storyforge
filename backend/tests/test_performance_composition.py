@@ -238,7 +238,7 @@ def test_headless_3d_manifest_snapshots_immutable_performance_sources(monkeypatc
     audio_upload = client.post(
         f"/api/projects/{project_id}/production/media",
         data={"title": "Scene music bed", "duration_ms": "1200"},
-        files={"file": ("music.wav", b"RIFF\\x24\\x00\\x00\\x00WAVEfmt ", "audio/wav")},
+        files={"file": ("music.wav", b"RIFF\x24\x00\x00\x00WAVEfmt ", "audio/wav")},
     )
     assert audio_upload.status_code == 201, audio_upload.text
     audio_track = client.post(
