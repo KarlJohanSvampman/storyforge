@@ -12,6 +12,7 @@ import MotionCaptureSetup from "./MotionCaptureSetup";
 import FaceCapturePanel from "./FaceCapturePanel";
 import BodyMotionTestPanel from "./BodyMotionTestPanel";
 import PerformanceComposer from "./PerformanceComposer";
+import SceneTakePerformanceReview from "./SceneTakePerformanceReview";
 import AIShotPackagePanel from "./AIShotPackagePanel";
 import type { CameraKeyframe, CameraPoseSnapshot } from "./cameraTrack";
 import CameraTrackEditor from "./CameraTrackEditor";
@@ -781,6 +782,12 @@ export default function ProductionStudio({ projectId, phase, scenes, members, cu
                 cameraTrackOverride={cameraTrackOverride?.takeId === selectedTake.id ? cameraTrackOverride.keyframes : undefined}
               />
             </div>
+            {takeRun && <SceneTakePerformanceReview
+              projectId={projectId}
+              sceneRunId={takeRun.id}
+              castMembers={takeRun.cast_members}
+              productionAssets={productionAssets}
+            />}
             <div className="replay-panel">
               <div className="section-kicker">M3.1 · PERFORMANCE PLAYBACK</div>
               <div className="replay-controls">
