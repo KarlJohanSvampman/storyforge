@@ -28,10 +28,15 @@ def _walk_resources(value: Any):
             resource_id = item.get("id")
             url = item.get("download_url")
             digest = item.get("sha256")
-            if resource_id and url and digest:
+            if resource_id and url:
+                if not digest:
+                    raise ValueError(f"Pinned media resource {resource_id} has no SHA-256 checksum.")
+                normalized_digest = str(digest).lower()
+                if len(normalized_digest) != 64 or any(char not in "0123456789abcdef" for char in normalized_digest):
+                    raise ValueError(f"Pinned media resource {resource_id} has an invalid SHA-256 checksum.")
                 key = str(resource_id)
                 record = {
-                    "id": key, "download_url": str(url), "sha256": str(digest).lower(),
+                    "id": key, "download_url": str(url), "sha256": normalized_digest,
                     "content_type": str(item.get("content_type") or ""),
                     "media_type": str(item.get("media_type") or ""),
                     "filename": str(item.get("filename") or item.get("original_filename") or ""),
