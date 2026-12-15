@@ -4,7 +4,7 @@ import PerformancePlaybackPanel from "./PerformancePlaybackPanel";
 import type { SceneCastMember, SceneProductionAsset } from "./productionScene";
 
 type Composition = {
-  id: string; revision: number; cast_member_instance_id: string;
+  id: string; revision: number; scene_run_id: string; cast_member_instance_id: string;
   body_take_id: string; facial_take_id: string;
   body_offset_ms: number; facial_offset_ms: number;
   voice_asset_id: string | null; voice_offset_ms: number; voice_duration_ms: number;
