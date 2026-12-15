@@ -468,6 +468,7 @@ export function renderProductionClip(stage: ProductionStage, clip: SceneClip, lo
   }
   const clipAssets = clip.production_assets || [];
   for (const object of stage.assetObjects.values()) object.visible = false;
+  for (const object of stage.actorAssetObjects.values()) object.visible = false;
   for (const member of members) {
     const model = clipAssets.find(asset => asset.target_type === "character" && asset.target_id === member.character_id);
     const rig = stage.rigs.get(member.id);
