@@ -263,10 +263,13 @@ class StoryForgeAIWorker:
             return {"status": uploaded.get("status", "review"), "job_id": job_id, "output": uploaded.get("output")}
         except Exception as exc:
             try:
-                cancelled = self._cancelled(job_id)
+                current_status = self._job_status(job_id)
             except Exception:
-                cancelled = False
-            final_status = "cancelled" if cancelled else "failed"
+                current_status = "unknown"
+            if current_status in TERMINAL_STATES:
+                LOG.exception("AI production job %s encountered an error after reaching %s", job_id, current_status)
+                return {"status": current_status, "job_id": job_id, "error": str(exc)}
+            final_status = "cancelled" if current_status == "cancel_requested" else "failed"
             LOG.exception("AI production job %s failed", job_id)
             try:
                 self._update(job_id, final_status, int(job.get("progress") or 0),
