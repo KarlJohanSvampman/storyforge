@@ -329,7 +329,7 @@ export default function ProductionVideoExport({
       <div><div className="section-kicker">M4 · VIDEO EXPORT</div><h4>Sequence render</h4></div>
       <Film size={18} />
     </div>
-    <p className="muted-note">Choose browser capture, a 2D animatic, or a browser-independent 3D scene render. The headless 3D renderer applies synchronized body and facial capture to compatible GLTF character rigs and mixes each composition’s voice recording at its saved timeline offset.</p>
+    <p className="muted-note">Choose browser capture, a 2D animatic, or a browser-independent 3D scene render. The headless 3D renderer applies synchronized body and facial capture to compatible GLTF character rigs, then mixes captured voice with the sequence’s dialogue, music and sound-effects tracks.</p>
     {error && <p className="production-error">{error}</p>}
     {loading && <p className="muted-note">Loading replay data for {orderedItems.length} clips…</p>}
     {!loading && orderedItems.length > 0 && <div className="video-export-preview">
