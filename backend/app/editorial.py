@@ -7,7 +7,7 @@ from fastapi import APIRouter, HTTPException, status
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from .models import AIProductionJob, AIProductionShotPackage, AudioClip, AudioTrack, CastMemberInstance, EditExport, EditSequence, EditSequenceItem, SceneRenderManifest, PerformanceTake, ProductionMediaAsset, ProductionVideoAsset, Project, SceneRun, Storyboard, StoryboardScene, SubtitleCue
+from .models import AIProductionJob, AIProductionShotPackage, AudioClip, AudioTrack, CastMemberInstance, EditExport, EditSequence, EditSequenceItem, SceneRenderJob, SceneRenderManifest, SceneRenderedAsset, PerformanceTake, ProductionMediaAsset, ProductionVideoAsset, Project, SceneRun, Storyboard, StoryboardScene, SubtitleCue
 from .projects import CurrentUser, DbSession, _membership, _project_or_404
 from .schemas import (
     EditExportRead, EditSequenceCreate, EditSequenceItemCreate, EditSequenceItemRead,
@@ -94,7 +94,7 @@ def list_approved_ai_editorial_sources(project_id: uuid.UUID, db: DbSession, use
 
 @router.post("/api/projects/{project_id}/edit-sequences", response_model=EditSequenceRead, status_code=status.HTTP_201_CREATED)
 def create_sequence(project_id: uuid.UUID, payload: EditSequenceCreate, db: DbSession, user: CurrentUser):
-    _editor(db, project_id, user.id, write=True)
+    _editor(db, project_id, user.id)
     if payload.sequence_type == "final_cut" and payload.scene_id is not None:
         raise HTTPException(status_code=422, detail="Final Cut sequences are project-level and cannot be scoped to one scene.")
     if payload.scene_id is not None:
@@ -108,6 +108,7 @@ def create_sequence(project_id: uuid.UUID, payload: EditSequenceCreate, db: DbSe
             raise HTTPException(status_code=404, detail="Scene not found in this project.")
     if payload.target_duration_ms is not None and (payload.sequence_type != "production" or payload.scene_id is None):
         raise HTTPException(status_code=422, detail="Target duration is only available for scene-scoped production edits.")
+    _editor(db, project_id, user.id, write=True)
     sequence = EditSequence(
         project_id=project_id, name=payload.name, sequence_type=payload.sequence_type,
         scene_id=payload.scene_id, target_duration_ms=payload.target_duration_ms,
@@ -147,15 +148,16 @@ def add_item(project_id: uuid.UUID, sequence_id: uuid.UUID, payload: EditSequenc
         raise HTTPException(status_code=409, detail="Only draft sequences can be edited.")
     if sequence.sequence_type != "final_cut" and payload.transition not in ("cut", "fade", "dissolve"):
         raise HTTPException(status_code=422, detail="Advanced transitions are available only in Final Cut sequences.")
-    if sum(bool(value) for value in (payload.take_id, payload.ai_production_job_id, payload.production_video_asset_id)) != 1:
+    if sum(bool(value) for value in (payload.take_id, payload.ai_production_job_id, payload.production_video_asset_id, payload.scene_rendered_asset_id)) != 1:
         raise HTTPException(status_code=422, detail="A clip must reference exactly one selected take or rendered video source.")
-    if sequence.sequence_type == "final_cut" and payload.take_id is not None:
-        raise HTTPException(status_code=422, detail="Final Cut sequences accept rendered, approved video clips only; performance takes and previs are not allowed.")
-    if sequence.sequence_type == "final_cut" and payload.production_video_asset_id is None and payload.ai_production_job_id is None:
-        raise HTTPException(status_code=422, detail="Final Cut sequences accept rendered video sources only.")
+    if sequence.sequence_type == "final_cut" and payload.scene_rendered_asset_id is None:
+        raise HTTPException(status_code=422, detail="Final Cut sequences accept completed scene masters only.")
+    if sequence.sequence_type != "final_cut" and payload.scene_rendered_asset_id is not None:
+        raise HTTPException(status_code=422, detail="Completed scene masters can only be added to Final Cut sequences.")
     take = None
     ai_job = None
     video_asset = None
+    scene_rendered_asset = None
     scene_id = None
     source_duration_ms = None
     if payload.take_id:
@@ -186,7 +188,7 @@ def add_item(project_id: uuid.UUID, sequence_id: uuid.UUID, payload: EditSequenc
             scene_id = None
         if sequence.scene_id is not None and scene_id != sequence.scene_id:
             raise HTTPException(status_code=422, detail="Scene edit sequences can only contain AI footage from their own scene.")
-    else:
+    elif payload.production_video_asset_id:
         video_asset = db.scalar(select(ProductionVideoAsset).where(
             ProductionVideoAsset.id == payload.production_video_asset_id,
             ProductionVideoAsset.project_id == project_id,
@@ -200,11 +202,23 @@ def add_item(project_id: uuid.UUID, sequence_id: uuid.UUID, payload: EditSequenc
         source_duration_ms = video_asset.duration_ms
         if sequence.scene_id is not None:
             raise HTTPException(status_code=422, detail="A scene edit must use source recordings or generated footage from that scene, not a project-level video asset.")
+    else:
+        scene_rendered_asset = db.scalar(select(SceneRenderedAsset).where(
+            SceneRenderedAsset.id == payload.scene_rendered_asset_id,
+            SceneRenderedAsset.project_id == project_id,
+        ))
+        if scene_rendered_asset is None:
+            raise HTTPException(status_code=422, detail="Only completed scene masters from this project can be added to Final Cut.")
+        render_job = db.get(SceneRenderJob, scene_rendered_asset.render_job_id)
+        if render_job is None or render_job.status != "completed":
+            raise HTTPException(status_code=422, detail="Final Cut sources must be completed scene renders.")
+        scene_id = scene_rendered_asset.scene_id
+        source_duration_ms = scene_rendered_asset.duration_ms
     if source_duration_ms is None or payload.in_ms >= payload.out_ms or payload.out_ms > source_duration_ms:
         raise HTTPException(status_code=422, detail="Clip source in/out points must be within the source video duration.")
     order = (db.scalar(select(func.max(EditSequenceItem.item_order)).where(EditSequenceItem.sequence_id == sequence.id)) or 0) + 1
     db.add(EditSequenceItem(
-        sequence_id=sequence.id, take_id=take.id if take else None, ai_production_job_id=ai_job.id if ai_job else None, production_video_asset_id=video_asset.id if video_asset else None, scene_id=scene_id,
+        sequence_id=sequence.id, take_id=take.id if take else None, ai_production_job_id=ai_job.id if ai_job else None, production_video_asset_id=video_asset.id if video_asset else None, scene_rendered_asset_id=scene_rendered_asset.id if scene_rendered_asset else None, scene_id=scene_id,
         item_order=order, in_ms=payload.in_ms, out_ms=payload.out_ms,
         transition=payload.transition, title_overlay=payload.title_overlay,
         effects=payload.effects, audio_cue=payload.audio_cue,
@@ -450,9 +464,28 @@ def export_sequence(project_id: uuid.UUID, sequence_id: uuid.UUID, db: DbSession
     clips = []
     for item in items:
         duration = item.out_ms - item.in_ms
-        if sequence.sequence_type == "final_cut" and item.take_id is not None:
-            raise HTTPException(status_code=409, detail="Final Cut exports may contain approved rendered video clips only.")
-        if item.take_id:
+        if sequence.sequence_type == "final_cut" and item.scene_rendered_asset_id is None:
+            raise HTTPException(status_code=409, detail="Final Cut exports may contain completed scene masters only.")
+        if item.scene_rendered_asset_id:
+            asset = db.scalar(select(SceneRenderedAsset).where(
+                SceneRenderedAsset.id == item.scene_rendered_asset_id,
+                SceneRenderedAsset.project_id == project_id,
+            ))
+            render_job = db.get(SceneRenderJob, asset.render_job_id) if asset else None
+            if asset is None or render_job is None or render_job.status != "completed":
+                raise HTTPException(status_code=409, detail="Every Final Cut clip must reference a completed scene master.")
+            manifest = db.get(SceneRenderManifest, asset.manifest_id)
+            scene_snapshot = manifest.manifest_json.get("scene", {}) if manifest and isinstance(manifest.manifest_json, dict) else {}
+            source = {
+                "source_type": "completed_scene_master", "scene_rendered_asset_id": str(asset.id),
+                "render_job_id": str(asset.render_job_id), "scene_id": str(asset.scene_id),
+                "scene_title": scene_snapshot.get("title") or asset.metadata_json.get("scene_title") or "Scene",
+                "filename": asset.original_filename, "content_type": asset.content_type,
+                "sha256": asset.sha256,
+                "download_url": f"/api/projects/{project_id}/rendered-scenes/{asset.id}/download",
+                "source_duration_ms": asset.duration_ms, "width": asset.width, "height": asset.height,
+            }
+        elif item.take_id:
             take = db.get(PerformanceTake, item.take_id)
             run = db.get(SceneRun, take.scene_run_id) if take else None
             scene = db.get(StoryboardScene, item.scene_id) if item.scene_id else None
