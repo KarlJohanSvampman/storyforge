@@ -63,6 +63,55 @@ asset library when the job completes. The upload endpoint currently accepts MP4
 only. The built-in MockAdapter produces a local protocol marker, not a playable
 scene, and is intentionally not promoted.
 
+## ComfyUI video adapter
+
+A production ComfyUI adapter is included for self-hosted ComfyUI servers. It
+submits an API-format workflow JSON file, uploads the exact verified character
+reference images from the manifest, waits for the workflow to finish, downloads
+its MP4 output and probes the result with FFprobe before submitting it to
+StoryForge.
+
+Install FFmpeg (including `ffprobe`) on the Render Node, then configure:
+
+```bash
+export STORYFORGE_NODE_MODELS='comfyui-video'
+export STORYFORGE_NODE_CAPABILITIES='scene-render,video-generation,character-reference-conditioning'
+export STORYFORGE_NODE_ADAPTER='storyforge_node.comfyui_adapter:create_adapter'
+export STORYFORGE_COMFYUI_URL='http://127.0.0.1:8188'
+export STORYFORGE_COMFYUI_WORKFLOW='/opt/storyforge/workflows/scene-video-api.json'
+export STORYFORGE_COMFYUI_TIMEOUT_SECONDS=7200
+# Optional:
+export STORYFORGE_COMFYUI_NEGATIVE_PROMPT='low quality, flicker, distorted anatomy'
+storyforge-node
+```
+
+The workflow file must be a ComfyUI API-format prompt graph (exported using
+the API format), not the browser UI workflow format. Put the following
+placeholders in the relevant node input strings:
+
+- `{{storyforge.prompt}}` — generated scene, environment and character
+  conditioning assembled from the immutable StoryForge manifest.
+- `{{storyforge.negative_prompt}}` — optional negative prompt from the
+  Render Node environment.
+- `{{storyforge.reference:<asset UUID>}}` — the uploaded ComfyUI image name
+  for that exact manifest-pinned character reference. Use the UUID from the
+  reference's `asset_id`.
+
+For example, a text-encoder node's positive text input can contain
+`{{storyforge.prompt}}`, while a Load Image node's image input can contain
+`{{storyforge.reference:00000000-0000-0000-0000-000000000000}}`.
+The workflow must include a video output node that saves an MP4 in ComfyUI's
+output directory. The adapter deliberately fails if the workflow leaves a
+placeholder unresolved or does not produce an MP4. Provider/model-specific
+node graphs remain configurable in the workflow file; StoryForge does not
+assume a particular checkpoint or custom-node pack.
+
+The adapter currently submits one complete scene-sequence prompt and the
+manifest's character references to the configured workflow. Shot-specific
+prompt controls and multi-shot temporal stitching remain follow-on work; this
+initial integration is intended to establish the end-to-end provider path and
+produce a real rendered MP4 rather than a mock marker.
+
 ## Runtime guarantees and current boundaries
 
 - Node credentials are persisted locally and never logged.
