@@ -3,7 +3,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from storyforge_ai_worker.worker import StoryForgeAIWorker, _walk_resources
+from storyforge_ai_worker.worker import StoryForgeAIWorker, _walk_resources, _without_signed_urls
 
 
 class FakeProvider:
@@ -22,6 +22,16 @@ class FakeProvider:
 
 
 class WorkerTests(unittest.TestCase):
+    def test_signed_media_urls_are_removed_from_provider_context(self):
+        request = {"character": {"references": [{
+            "id": "portrait", "download_url": "https://api.test/signed?token=secret",
+            "sha256": "a" * 64, "content_type": "image/png",
+        }]}}
+        sanitized = _without_signed_urls(request)
+        self.assertNotIn("download_url", sanitized["character"]["references"][0])
+        self.assertEqual(sanitized["character"]["references"][0]["id"], "portrait")
+        self.assertIn("download_url", request["character"]["references"][0])
+
     def test_walk_resources_deduplicates_and_rejects_conflicting_pins(self):
         manifest = {
             "characters": [{"references": [
