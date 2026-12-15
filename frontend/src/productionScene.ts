@@ -31,6 +31,28 @@ export type SceneClip = {
   cast_members?: SceneCastMember[];
   events?: SceneReplayEvent[];
   location_id?: string | null;
+  environment_snapshot?: {
+    location_id?: string;
+    environment_type?: string;
+    time_period?: string;
+    visual_notes?: string;
+    scene_conditions?: { time_of_day?: string; season?: string; weather?: string };
+    environment_elements?: Array<Record<string, unknown>>;
+    layout_map?: Record<string, unknown>;
+    run_layout_snapshot?: Record<string, unknown>;
+    run_context_snapshot?: Record<string, unknown>;
+  };
+  character_identity?: Array<{
+    character_id: string;
+    profile_revision_id: string;
+    profile_revision: number;
+    appearance: Record<string, unknown>;
+    wardrobe: Record<string, unknown>;
+    voice: Record<string, unknown>;
+    performance: Record<string, unknown>;
+    prompt_guidance: string;
+    references: Array<{ asset_id: string; sha256: string; storage_key: string; usage_role: string; media_type: string }>;
+  }>;
   production_assets?: SceneProductionAsset[];
   captured_performances?: SceneCapturedPerformance[];
 };
@@ -78,6 +100,7 @@ export type ProductionStage = {
   assetObjects: Map<string, THREE.Object3D>;
   actorAssetObjects: Map<string, THREE.Object3D>;
   performanceStates: Map<string, CapturedPerformanceState>;
+  environmentLights: { hemisphere: THREE.HemisphereLight; key: THREE.DirectionalLight; fill: THREE.PointLight };
   width: number;
   height: number;
 };
@@ -217,7 +240,8 @@ export function createProductionStage(width: number, height: number): Production
     new THREE.MeshBasicMaterial({ color: 0, transparent: true, opacity: 0, depthTest: false, depthWrite: false }));
   fade.position.set(0, 0, -4.1); fade.renderOrder = 1001; camera.add(fade);
 
-  scene.add(new THREE.HemisphereLight(0xdde8d6, 0x343c32, 2.1));
+  const hemisphere = new THREE.HemisphereLight(0xdde8d6, 0x343c32, 2.1);
+  scene.add(hemisphere);
   const key = new THREE.DirectionalLight(0xffe6c1, 3.1);
   key.position.set(-5, 10, 6); key.castShadow = true; key.shadow.mapSize.set(1024, 1024); scene.add(key);
   const fill = new THREE.PointLight(0x8ea7bd, 32, 22);
@@ -252,7 +276,8 @@ export function createProductionStage(width: number, height: number): Production
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   return { scene, camera, renderer, rigs: new Map(), titleSprite: title, sceneLabel, fadePlane: fade,
-    assetObjects: new Map(), actorAssetObjects: new Map(), performanceStates: new Map(), width, height };
+    assetObjects: new Map(), actorAssetObjects: new Map(), performanceStates: new Map(),
+    environmentLights: { hemisphere, key, fill }, width, height };
 }
 
 export async function loadProductionAssets(stage: ProductionStage, clips: SceneClip[]): Promise<void> {
@@ -417,6 +442,54 @@ function sampleTransform(events: SceneReplayEvent[], memberId: string, sourceMs:
   return result;
 }
 
+function applyEnvironmentSnapshot(stage: ProductionStage, clip: SceneClip): void {
+  const snapshot = clip.environment_snapshot || {};
+  const conditions = snapshot.scene_conditions || {};
+  const time = String(conditions.time_of_day || "").toLowerCase();
+  const weather = String(conditions.weather || "").toLowerCase();
+  const season = String(conditions.season || "").toLowerCase();
+  const lights = stage.environmentLights;
+
+  const palettes: Record<string, { sky: number; ground: number; key: number; fill: number }> = {
+    dawn: { sky: 0xe7b995, ground: 0x55433e, key: 1.7, fill: 18 },
+    sunrise: { sky: 0xe7b995, ground: 0x55433e, key: 1.7, fill: 18 },
+    morning: { sky: 0xc6d8e6, ground: 0x42483f, key: 2.6, fill: 24 },
+    noon: { sky: 0xd9e3ed, ground: 0x41483f, key: 3.2, fill: 20 },
+    afternoon: { sky: 0xc7d2d7, ground: 0x45473f, key: 2.4, fill: 24 },
+    dusk: { sky: 0x805f63, ground: 0x302b32, key: 1.05, fill: 34 },
+    sunset: { sky: 0xa96f59, ground: 0x382e30, key: 1.25, fill: 32 },
+    evening: { sky: 0x303b55, ground: 0x222936, key: .65, fill: 28 },
+    night: { sky: 0x101b32, ground: 0x171f2d, key: .22, fill: 20 },
+  };
+  const palette = palettes[time] || palettes.afternoon;
+  let sky = palette.sky;
+  let ground = palette.ground;
+  let keyIntensity = palette.key;
+  let fillIntensity = palette.fill;
+  if (weather.includes("rain") || weather.includes("storm")) {
+    sky = 0x596875; keyIntensity *= .48; fillIntensity *= .72;
+  } else if (weather.includes("snow")) {
+    sky = 0xc5d0d8; keyIntensity *= .72; fillIntensity *= .9;
+  } else if (weather.includes("fog") || weather.includes("mist")) {
+    sky = 0x9ca9aa; keyIntensity *= .62; fillIntensity *= .8;
+  } else if (weather.includes("cloud")) {
+    keyIntensity *= .72; fillIntensity *= .92;
+  }
+  if (season === "winter") ground = 0x777e7d;
+  else if (season === "autumn") ground = 0x514139;
+  else if (season === "spring") ground = 0x465747;
+
+  stage.scene.background = new THREE.Color(sky);
+  stage.scene.fog = new THREE.Fog(sky, weather.includes("fog") || weather.includes("mist") ? 8 : 18,
+    weather.includes("fog") || weather.includes("mist") ? 28 : 48);
+  lights.hemisphere.color.setHex(sky);
+  lights.hemisphere.groundColor.setHex(ground);
+  lights.hemisphere.intensity = time === "night" ? .75 : 1.35;
+  lights.key.color.setHex(time === "night" ? 0x9bb7e8 : weather.includes("rain") || weather.includes("storm") ? 0xc1d0dc : 0xffe0bd);
+  lights.key.intensity = keyIntensity;
+  lights.fill.intensity = fillIntensity;
+}
+
 export function renderProductionClip(stage: ProductionStage, clip: SceneClip, localMs: number): HTMLCanvasElement {
   const members = clip.cast_members || [];
   const ids = members.map(member => member.id);
@@ -443,6 +516,7 @@ export function renderProductionClip(stage: ProductionStage, clip: SceneClip, lo
     });
   }
 
+  applyEnvironmentSnapshot(stage, clip);
   const sourceMs = Number(clip.in_ms || 0) + Math.max(0, localMs);
   const cameraEvents = (clip.events || []).filter(event => event.event_type === "camera" && event.timestamp_ms <= sourceMs);
   const cameraEvent = cameraEvents[cameraEvents.length - 1];
