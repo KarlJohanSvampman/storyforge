@@ -8,7 +8,7 @@ type EditItem = {
   in_ms: number; out_ms: number; transition: string; title_overlay: string;
 };
 type ReplayEvent = {
-  id: string; timestamp_ms: number; event_type: string;
+  id: string; timestamp_ms: number; sequence_number: number; event_type: string;
   cast_member_instance_id: string | null; payload: Record<string, unknown>;
 };
 type ReplayCastMember = {
