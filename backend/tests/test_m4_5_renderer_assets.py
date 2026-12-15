@@ -7,7 +7,7 @@ from sqlalchemy import select
 
 from app.database import SessionLocal
 from app.main import app
-from app.models import CastMemberInstance, SceneRun, VideoRenderJob
+from app.models import CastMemberInstance, ProjectLocation, SceneRun, StoryboardScene, VideoRenderJob
 from test_audio_pipeline import _production_sequence
 
 client = TestClient(app)
@@ -38,6 +38,42 @@ def test_headless_3d_manifest_snapshots_assigned_asset_version_and_transform(mon
         member = db.scalar(select(CastMemberInstance).where(CastMemberInstance.scene_run_id == run.id))
         assert member is not None
         character_id = str(member.character_id)
+        scene = db.get(StoryboardScene, uuid.UUID(scene_id))
+        location = ProjectLocation(
+            project_id=uuid.UUID(project_id), name="Rainy market square",
+            description="A crowded old-town market surrounded by stone buildings.",
+            environment_type="urban", time_period="late autumn",
+            visual_notes="Wet cobblestones, warm shop windows, muted overcast light.",
+            background_activity_profiles=[{"name": "market crowd", "density": "medium"}],
+            condition_presets=[{"name": "rain", "weather": "rain"}],
+            environment_elements=[{"name": "market stalls", "count": 6}],
+            layout_map={"north": "arcade", "center": "fountain"},
+            created_by_user_id=run.created_by_user_id,
+        )
+        db.add(location)
+        db.flush()
+        scene.location_id = location.id
+        scene.environment_conditions = {"time_of_day": "dusk", "season": "autumn", "weather": "rain"}
+        db.commit()
+        location_id = str(location.id)
+
+    reference = client.post(
+        f"/api/projects/{project_id}/characters/{character_id}/references",
+        data={"label": "Approved identity portrait", "reference_role": "identity_portrait"},
+        files={"file": ("lead.png", b"identity-reference-bytes", "image/png")},
+    )
+    assert reference.status_code == 201, reference.text
+    profile = client.post(
+        f"/api/projects/{project_id}/characters/{character_id}/visual-profile",
+        json={
+            "expected_revision": 0,
+            "appearance_json": {"hair": "dark brown", "scar": "left eyebrow"},
+            "wardrobe_json": {"default": "charcoal coat"},
+            "prompt_guidance": "Keep the eyebrow scar and facial proportions consistent.",
+            "references": [{"asset_id": reference.json()["id"], "usage_role": "identity_portrait", "order_index": 0}],
+        },
+    )
+    assert profile.status_code == 201, profile.text
 
     asset_response = client.post(
         f"/api/projects/{project_id}/production-assets",
@@ -65,9 +101,11 @@ def test_headless_3d_manifest_snapshots_assigned_asset_version_and_transform(mon
         assert job is not None
         manifest = job.render_manifest
 
-    assert manifest["format_version"] == 3
+    assert manifest["format_version"] == 4
     assert "audio_tracks" in manifest
-    assert manifest["asset_snapshot_version"] == 1
+    assert manifest["asset_snapshot_version"] == 2
+    assert manifest["character_identity_snapshot_version"] == 1
+    assert manifest["environment_snapshot_version"] == 1
     clip_assets = manifest["clips"][0]["production_assets"]
     assert len(clip_assets) == 1
     snapshot = clip_assets[0]
@@ -77,3 +115,17 @@ def test_headless_3d_manifest_snapshots_assigned_asset_version_and_transform(mon
     assert snapshot["storage_key"] == f"{project_id}/{asset['id']}.glb"
     assert snapshot["transform"] == placement
     assert snapshot["render_url"].endswith(f"/{asset['id']}.glb")
+
+    character_snapshot = manifest["clips"][0]["character_identity"][0]
+    assert character_snapshot["character_id"] == character_id
+    assert character_snapshot["profile_revision"] == 1
+    assert character_snapshot["appearance"]["scar"] == "left eyebrow"
+    assert character_snapshot["references"][0]["asset_id"] == reference.json()["id"]
+    assert character_snapshot["references"][0]["sha256"] == reference.json()["sha256"]
+    assert character_snapshot["references"][0]["usage_role"] == "identity_portrait"
+
+    environment = manifest["clips"][0]["environment_snapshot"]
+    assert environment["location_id"] == location_id
+    assert environment["name"] == "Rainy market square"
+    assert environment["environment_elements"] == [{"name": "market stalls", "count": 6}]
+    assert environment["scene_conditions"] == {"time_of_day": "dusk", "season": "autumn", "weather": "rain"}
