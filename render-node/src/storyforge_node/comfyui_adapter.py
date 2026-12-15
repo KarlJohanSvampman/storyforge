@@ -99,6 +99,24 @@ class ComfyUIAdapter:
         except urllib.error.URLError as exc:
             raise RuntimeError(f"Could not reach ComfyUI at {self.base_url}: {exc}") from exc
 
+    def _download_output(self, path: str, destination: Path) -> None:
+        request = urllib.request.Request(self.base_url + path)
+        temporary = destination.with_suffix(destination.suffix + ".part")
+        try:
+            with urllib.request.urlopen(request, timeout=min(self.timeout, 120)) as response, temporary.open("wb") as output:
+                while chunk := response.read(1024 * 1024):
+                    output.write(chunk)
+            if temporary.stat().st_size == 0:
+                raise RuntimeError("ComfyUI returned an empty MP4 output.")
+            temporary.replace(destination)
+        except urllib.error.HTTPError as exc:
+            temporary.unlink(missing_ok=True)
+            detail = exc.read().decode("utf-8", "replace")
+            raise RuntimeError(f"ComfyUI output download failed with HTTP {exc.code}: {detail[:2000]}") from exc
+        except Exception:
+            temporary.unlink(missing_ok=True)
+            raise
+
     def _upload_reference(self, reference: dict) -> str:
         source = Path(reference["local_path"])
         content_type = str(reference.get("content_type") or mimetypes.guess_type(source.name)[0] or "application/octet-stream")
@@ -215,12 +233,9 @@ class ComfyUIAdapter:
             "subfolder": output.get("subfolder") or "",
             "type": output.get("type") or "output",
         })
-        video_bytes = self._request(f"/view?{query}")
-        if not video_bytes:
-            raise RuntimeError("ComfyUI returned an empty MP4 output.")
         context.work_dir.mkdir(parents=True, exist_ok=True)
         target = context.work_dir / "comfyui-scene-render.mp4"
-        target.write_bytes(video_bytes)
+        self._download_output(f"/view?{query}", target)
         duration_ms, width, height = self._probe_video(target)
         context.report_progress(95)
         return {
