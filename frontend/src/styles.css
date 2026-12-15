@@ -1833,3 +1833,13 @@ a { color: inherit; text-decoration: none; }
 .replay-event-inspector-heading > div > strong { color: var(--text, #eee); font-size: .85rem; text-transform: capitalize; }
 .replay-event-inspector-heading small, .replay-event-inspector-heading > span { color: var(--muted, #a5a5a5); font-size: .68rem; }
 .replay-event-inspector pre { max-height: 180px; overflow: auto; margin: 0; padding: 8px; border-radius: 5px; background: rgba(0,0,0,.2); color: #cbd6c0; font: .7rem/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+.performance-replay-viewport { margin: 12px 0; padding: 12px; border: 1px solid #43503e; border-radius: 5px; background: #19211a; }
+.performance-replay-viewport .casting-panel-heading { margin-bottom: 10px; }
+.performance-replay-viewport .production-viewport { height: min(58vw, 560px); min-height: 360px; }
+.performance-replay-viewport .muted-note { max-width: 48%; text-align: right; }
+@media (max-width: 680px) {
+  .performance-replay-viewport .production-viewport { height: 300px; min-height: 260px; }
+  .performance-replay-viewport .casting-panel-heading { align-items: flex-start; }
+  .performance-replay-viewport .muted-note { max-width: 55%; }
+}
