@@ -2996,6 +2996,7 @@ function WorkspaceApp() {
                     </div>
                   </div>
                 )}
+                </section>
                 </>
               )}
             </section>
