@@ -9,11 +9,13 @@ from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from fastapi import APIRouter, File, Header, HTTPException, UploadFile, status
+from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from .models import RenderNode, SceneRenderJob, SceneRenderManifest, SceneRenderedAsset
+from .models import CharacterReferenceAsset, RenderNode, SceneRenderJob, SceneRenderManifest, SceneRenderedAsset
+from .character_visual_profiles import _storage_path as _character_reference_path
 from .projects import CurrentUser, DbSession
 
 router = APIRouter(tags=["render Nodes"])
@@ -307,6 +309,41 @@ def render_job_heartbeat(
     node.last_heartbeat_at = _now()
     db.commit()
     return {"status": job.status, "progress": job.progress, "lease_expires_at": job.lease_expires_at}
+
+
+@router.get("/api/render-nodes/{node_id}/jobs/{job_id}/inputs/character-references/{asset_id}")
+def download_character_reference_input(
+    node_id: uuid.UUID, job_id: uuid.UUID, asset_id: uuid.UUID, db: DbSession,
+    authorization: str | None = Header(default=None),
+    lease_token: str | None = Header(default=None, alias="X-Job-Lease-Token"),
+):
+    """Serve only character references explicitly frozen into this leased job manifest."""
+    node = _node_or_401(db, node_id, authorization)
+    job = _owned_job(db, node, job_id, lease_token)
+    if job.status not in ("assigned", "rendering"):
+        raise HTTPException(status_code=409, detail="Character inputs are available only to an active render job.")
+    manifest = db.get(SceneRenderManifest, job.manifest_id)
+    if manifest is None:
+        raise HTTPException(status_code=409, detail="Immutable scene render manifest is missing.")
+    expected = []
+    for clip in (manifest.manifest_json or {}).get("clips", []):
+        for character in clip.get("character_identity", []):
+            expected.extend(character.get("references", []))
+    reference = next((item for item in expected if str(item.get("asset_id")) == str(asset_id)), None)
+    if reference is None:
+        raise HTTPException(status_code=404, detail="Character reference is not part of this render manifest.")
+    asset = db.get(CharacterReferenceAsset, asset_id)
+    if asset is None or str(asset.project_id) != str(job.project_id):
+        raise HTTPException(status_code=404, detail="Character reference asset not found.")
+    if asset.storage_key != reference.get("storage_key") or asset.sha256 != reference.get("sha256"):
+        raise HTTPException(status_code=409, detail="Character reference no longer matches the immutable render manifest.")
+    source = _character_reference_path(asset.storage_key)
+    if not source.is_file():
+        raise HTTPException(status_code=409, detail="Snapshotted character reference is missing from storage.")
+    digest = hashlib.sha256(source.read_bytes()).hexdigest()
+    if digest != reference.get("sha256"):
+        raise HTTPException(status_code=409, detail="Snapshotted character reference failed its SHA-256 integrity check.")
+    return FileResponse(source, media_type=asset.content_type, filename=asset.original_filename)
 
 
 @router.post("/api/render-nodes/{node_id}/jobs/{job_id}/complete")
