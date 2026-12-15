@@ -331,6 +331,19 @@ def claim_ai_production_job(db: DbSession, x_storyforge_worker_token: str | None
     }, "media_base_url": os.getenv("STORYFORGE_PUBLIC_BASE_URL", "").rstrip("/") or None}
 
 
+@router.get("/api/ai-production/worker/jobs/{job_id}/status")
+def get_ai_production_worker_status(
+    job_id: uuid.UUID, db: DbSession,
+    x_storyforge_worker_token: str | None = Header(default=None),
+):
+    """Authenticated status polling so a worker can observe owner cancellation."""
+    _worker_auth(x_storyforge_worker_token)
+    row = db.get(AIProductionJob, job_id)
+    if row is None:
+        raise HTTPException(status_code=404, detail="AI production job not found.")
+    return {"id": str(row.id), "status": row.status, "progress": row.progress}
+
+
 @router.get("/api/ai-production/worker/jobs/{job_id}/media/{kind}/{resource_id}")
 def download_worker_media(
     job_id: uuid.UUID, kind: str, resource_id: uuid.UUID, token: str,
