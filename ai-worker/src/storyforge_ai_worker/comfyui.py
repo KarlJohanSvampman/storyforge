@@ -66,7 +66,9 @@ def _replace(value: Any, replacements: dict[str, str]) -> Any:
 def _reference_ids(value: Any):
     """Yield IDs for pinned character and continuity reference records."""
     if isinstance(value, dict):
-        if value.get("id") and (value.get("download_url") or value.get("sha256")):
+        content_type = str(value.get("content_type") or "").lower()
+        media_type = str(value.get("media_type") or "").lower()
+        if value.get("id") and (content_type.startswith("image/") or media_type == "image"):
             yield str(value["id"])
         for child in value.values():
             yield from _reference_ids(child)
