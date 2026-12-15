@@ -1,5 +1,12 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { clone as cloneSkeleton } from "three/examples/jsm/utils/SkeletonUtils.js";
+import type { CanonicalSkeleton } from "./canonicalSkeleton";
+import type { FacialPerformanceSample } from "./facialPerformance";
+import { sampleCombinedPerformance, type BodyPlaybackSample } from "./performancePlayback";
+import { HumanoidRetargeter } from "./humanoidRetargeter";
+import { detectHumanoidRigProfile } from "./humanoidRigProfiles";
+import { applyFacialChannelsToMorphTargets, autoMapFacialTargets, type FacialRigProfile } from "./facialRetargeter";
 
 export type SceneCastMember = {
   id: string;
@@ -25,6 +32,28 @@ export type SceneClip = {
   events?: SceneReplayEvent[];
   location_id?: string | null;
   production_assets?: SceneProductionAsset[];
+  captured_performances?: SceneCapturedPerformance[];
+};
+
+export type SceneCapturedPerformance = {
+  cast_member_instance_id: string;
+  body_offset_ms: number;
+  facial_offset_ms: number;
+  body_chunks: Array<{ render_url?: string; chunk_index: number }>;
+  facial_chunks: Array<{ render_url?: string; chunk_index: number }>;
+};
+
+type FacialMeshBinding = {
+  mesh: THREE.Mesh & { morphTargetDictionary?: Record<string, number>; morphTargetInfluences?: number[] };
+  profile: FacialRigProfile;
+};
+type CapturedPerformanceState = {
+  body: BodyPlaybackSample[];
+  face: FacialPerformanceSample[];
+  bodyOffset: number;
+  facialOffset: number;
+  retargeter: HumanoidRetargeter | null;
+  facialMeshes: FacialMeshBinding[];
 };
 
 export type SceneProductionAsset = {
@@ -47,6 +76,8 @@ export type ProductionStage = {
   sceneLabel: THREE.Sprite;
   fadePlane: THREE.Mesh;
   assetObjects: Map<string, THREE.Object3D>;
+  actorAssetObjects: Map<string, THREE.Object3D>;
+  performanceStates: Map<string, CapturedPerformanceState>;
   width: number;
   height: number;
 };
@@ -220,7 +251,8 @@ export function createProductionStage(width: number, height: number): Production
   renderer.setPixelRatio(1); renderer.setSize(width, height, false);
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
-  return { scene, camera, renderer, rigs: new Map(), titleSprite: title, sceneLabel, fadePlane: fade, assetObjects: new Map(), width, height };
+  return { scene, camera, renderer, rigs: new Map(), titleSprite: title, sceneLabel, fadePlane: fade,
+    assetObjects: new Map(), actorAssetObjects: new Map(), performanceStates: new Map(), width, height };
 }
 
 export async function loadProductionAssets(stage: ProductionStage, clips: SceneClip[]): Promise<void> {
@@ -246,6 +278,93 @@ export async function loadProductionAssets(stage: ProductionStage, clips: SceneC
     });
     stage.scene.add(object);
     stage.assetObjects.set(asset.asset_id, object);
+  }
+
+  // Each cast instance gets its own skinned clone; sharing one GLTF skeleton
+  // between two actors would make their poses and transforms overwrite each other.
+  for (const clip of clips) {
+    for (const member of clip.cast_members || []) {
+      const asset = (clip.production_assets || []).find(candidate =>
+        candidate.target_type === "character" && candidate.target_id === member.character_id);
+      if (!asset) continue;
+      const key = `${member.id}:${asset.asset_id}`;
+      if (stage.actorAssetObjects.has(key)) continue;
+      const source = stage.assetObjects.get(asset.asset_id);
+      if (!source) continue;
+      const instance = cloneSkeleton(source);
+      instance.visible = false;
+      stage.scene.add(instance);
+      stage.actorAssetObjects.set(key, instance);
+    }
+  }
+}
+
+async function decodeGzipJson(url: string): Promise<unknown> {
+  const response = await fetch(url);
+  if (!response.ok) throw new Error(`Captured performance chunk failed (${response.status}).`);
+  if (typeof DecompressionStream === "undefined") throw new Error("Gzip decompression is unavailable in the headless browser.");
+  const stream = new Blob([await response.arrayBuffer()]).stream().pipeThrough(new DecompressionStream("gzip"));
+  return new Response(stream).json();
+}
+
+function uniqueTimeline<T extends { timestamp_ms: number }>(samples: T[]): T[] {
+  const ordered = samples.sort((a, b) => a.timestamp_ms - b.timestamp_ms);
+  const unique: T[] = [];
+  for (const sample of ordered) {
+    if (unique.length && unique[unique.length - 1].timestamp_ms === sample.timestamp_ms) unique[unique.length - 1] = sample;
+    else unique.push(sample);
+  }
+  return unique;
+}
+
+export async function loadCapturedPerformances(stage: ProductionStage, clips: SceneClip[]): Promise<void> {
+  for (const clip of clips) {
+    for (const composition of clip.captured_performances || []) {
+      const member = (clip.cast_members || []).find(candidate => candidate.id === composition.cast_member_instance_id);
+      if (!member) continue;
+      const asset = (clip.production_assets || []).find(candidate =>
+        candidate.target_type === "character" && candidate.target_id === member.character_id);
+      const model = asset ? stage.actorAssetObjects.get(`${member.id}:${asset.asset_id}`) : undefined;
+      if (!model) continue;
+
+      const body: BodyPlaybackSample[] = [];
+      for (const chunk of [...composition.body_chunks].sort((a, b) => a.chunk_index - b.chunk_index)) {
+        if (!chunk.render_url) throw new Error("Body performance chunk has no immutable render URL.");
+        const payload = await decodeGzipJson(chunk.render_url) as Array<Record<string, unknown>>;
+        for (const sample of payload) {
+          const skeleton = sample?.skeleton as CanonicalSkeleton | undefined;
+          if (skeleton?.format === "storyforge.humanoid" && Number.isFinite(Number(sample.timestamp_ms))) {
+            body.push({ timestamp_ms: Number(sample.timestamp_ms), skeleton,
+              head_orientation: sample.head_orientation as BodyPlaybackSample["head_orientation"] });
+          }
+        }
+      }
+
+      const face: FacialPerformanceSample[] = [];
+      for (const chunk of [...composition.facial_chunks].sort((a, b) => a.chunk_index - b.chunk_index)) {
+        if (!chunk.render_url) throw new Error("Facial performance chunk has no immutable render URL.");
+        const payload = await decodeGzipJson(chunk.render_url) as FacialPerformanceSample[];
+        if (Array.isArray(payload)) face.push(...payload);
+      }
+
+      const detection = detectHumanoidRigProfile(model);
+      const retargeter = detection.profile.bindings.length
+        ? new HumanoidRetargeter(model, detection.profile)
+        : null;
+      const facialMeshes: FacialMeshBinding[] = [];
+      model.traverse(object => {
+        const mesh = object as FacialMeshBinding["mesh"];
+        if (!mesh.isMesh || !mesh.morphTargetDictionary || !mesh.morphTargetInfluences) return;
+        const profile = autoMapFacialTargets(Object.keys(mesh.morphTargetDictionary));
+        facialMeshes.push({ mesh, profile });
+      });
+      stage.performanceStates.set(composition.cast_member_instance_id, {
+        body: uniqueTimeline(body), face: uniqueTimeline(face),
+        bodyOffset: composition.body_offset_ms || 0,
+        facialOffset: composition.facial_offset_ms || 0,
+        retargeter, facialMeshes,
+      });
+    }
   }
 }
 
@@ -357,7 +476,7 @@ export function renderProductionClip(stage: ProductionStage, clip: SceneClip, lo
       if (object instanceof THREE.Mesh && object.userData.isProceduralCharacterPart) object.visible = !model;
     });
     if (model) {
-      const object = stage.assetObjects.get(model.asset_id);
+      const object = stage.actorAssetObjects.get(`${member.id}:${model.asset_id}`) || stage.assetObjects.get(model.asset_id);
       if (object) {
         applyAssetTransform(object, model.transform);
         object.position.add(rig.position);
@@ -368,6 +487,24 @@ export function renderProductionClip(stage: ProductionStage, clip: SceneClip, lo
         );
         object.scale.multiply(rig.scale);
         object.visible = true;
+
+        const performance = stage.performanceStates.get(member.id);
+        if (performance) {
+          const frame = sampleCombinedPerformance(sourceMs, performance.body, performance.face, {
+            body: performance.bodyOffset, face: performance.facialOffset,
+          });
+          if (frame.body?.skeleton && performance.retargeter) {
+            performance.retargeter.apply(frame.body.skeleton);
+          }
+          if (frame.face) {
+            for (const binding of performance.facialMeshes) {
+              if (binding.mesh.morphTargetDictionary && binding.mesh.morphTargetInfluences) {
+                applyFacialChannelsToMorphTargets(frame.face.channels, binding.profile,
+                  binding.mesh.morphTargetDictionary, binding.mesh.morphTargetInfluences);
+              }
+            }
+          }
+        }
       }
     }
   }
