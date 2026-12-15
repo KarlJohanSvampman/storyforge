@@ -65,7 +65,8 @@ def test_headless_3d_manifest_snapshots_assigned_asset_version_and_transform(mon
         assert job is not None
         manifest = job.render_manifest
 
-    assert manifest["format_version"] == 2
+    assert manifest["format_version"] == 3
+    assert "audio_tracks" in manifest
     assert manifest["asset_snapshot_version"] == 1
     clip_assets = manifest["clips"][0]["production_assets"]
     assert len(clip_assets) == 1
