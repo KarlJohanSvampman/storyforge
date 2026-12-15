@@ -162,7 +162,8 @@ export default function ProductionStudio({ projectId, phase, scenes, members, cu
   const selectedTake = takes.find(item => item.id === selectedTakeId) || null;
   const takeRun = selectedTake ? runs.find(item => item.id === selectedTake.scene_run_id) || null : null;
   const currentReplayEvent = replayData?.events.reduce<TakeEvent | null>((current, event) =>
-    event.timestamp_ms <= playheadMs && (!current || event.timestamp_ms >= current.timestamp_ms) ? event : current, null) || null;
+    event.timestamp_ms <= playheadMs && (!current || event.timestamp_ms > current.timestamp_ms ||
+      (event.timestamp_ms === current.timestamp_ms && event.sequence_number > current.sequence_number)) ? event : current, null) || null;
   const replayEventActor = currentReplayEvent?.cast_member_instance_id
     ? takeRun?.cast_members.find(member => member.id === currentReplayEvent.cast_member_instance_id)?.character_name_snapshot || "Unknown actor"
     : "Scene-level event";
@@ -188,15 +189,19 @@ export default function ProductionStudio({ projectId, phase, scenes, members, cu
   useEffect(() => {
     if (!isPlaying || !replayData) return;
     let frame = 0;
-    let previous = performance.now();
+    let previous = 0;
+    let currentTime = playheadMs;
     const tick = (now: number) => {
-      const delta = now - previous; previous = now;
-      setPlayheadMs(current => {
-        const next = Math.min(replayData.duration_ms, current + delta);
-        if (next >= replayData.duration_ms) setIsPlaying(false);
-        return next;
-      });
-      if (now < previous + 100000 && isPlaying) frame = requestAnimationFrame(tick);
+      if (!previous) previous = now;
+      const delta = now - previous;
+      previous = now;
+      currentTime = Math.min(replayData.duration_ms, currentTime + delta);
+      setPlayheadMs(currentTime);
+      if (currentTime >= replayData.duration_ms) {
+        setIsPlaying(false);
+        return;
+      }
+      frame = requestAnimationFrame(tick);
     };
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
@@ -754,6 +759,22 @@ export default function ProductionStudio({ projectId, phase, scenes, members, cu
           </div>
           <div className="take-metrics"><div><strong>{selectedTake.events.length}</strong><span>Events</span></div><div><strong>{selectedTake.duration_ms ?? "Recording"}</strong><span>Duration ms</span></div><div><strong>{selectedTake.status}</strong><span>Editorial state</span></div></div>
           {replayData && <>
+            <div className="performance-replay-viewport">
+              <div className="casting-panel-heading">
+                <div><div className="section-kicker">SCENE TAKE PREVIEW</div><h4>{takeRun?.scene_title || selectedTake.title || "Scene playback"}</h4></div>
+                <span className="muted-note">Reconstructed from recorded transform and camera events</span>
+              </div>
+              <ThreeSceneViewport
+                castMembers={takeRun?.cast_members ?? []}
+                sceneTitle={takeRun?.scene_title || selectedTake.title || "Scene playback"}
+                cameraPreset={cameraPreset}
+                replayEvents={replayData.events}
+                playheadMs={playheadMs}
+                productionAssets={productionAssets}
+                sceneLocationId={takeRun?.location_id ?? null}
+                cameraTrackOverride={cameraTrackOverride?.takeId === selectedTake.id ? cameraTrackOverride.keyframes : undefined}
+              />
+            </div>
             <div className="replay-panel">
               <div className="section-kicker">M3.1 · PERFORMANCE PLAYBACK</div>
               <div className="replay-controls">
