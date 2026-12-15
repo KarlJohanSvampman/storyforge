@@ -158,6 +158,68 @@ async def create_video_render(
     response_model=VideoRenderJobRead,
     status_code=status.HTTP_202_ACCEPTED,
 )
+def _snapshot_headless_audio_tracks(db: Session, project_id: uuid.UUID, sequence_id: uuid.UUID, duration_ms: int) -> list[dict]:
+    """Freeze the audible Final Cut audio tracks into a headless scene render manifest."""
+    tracks = db.scalars(select(AudioTrack).where(
+        AudioTrack.sequence_id == sequence_id,
+    ).order_by(AudioTrack.track_order, AudioTrack.created_at)).all()
+    has_solo = any(track.solo for track in tracks)
+    ducking_source_ids = {
+        str((track.ducking or {}).get("source_track_id"))
+        for track in tracks
+        if track.role == "music" and track.ducking and track.ducking.get("enabled", True)
+    }
+    snapshot = []
+    for track in tracks:
+        sidechain_only = str(track.id) in ducking_source_ids and (track.muted or (has_solo and not track.solo))
+        if (track.muted and not sidechain_only) or (has_solo and not track.solo and not sidechain_only):
+            continue
+        rows = db.execute(
+            select(AudioClip, ProductionMediaAsset)
+            .join(ProductionMediaAsset, ProductionMediaAsset.id == AudioClip.media_asset_id)
+            .where(AudioClip.track_id == track.id)
+            .order_by(AudioClip.clip_order, AudioClip.timeline_start_ms)
+        ).all()
+        clips = []
+        for audio_clip, media_asset in rows:
+            if media_asset.project_id != project_id or media_asset.status != "active":
+                raise HTTPException(status_code=409, detail="Scene render audio must use active media from this project.")
+            source_in = int(audio_clip.source_in_ms)
+            source_out = int(audio_clip.source_out_ms)
+            timeline_start = int(audio_clip.timeline_start_ms)
+            if source_in < 0 or source_out <= source_in or timeline_start < 0:
+                raise HTTPException(status_code=422, detail=f'Audio clip "{media_asset.title}" has invalid trim or timeline points.')
+            if media_asset.duration_ms and source_out > media_asset.duration_ms:
+                raise HTTPException(status_code=422, detail=f'Audio clip "{media_asset.title}" exceeds its source duration.')
+            if timeline_start >= duration_ms:
+                continue
+            source_out = min(source_out, source_in + duration_ms - timeline_start)
+            if source_out <= source_in:
+                continue
+            audio_path = _safe_path(media_asset.storage_key)
+            if not audio_path.is_file():
+                raise HTTPException(status_code=409, detail=f'Audio source "{media_asset.title}" is missing from storage.')
+            clip_duration = source_out - source_in
+            fade_in = min(int(audio_clip.fade_in_ms or 0), clip_duration)
+            fade_out = min(int(audio_clip.fade_out_ms or 0), clip_duration - fade_in)
+            clips.append({
+                "media_asset_id": str(media_asset.id), "storage_key": media_asset.storage_key,
+                "sha256": media_asset.sha256, "filename": media_asset.original_filename,
+                "source_in_ms": source_in, "source_out_ms": source_out,
+                "timeline_start_ms": timeline_start, "gain": audio_clip.gain,
+                "fade_in_ms": fade_in, "fade_out_ms": fade_out,
+            })
+        if clips:
+            snapshot.append({
+                "id": str(track.id), "name": track.name, "role": track.role,
+                "gain": track.gain, "pan": track.pan,
+                "gain_automation": track.gain_automation or [],
+                "ducking": track.ducking, "sidechain_only": sidechain_only,
+                "clips": clips,
+            })
+    return snapshot
+
+
 def create_headless_scene_render(
     project_id: uuid.UUID,
     sequence_id: uuid.UUID,
@@ -333,17 +395,18 @@ def create_headless_scene_render(
     if total_duration <= 0 or total_duration > MAX_HEADLESS_DURATION_MS:
         raise HTTPException(status_code=422, detail="Headless scene renders are limited to 10 minutes per export.")
 
+    audio_tracks = _snapshot_headless_audio_tracks(db, project.id, sequence.id, total_duration) if renderer == "3d" else []
     manifest = {
-        "format_version": 2, "renderer": ("storyforge-headless-3d-v1" if renderer == "3d" else "storyforge-headless-animatic-v1"),
+        "format_version": 3, "renderer": ("storyforge-headless-3d-v1" if renderer == "3d" else "storyforge-headless-animatic-v1"),
         "asset_snapshot_version": 1,
         "performance_snapshot_version": 1 if renderer == "3d" else None,
         "project_id": str(project.id), "sequence_id": str(sequence.id),
         "sequence_revision": sequence.revision_number, "width": 1280, "height": 720,
-        "fps": 24, "duration_ms": total_duration, "clips": clips,
+        "fps": 24, "duration_ms": total_duration, "clips": clips, "audio_tracks": audio_tracks,
         "capabilities": {
             "transform_reconstruction": True, "camera_preset_framing": True,
             "title_overlays": True, "cut": True, "fade_through_black": True,
-            "cross_dissolve": True, "skeletal_animation": renderer == "3d", "facial_animation": renderer == "3d", "voice_performance_mix": renderer == "3d", "full_3d_assets": renderer == "3d", "threejs_webgl_scene": renderer == "3d",
+            "cross_dissolve": True, "skeletal_animation": renderer == "3d", "facial_animation": renderer == "3d", "voice_performance_mix": renderer == "3d", "sequence_audio_mix": renderer == "3d", "full_3d_assets": renderer == "3d", "threejs_webgl_scene": renderer == "3d",
         },
     }
     job = VideoRenderJob(

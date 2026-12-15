@@ -234,6 +234,26 @@ def test_headless_3d_manifest_snapshots_immutable_performance_sources(monkeypatc
     })
     assert sequence_response.status_code == 201, sequence_response.text
     sequence = sequence_response.json()
+    monkeypatch.setenv("STORYFORGE_PRODUCTION_MEDIA_DIR", str(tmp_path / "media"))
+    audio_upload = client.post(
+        f"/api/projects/{project_id}/production/media",
+        data={"title": "Scene music bed", "duration_ms": "1200"},
+        files={"file": ("music.wav", b"RIFF\x24\x00\x00\x00WAVEfmt ", "audio/wav")},
+    )
+    assert audio_upload.status_code == 201, audio_upload.text
+    audio_track = client.post(
+        f"/api/projects/{project_id}/edit-sequences/{sequence['id']}/audio-tracks",
+        json={"name": "Music", "role": "music", "gain": 0.65},
+    )
+    assert audio_track.status_code == 201, audio_track.text
+    audio_clip = client.post(
+        f"/api/projects/{project_id}/edit-sequences/{sequence['id']}/audio-tracks/{audio_track.json()['id']}/clips",
+        json={
+            "media_asset_id": audio_upload.json()["id"], "source_in_ms": 100,
+            "source_out_ms": 1100, "timeline_start_ms": 200, "gain": 0.8,
+        },
+    )
+    assert audio_clip.status_code == 201, audio_clip.text
     added = client.post(f"/api/projects/{project_id}/edit-sequences/{sequence['id']}/items", json={
         "take_id": body_id, "in_ms": 0, "out_ms": 1000,
     })
@@ -250,6 +270,11 @@ def test_headless_3d_manifest_snapshots_immutable_performance_sources(monkeypatc
     assert manifest["capabilities"]["skeletal_animation"] is True
     assert manifest["capabilities"]["facial_animation"] is True
     assert manifest["capabilities"]["voice_performance_mix"] is True
+    assert manifest["capabilities"]["sequence_audio_mix"] is True
+    assert len(manifest["audio_tracks"]) == 1
+    assert manifest["audio_tracks"][0]["role"] == "music"
+    assert manifest["audio_tracks"][0]["clips"][0]["source_in_ms"] == 100
+    assert manifest["audio_tracks"][0]["clips"][0]["timeline_start_ms"] == 200
     captured = manifest["clips"][0]["captured_performances"]
     assert len(captured) == 1
     snapshot = captured[0]

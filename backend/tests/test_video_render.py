@@ -10,7 +10,7 @@ from fastapi.testclient import TestClient
 from app.main import app
 from app.database import SessionLocal
 from app.models import EditExport, ProductionVideoAsset, SceneRenderJob, SceneRenderManifest, SceneRenderedAsset, SceneRun, VideoRenderJob
-from app.video_render_worker import _captured_voice_audio_manifest, _probe_video, _render_captured_voice_mix, _render_final_cut_manifest, _run_ffmpeg, _run_frame_sequence, process_job
+from app.video_render_worker import _captured_voice_audio_manifest, _probe_video, _render_scene_audio_mix, _render_final_cut_manifest, _run_ffmpeg, _run_frame_sequence, process_job
 from app.video_quality_control import run_quality_control
 from test_audio_pipeline import _production_sequence
 
@@ -518,7 +518,28 @@ def test_headless_3d_voice_mix_respects_saved_offset_and_muxes_audio(monkeypatch
     assert voice_clip["source_out_ms"] == 1200
     assert voice_clip["timeline_start_ms"] == 0
 
-    mix_path = _render_captured_voice_mix(manifest, tmp_path / "voice-mix.wav")
+    music = tmp_path / "music-bed.wav"
+    music_generated = subprocess.run(
+        [
+            shutil.which("ffmpeg"), "-hide_banner", "-loglevel", "error", "-y",
+            "-f", "lavfi", "-i", "sine=frequency=220:duration=1",
+            "-ar", "48000", "-ac", "2", str(music),
+        ],
+        capture_output=True, text=True, check=False,
+    )
+    assert music_generated.returncode == 0, music_generated.stderr
+    manifest["audio_tracks"] = [{
+        "id": "music-track", "name": "Music", "role": "music", "gain": 0.6,
+        "pan": 0, "clips": [{
+            "media_asset_id": str(uuid.uuid4()), "storage_key": music.name,
+            "sha256": hashlib.sha256(music.read_bytes()).hexdigest(),
+            "filename": music.name, "source_in_ms": 0, "source_out_ms": 1000,
+            "timeline_start_ms": 0, "gain": 0.8, "fade_in_ms": 0, "fade_out_ms": 0,
+        }],
+    }]
+    mix_manifest = _captured_voice_audio_manifest(manifest)
+    assert mix_manifest is not None
+    mix_path = _render_scene_audio_mix(manifest, tmp_path / "scene-audio-mix.wav")
     assert mix_path is not None and mix_path.is_file()
 
     frames = tmp_path / "frames"
