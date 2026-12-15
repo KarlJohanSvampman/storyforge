@@ -343,7 +343,7 @@ def create_headless_scene_render(
         "capabilities": {
             "transform_reconstruction": True, "camera_preset_framing": True,
             "title_overlays": True, "cut": True, "fade_through_black": True,
-            "cross_dissolve": True, "skeletal_animation": renderer == "3d", "facial_animation": renderer == "3d", "voice_performance_mix": False, "full_3d_assets": renderer == "3d", "threejs_webgl_scene": renderer == "3d",
+            "cross_dissolve": True, "skeletal_animation": renderer == "3d", "facial_animation": renderer == "3d", "voice_performance_mix": renderer == "3d", "full_3d_assets": renderer == "3d", "threejs_webgl_scene": renderer == "3d",
         },
     }
     job = VideoRenderJob(
