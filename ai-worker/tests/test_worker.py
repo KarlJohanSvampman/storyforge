@@ -34,6 +34,45 @@ class WorkerTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Conflicting immutable"):
             _walk_resources(manifest)
 
+
+    def test_signed_media_download_is_sha256_verified_and_host_restricted(self):
+        class Response:
+            def __enter__(self):
+                return self
+            def __exit__(self, *args):
+                return False
+            def raise_for_status(self):
+                return None
+            def iter_content(self, chunk_size):
+                yield b"pinned-image"
+
+        class Session:
+            headers = {}
+            def get(self, url, **kwargs):
+                self.requested_url = url
+                return Response()
+
+        with tempfile.TemporaryDirectory() as folder:
+            session = Session()
+            worker = StoryForgeAIWorker(
+                "https://api.storyforge.test", "secret", provider=object(),
+                work_dir=folder, session=session,
+            )
+            worker._is_active_job = lambda job_id: True
+            payload = b"pinned-image"
+            manifest = {"references": [{
+                "id": "image-1", "download_url": "https://api.storyforge.test/signed/image",
+                "sha256": hashlib.sha256(payload).hexdigest(), "content_type": "image/png",
+                "media_type": "image",
+            }]}
+            files = worker._download_resources(manifest, "https://api.storyforge.test", Path(folder) / "job-1")
+            self.assertEqual(files["image-1"].read_bytes(), payload)
+            self.assertEqual(session.requested_url, "https://api.storyforge.test/signed/image")
+
+            manifest["references"][0]["download_url"] = "https://evil.example/steal"
+            with self.assertRaisesRegex(ValueError, "untrusted media host"):
+                worker._download_resources(manifest, "https://api.storyforge.test", Path(folder) / "job-1")
+
     def test_worker_uploads_provider_output_and_leaves_job_in_review(self):
         with tempfile.TemporaryDirectory() as folder:
             output_path = Path(folder) / "shot.mp4"
