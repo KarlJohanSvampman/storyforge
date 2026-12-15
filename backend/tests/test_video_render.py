@@ -10,7 +10,7 @@ from fastapi.testclient import TestClient
 from app.main import app
 from app.database import SessionLocal
 from app.models import EditExport, ProductionVideoAsset, SceneRenderJob, SceneRenderManifest, SceneRenderedAsset, SceneRun, VideoRenderJob
-from app.video_render_worker import _probe_video, _render_final_cut_manifest, _run_ffmpeg, process_job
+from app.video_render_worker import _captured_voice_audio_manifest, _probe_video, _render_captured_voice_mix, _render_final_cut_manifest, _run_ffmpeg, _run_frame_sequence, process_job
 from app.video_quality_control import run_quality_control
 from test_audio_pipeline import _production_sequence
 
@@ -480,3 +480,68 @@ def test_final_master_quality_control_checks_integrity_specs_subtitles_and_pictu
     assert checks["subtitles"]["status"] == "pass"
     assert report["master"]["sha256"] == digest
     assert report["summary"]["failed"] == 0
+
+
+
+@pytest.mark.skipif(shutil.which("ffmpeg") is None or shutil.which("ffprobe") is None, reason="FFmpeg tools unavailable")
+def test_headless_3d_voice_mix_respects_saved_offset_and_muxes_audio(monkeypatch, tmp_path):
+    monkeypatch.setenv("STORYFORGE_PRODUCTION_MEDIA_DIR", str(tmp_path))
+    voice = tmp_path / "actor-dialogue.wav"
+    generated = subprocess.run(
+        [
+            shutil.which("ffmpeg"), "-hide_banner", "-loglevel", "error", "-y",
+            "-f", "lavfi", "-i", "sine=frequency=660:duration=1.5",
+            "-ar", "48000", "-ac", "2", str(voice),
+        ],
+        capture_output=True, text=True, check=False,
+    )
+    assert generated.returncode == 0, generated.stderr
+    digest = hashlib.sha256(voice.read_bytes()).hexdigest()
+    manifest = {
+        "duration_ms": 1000, "fps": 2,
+        "clips": [{
+            "duration_ms": 1000, "transition_duration_ms": 0,
+            "captured_performances": [{
+                "composition_revision_id": str(uuid.uuid4()),
+                "label": "Actor dialogue", "voice_offset_ms": -200,
+                "voice_asset": {
+                    "asset_id": str(uuid.uuid4()), "storage_key": voice.name,
+                    "sha256": digest, "duration_ms": 1500,
+                },
+            }],
+        }],
+    }
+    audio_manifest = _captured_voice_audio_manifest(manifest)
+    assert audio_manifest is not None
+    voice_clip = audio_manifest["tracks"][0]["clips"][0]
+    assert voice_clip["source_in_ms"] == 200
+    assert voice_clip["source_out_ms"] == 1200
+    assert voice_clip["timeline_start_ms"] == 0
+
+    mix_path = _render_captured_voice_mix(manifest, tmp_path / "voice-mix.wav")
+    assert mix_path is not None and mix_path.is_file()
+
+    frames = tmp_path / "frames"
+    frames.mkdir()
+    generated_frames = subprocess.run(
+        [
+            shutil.which("ffmpeg"), "-hide_banner", "-loglevel", "error", "-y",
+            "-f", "lavfi", "-i", "color=c=black:s=320x240:r=2:d=1",
+            "-frames:v", "2", "-start_number", "1", str(frames / "frame-%06d.png"),
+        ],
+        capture_output=True, text=True, check=False,
+    )
+    assert generated_frames.returncode == 0, generated_frames.stderr
+
+    output = tmp_path / "scene-with-voice.mp4"
+    _run_frame_sequence(frames, output, 2, extension="png", audio_path=mix_path)
+    probe = subprocess.run(
+        [
+            shutil.which("ffprobe"), "-v", "error", "-show_entries",
+            "stream=codec_type,codec_name", "-of", "json", str(output),
+        ],
+        capture_output=True, text=True, check=True,
+    )
+    streams = json.loads(probe.stdout)["streams"]
+    assert any(stream["codec_type"] == "video" for stream in streams)
+    assert any(stream["codec_type"] == "audio" and stream["codec_name"] == "aac" for stream in streams)
