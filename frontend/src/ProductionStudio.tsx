@@ -741,7 +741,7 @@ export default function ProductionStudio({ projectId, phase, scenes, members, cu
             <span className={`take-review-status-pill ${selectedTake.status}`}>{selectedTake.status}</span>
           </div>
           <div className="take-review-actions">
-            {selectedTake.status === "recording" && <><label>Duration (ms)<input type="number" min="0" value={durationInput} onChange={event => setDurationInput(event.target.value)} /></label><button type="button" className="primary-button" disabled={busy} onClick={finalizeTake}><Check size={13}/> Finalize take</button></>}
+            {writable && selectedTake.status === "recording" && <><label>Duration (ms)<input type="number" min="0" value={durationInput} onChange={event => setDurationInput(event.target.value)} /></label><button type="button" className="primary-button" disabled={busy} onClick={finalizeTake}><Check size={13}/> Finalize take</button></>}
             {writable && selectedTake.status === "finalized" && <button type="button" className="primary-button" disabled={busy} onClick={() => chooseTake(selectedTake)}><Check size={13}/> Select for edit</button>}
             {selectedTake.status === "selected" && <span className="muted-note">Selected for editorial use</span>}
           </div>
