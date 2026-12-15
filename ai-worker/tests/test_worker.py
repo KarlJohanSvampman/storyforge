@@ -25,12 +25,12 @@ class WorkerTests(unittest.TestCase):
     def test_walk_resources_deduplicates_and_rejects_conflicting_pins(self):
         manifest = {
             "characters": [{"references": [
-                {"id": "portrait", "download_url": "/signed/a", "sha256": "abc", "content_type": "image/png"},
-                {"id": "portrait", "download_url": "/signed/a", "sha256": "abc", "content_type": "image/png"},
+                {"id": "portrait", "download_url": "/signed/a", "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "content_type": "image/png"},
+                {"id": "portrait", "download_url": "/signed/a", "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "content_type": "image/png"},
             ]}],
         }
         self.assertEqual(len(_walk_resources(manifest)), 1)
-        manifest["other"] = {"id": "portrait", "download_url": "/signed/b", "sha256": "abc"}
+        manifest["other"] = {"id": "portrait", "download_url": "/signed/b", "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}
         with self.assertRaisesRegex(ValueError, "Conflicting immutable"):
             _walk_resources(manifest)
 
