@@ -131,6 +131,9 @@ class StoryForgeAIWorker:
         media_dir.mkdir(parents=True, exist_ok=True)
         resources = _walk_resources(manifest)
         files: dict[str, Path] = {}
+        allowed_hosts = {urlparse(self.api_url).netloc.lower()}
+        if base_url:
+            allowed_hosts.add(urlparse(base_url).netloc.lower())
         for record in resources:
             if not self._is_active_job(job_dir.name):
                 raise RuntimeError("AI job is no longer active.")
@@ -139,6 +142,9 @@ class StoryForgeAIWorker:
                 if not base_url:
                     raise ValueError("Relative signed media URLs require media_base_url or STORYFORGE_API_URL.")
                 url = urljoin(base_url.rstrip("/") + "/", url.lstrip("/"))
+            media_host = urlparse(url).netloc.lower()
+            if media_host not in allowed_hosts:
+                raise ValueError(f"Refusing to send worker credentials to an untrusted media host: {media_host}.")
             destination = media_dir / f"{record['id']}{_safe_extension(record)}"
             if destination.is_file() and _sha256(destination) == record["sha256"]:
                 files[record["id"]] = destination
