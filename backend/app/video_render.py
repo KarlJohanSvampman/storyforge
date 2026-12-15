@@ -199,13 +199,15 @@ def _snapshot_headless_audio_tracks(db: Session, project_id: uuid.UUID, sequence
             audio_path = _safe_path(media_asset.storage_key)
             if not audio_path.is_file():
                 raise HTTPException(status_code=409, detail=f'Audio source "{media_asset.title}" is missing from storage.')
+            clip_duration = source_out - source_in
+            fade_in = min(int(audio_clip.fade_in_ms or 0), clip_duration)
+            fade_out = min(int(audio_clip.fade_out_ms or 0), clip_duration - fade_in)
             clips.append({
                 "media_asset_id": str(media_asset.id), "storage_key": media_asset.storage_key,
                 "sha256": media_asset.sha256, "filename": media_asset.original_filename,
                 "source_in_ms": source_in, "source_out_ms": source_out,
                 "timeline_start_ms": timeline_start, "gain": audio_clip.gain,
-                "fade_in_ms": min(int(audio_clip.fade_in_ms or 0), source_out - source_in),
-                "fade_out_ms": min(int(audio_clip.fade_out_ms or 0), source_out - source_in),
+                "fade_in_ms": fade_in, "fade_out_ms": fade_out,
             })
         if clips:
             snapshot.append({
