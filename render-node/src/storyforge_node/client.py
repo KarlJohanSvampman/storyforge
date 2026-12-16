@@ -81,6 +81,41 @@ class Client:
             temporary.unlink(missing_ok=True)
             raise
 
+
+    def _download_input(self, job_id: str, lease: str, endpoint: str, destination: str | Path) -> Path:
+        target = Path(destination)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        headers = {"Authorization": f"Bearer {self.token}", "X-Job-Lease-Token": lease}
+        request = urllib.request.Request(self.base_url + endpoint, headers=headers, method="GET")
+        temporary = target.with_suffix(target.suffix + ".part")
+        try:
+            with urllib.request.urlopen(request, timeout=300) as response, temporary.open("wb") as output:
+                while chunk := response.read(1024 * 1024):
+                    output.write(chunk)
+            temporary.replace(target)
+            return target
+        except urllib.error.HTTPError as exc:
+            temporary.unlink(missing_ok=True)
+            detail = exc.read().decode("utf-8", "replace")
+            raise ApiError(exc.code, detail) from exc
+        except Exception:
+            temporary.unlink(missing_ok=True)
+            raise
+
+    def download_ai_production_output(self, job_id: str, source_job_id: str, lease: str, destination: str | Path) -> Path:
+        endpoint = (
+            f"/api/render-nodes/{self.node_id}/jobs/{job_id}/inputs/"
+            f"ai-production-outputs/{source_job_id}"
+        )
+        return self._download_input(job_id, lease, endpoint, destination)
+
+    def download_production_media(self, job_id: str, asset_id: str, lease: str, destination: str | Path) -> Path:
+        endpoint = (
+            f"/api/render-nodes/{self.node_id}/jobs/{job_id}/inputs/"
+            f"production-media/{asset_id}"
+        )
+        return self._download_input(job_id, lease, endpoint, destination)
+
     def upload_artifact(self, job_id: str, lease: str, file_path: str | Path) -> dict:
         path = Path(file_path)
         boundary = "storyforge-" + uuid.uuid4().hex
