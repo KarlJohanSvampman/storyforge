@@ -522,7 +522,7 @@ def export_sequence(project_id: uuid.UUID, sequence_id: uuid.UUID, db: DbSession
                 "scene_id": str(source_run.scene_id) if source_run else None,
                 "provider_name": ai_job.provider_name, "model_name": ai_job.model_name,
                 "filename": ai_job.output_filename, "content_type": ai_job.output_content_type,
-                "sha256": ai_job.output_sha256,
+                "sha256": ai_job.output_sha256, "storage_key": ai_job.output_storage_key,
                 "download_url": f"/api/projects/{project_id}/ai-production/jobs/{ai_job.id}/output",
                 "source_duration_ms": ai_job.output_duration_ms,
             }
@@ -571,7 +571,7 @@ def export_sequence(project_id: uuid.UUID, sequence_id: uuid.UUID, db: DbSession
             audio_clips.append({
                 "id": str(audio_clip.id), "media_asset_id": str(asset.id),
                 "title": asset.title, "filename": asset.original_filename,
-                "content_type": asset.content_type, "sha256": asset.sha256,
+                "content_type": asset.content_type, "sha256": asset.sha256, "storage_key": asset.storage_key,
                 "download_url": f"/api/projects/{project_id}/production/media/{asset.id}/download",
                 "asset_duration_ms": asset.duration_ms,
                 "source_in_ms": audio_clip.source_in_ms, "source_out_ms": audio_clip.source_out_ms,

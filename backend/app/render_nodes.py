@@ -14,7 +14,8 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from .models import CharacterReferenceAsset, RenderNode, SceneRenderJob, SceneRenderManifest, SceneRenderedAsset
+from .models import AIProductionJob, CharacterReferenceAsset, ProductionMediaAsset, RenderNode, SceneRenderJob, SceneRenderManifest, SceneRenderedAsset
+from .audio import _media_root
 from .character_visual_profiles import _storage_path as _character_reference_path
 from .projects import CurrentUser, DbSession
 
@@ -343,6 +344,105 @@ def download_character_reference_input(
     digest = hashlib.sha256(source.read_bytes()).hexdigest()
     if digest != reference.get("sha256"):
         raise HTTPException(status_code=409, detail="Snapshotted character reference failed its SHA-256 integrity check.")
+    return FileResponse(source, media_type=asset.content_type, filename=asset.original_filename)
+
+
+
+def _assembly_input_path(storage_key: str) -> Path:
+    root = _media_root().resolve()
+    candidate = (root / storage_key).resolve()
+    if root not in candidate.parents:
+        raise HTTPException(status_code=409, detail="Assembly input has an unsafe storage key.")
+    return candidate
+
+
+def _file_sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as source:
+        for chunk in iter(lambda: source.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+@router.get("/api/render-nodes/{node_id}/jobs/{job_id}/inputs/ai-production-outputs/{source_job_id}")
+def download_ai_assembly_input(
+    node_id: uuid.UUID, job_id: uuid.UUID, source_job_id: uuid.UUID, db: DbSession,
+    authorization: str | None = Header(default=None),
+    lease_token: str | None = Header(default=None, alias="X-Job-Lease-Token"),
+):
+    """Serve only approved AI shot outputs pinned into this leased scene manifest."""
+    node = _node_or_401(db, node_id, authorization)
+    job = _owned_job(db, node, job_id, lease_token)
+    if job.status not in ("assigned", "rendering"):
+        raise HTTPException(status_code=409, detail="Assembly inputs are available only to an active render job.")
+    manifest = db.get(SceneRenderManifest, job.manifest_id)
+    if manifest is None or manifest.project_id != job.project_id:
+        raise HTTPException(status_code=409, detail="Immutable scene render manifest is missing or belongs to another project.")
+    manifest_data = manifest.manifest_json if isinstance(manifest.manifest_json, dict) else {}
+    edl = manifest_data.get("edl")
+    if not isinstance(edl, dict):
+        raise HTTPException(status_code=409, detail="Scene render manifest has no valid edit decision list.")
+    clips = edl.get("clips", [])
+    if not isinstance(clips, list):
+        raise HTTPException(status_code=409, detail="Scene render manifest has invalid video clip references.")
+    reference = next((
+        clip for clip in clips
+        if clip.get("source_type") == "ai_generated_video"
+        and str(clip.get("ai_production_job_id")) == str(source_job_id)
+    ), None)
+    if reference is None:
+        raise HTTPException(status_code=404, detail="AI output is not part of this scene render manifest.")
+    asset = db.get(AIProductionJob, source_job_id)
+    if (
+        asset is None or asset.project_id != job.project_id or asset.status != "approved"
+        or not asset.output_storage_key
+        or asset.output_storage_key != reference.get("storage_key")
+        or asset.output_sha256 != reference.get("sha256")
+    ):
+        raise HTTPException(status_code=409, detail="Approved AI output no longer matches the immutable scene manifest.")
+    source = _assembly_input_path(asset.output_storage_key)
+    if not source.is_file() or _file_sha256(source) != reference.get("sha256"):
+        raise HTTPException(status_code=409, detail="Approved AI output is missing or failed SHA-256 verification.")
+    return FileResponse(source, media_type="video/mp4", filename=asset.output_filename or "approved-shot.mp4")
+
+
+@router.get("/api/render-nodes/{node_id}/jobs/{job_id}/inputs/production-media/{asset_id}")
+def download_scene_audio_input(
+    node_id: uuid.UUID, job_id: uuid.UUID, asset_id: uuid.UUID, db: DbSession,
+    authorization: str | None = Header(default=None),
+    lease_token: str | None = Header(default=None, alias="X-Job-Lease-Token"),
+):
+    """Serve only audio assets referenced by the immutable scene EDL."""
+    node = _node_or_401(db, node_id, authorization)
+    job = _owned_job(db, node, job_id, lease_token)
+    if job.status not in ("assigned", "rendering"):
+        raise HTTPException(status_code=409, detail="Assembly inputs are available only to an active render job.")
+    manifest = db.get(SceneRenderManifest, job.manifest_id)
+    if manifest is None or manifest.project_id != job.project_id:
+        raise HTTPException(status_code=409, detail="Immutable scene render manifest is missing or belongs to another project.")
+    manifest_data = manifest.manifest_json if isinstance(manifest.manifest_json, dict) else {}
+    edl = manifest_data.get("edl")
+    if not isinstance(edl, dict):
+        raise HTTPException(status_code=409, detail="Scene render manifest has no valid edit decision list.")
+    tracks = edl.get("audio_tracks", [])
+    if not isinstance(tracks, list):
+        raise HTTPException(status_code=409, detail="Scene render manifest has invalid audio track references.")
+    reference = next((
+        clip for track in tracks for clip in track.get("clips", [])
+        if str(clip.get("media_asset_id")) == str(asset_id)
+    ), None)
+    if reference is None:
+        raise HTTPException(status_code=404, detail="Audio asset is not part of this scene render manifest.")
+    asset = db.get(ProductionMediaAsset, asset_id)
+    if (
+        asset is None or asset.project_id != job.project_id or asset.status != "active"
+        or asset.storage_key != reference.get("storage_key")
+        or asset.sha256 != reference.get("sha256")
+    ):
+        raise HTTPException(status_code=409, detail="Audio asset no longer matches the immutable scene manifest.")
+    source = _assembly_input_path(asset.storage_key)
+    if not source.is_file() or _file_sha256(source) != reference.get("sha256"):
+        raise HTTPException(status_code=409, detail="Audio asset is missing or failed SHA-256 verification.")
     return FileResponse(source, media_type=asset.content_type, filename=asset.original_filename)
 
 
