@@ -74,8 +74,8 @@ def _strings(value: Any):
         yield value
 
 
-def validate_workflow_template(workflow: Any) -> None:
-    """Fail fast unless an API prompt graph can accept StoryForge shot content."""
+def validate_workflow_template(workflow: Any, available_reference_ids: set[str] | None = None) -> None:
+    """Fail fast unless an API prompt graph can accept this shot's inputs."""
     if not isinstance(workflow, dict) or not workflow:
         raise ValueError("ComfyUI workflow must be a non-empty API-format prompt graph.")
     if not all(isinstance(node, dict) and isinstance(node.get("inputs"), dict)
@@ -213,12 +213,12 @@ class ComfyUIShotProvider:
                cancelled: Callable[[], bool] = lambda: False,
                progress: Callable[[int], None] = lambda value: None) -> dict:
         workflow = json.loads(self.workflow_path.read_text(encoding="utf-8"))
-        validate_workflow_template(workflow)
+        ids = list(dict.fromkeys(_reference_ids(generation_request)))
+        validate_workflow_template(workflow, set(ids))
         replacements = {
             "{{storyforge.prompt_text}}": build_shot_prompt(generation_request),
             "{{storyforge.negative_prompt}}": self.negative_prompt,
         }
-        ids = list(dict.fromkeys(_reference_ids(generation_request)))
         for index, resource_id in enumerate(ids, start=1):
             if cancelled():
                 raise RuntimeError("StoryForge job cancellation was requested.")
