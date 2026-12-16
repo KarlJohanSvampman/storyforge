@@ -401,7 +401,7 @@ def test_render_node_downloads_only_manifest_pinned_verified_ai_and_audio_inputs
     assert unpinned.status_code == 404
 
     audio_response = client.get(
-        f"/api/render-nodes/{render_job_id and render_node_id}/jobs/{render_job_id}/inputs/production-media/{audio_asset_id}",
+        f"/api/render-nodes/{render_node_id}/jobs/{render_job_id}/inputs/production-media/{audio_asset_id}",
         headers=lease_headers,
     )
     assert audio_response.status_code == 200, audio_response.text
