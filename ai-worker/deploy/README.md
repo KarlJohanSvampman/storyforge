@@ -68,7 +68,7 @@ The workflow must:
 - Include {{storyforge.negative_prompt}} in its negative text-conditioning
   input if the workflow has one.
 - Include a Load Image input containing
-  {{storyforge.reference:<resource UUID>}} for each reference image slot
+  {{storyforge.reference:RESOURCE_UUID}} for each reference image slot
   the workflow uses. The UUID is replaced with the exact image uploaded from
   the immutable StoryForge package.
 - Use an MP4-capable video output node that writes to ComfyUI's output folder.
