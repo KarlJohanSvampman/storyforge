@@ -10,7 +10,10 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from .models import (
+    AIProductionJob,
     AIProductionShotPackage,
+    EditSequence,
+    EditSequenceItem,
     CameraTrackRevision,
     CastMemberInstance,
     CharacterReferenceAsset,
@@ -719,3 +722,116 @@ def list_ai_shot_package_versions(project_id: uuid.UUID, package_id: uuid.UUID, 
         AIProductionShotPackage.shot_key == selected.shot_key,
     ).order_by(AIProductionShotPackage.revision.desc())).all()
     return [_package_read(row) for row in rows]
+
+
+@router.post(
+    "/api/projects/{project_id}/scene-runs/{run_id}/ai-assembly",
+    status_code=status.HTTP_201_CREATED,
+)
+def create_ai_scene_assembly(
+    project_id: uuid.UUID,
+    run_id: uuid.UUID,
+    db: DbSession,
+    user: CurrentUser,
+):
+    """Create a non-destructive scene edit from the latest approved output for each shot."""
+    project = _access(db, project_id, user.id, write=True)
+    run = _run_or_404(db, project_id, run_id)
+    scene = db.get(StoryboardScene, run.scene_id)
+    if scene is None:
+        raise HTTPException(status_code=409, detail="The scene run no longer has a storyboard scene.")
+
+    rows = db.execute(
+        select(AIProductionJob, AIProductionShotPackage)
+        .join(AIProductionShotPackage, AIProductionShotPackage.id == AIProductionJob.package_id)
+        .where(
+            AIProductionJob.project_id == project.id,
+            AIProductionJob.status == "approved",
+            AIProductionJob.output_storage_key.is_not(None),
+            AIProductionShotPackage.scene_run_id == run.id,
+        )
+        .order_by(
+            AIProductionShotPackage.shot_order,
+            AIProductionShotPackage.shot_key,
+            AIProductionShotPackage.revision.desc(),
+            AIProductionJob.reviewed_at.desc(),
+            AIProductionJob.created_at.desc(),
+        )
+    ).all()
+
+    latest_by_shot = {}
+    for job, package in rows:
+        latest_by_shot.setdefault(package.shot_key, (job, package))
+    selected = sorted(
+        latest_by_shot.values(),
+        key=lambda pair: (pair[1].shot_order, pair[1].shot_key),
+    )
+    if not selected:
+        raise HTTPException(
+            status_code=409,
+            detail="Approve at least one generated shot for this scene before creating an assembly.",
+        )
+
+    name = f"{scene.title[:130]} — AI Assembly"
+    if db.scalar(select(EditSequence.id).where(
+        EditSequence.project_id == project.id,
+        EditSequence.name == name,
+    )):
+        raise HTTPException(
+            status_code=409,
+            detail="An AI assembly sequence already exists for this scene. Open that sequence to continue editing it.",
+        )
+
+    sequence = EditSequence(
+        project_id=project.id,
+        name=name,
+        sequence_type="production",
+        scene_id=scene.id,
+        created_by_user_id=user.id,
+    )
+    db.add(sequence)
+    db.flush()
+
+    shots = []
+    for order, (job, package) in enumerate(selected, start=1):
+        duration_ms = job.output_duration_ms
+        if not duration_ms or duration_ms <= 0:
+            raise HTTPException(
+                status_code=409,
+                detail=f"Approved output for shot '{package.shot_key}' has no valid duration.",
+            )
+        db.add(EditSequenceItem(
+            sequence_id=sequence.id,
+            ai_production_job_id=job.id,
+            scene_id=scene.id,
+            item_order=order,
+            in_ms=0,
+            out_ms=duration_ms,
+            transition="cut",
+        ))
+        shots.append({
+            "item_order": order,
+            "shot_key": package.shot_key,
+            "shot_order": package.shot_order,
+            "title": package.title,
+            "package_id": str(package.id),
+            "package_revision": package.revision,
+            "job_id": str(job.id),
+            "duration_ms": duration_ms,
+            "sha256": job.output_sha256,
+        })
+
+    sequence.revision_number = 1
+    db.commit()
+    db.refresh(sequence)
+    return {
+        "sequence_id": str(sequence.id),
+        "project_id": str(project.id),
+        "scene_id": str(scene.id),
+        "scene_run_id": str(run.id),
+        "name": sequence.name,
+        "sequence_type": sequence.sequence_type,
+        "revision_number": sequence.revision_number,
+        "shots": shots,
+        "audio_policy": "Audio remains on the scene edit's independent timeline and is not baked into shot clips.",
+    }
