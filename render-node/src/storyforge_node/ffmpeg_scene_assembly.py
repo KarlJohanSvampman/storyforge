@@ -5,6 +5,7 @@ import json
 import re
 import shutil
 import subprocess
+import time
 from pathlib import Path
 
 
@@ -241,10 +242,33 @@ class FFmpegSceneAssemblyAdapter:
         context.report_progress(35)
         if context.cancelled():
             raise RuntimeError("Render lease was lost before FFmpeg scene assembly.")
-        result = subprocess.run(command, capture_output=True, text=True, check=False, timeout=6 * 60 * 60)
-        if result.returncode:
+        process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        started = time.monotonic()
+        try:
+            while process.poll() is None:
+                if context.cancelled():
+                    process.terminate()
+                    try:
+                        process.wait(timeout=10)
+                    except subprocess.TimeoutExpired:
+                        process.kill()
+                        process.wait(timeout=10)
+                    raise RuntimeError("Render lease was lost during FFmpeg scene assembly.")
+                if time.monotonic() - started > 6 * 60 * 60:
+                    process.kill()
+                    process.wait(timeout=10)
+                    raise RuntimeError("FFmpeg scene assembly exceeded the six-hour render limit.")
+                time.sleep(1)
+            stdout, stderr = process.communicate()
+        except Exception:
+            if process.poll() is None:
+                process.kill()
+                process.wait(timeout=10)
             temporary.unlink(missing_ok=True)
-            raise RuntimeError((result.stderr or result.stdout or "FFmpeg scene assembly failed.")[-3500:])
+            raise
+        if process.returncode:
+            temporary.unlink(missing_ok=True)
+            raise RuntimeError((stderr or stdout or "FFmpeg scene assembly failed.")[-3500:])
         if not temporary.is_file() or temporary.stat().st_size == 0:
             temporary.unlink(missing_ok=True)
             raise RuntimeError("FFmpeg completed without producing a scene master.")
