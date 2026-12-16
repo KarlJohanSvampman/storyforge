@@ -197,6 +197,7 @@ class FFmpegSceneAssemblyAdapter:
                     f"atrim=start={source_in/1000:.6f}:duration={duration/1000:.6f}",
                     "asetpts=PTS-STARTPTS",
                     f"volume={gain:.5f}",
+                    "aformat=channel_layouts=stereo",
                     f"pan=stereo|c0={(1-pan):.5f}*c0|c1={(1+pan):.5f}*c1",
                     f"adelay={timeline_start}|{timeline_start}",
                 ]
