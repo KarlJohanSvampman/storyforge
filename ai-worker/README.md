@@ -6,6 +6,10 @@ downloads and SHA-256 verifies its signed media, generates **one shot per
 request**, and uploads the validated MP4 to StoryForge's review queue. It does
 not render or assemble a whole scene sequence.
 
+For a dedicated Linux host with an RTX 3060 12 GB, see the
+[local AI video node deployment guide](deploy/README.md), including systemd
+units, environment configuration and the Wan 2.2 TI2V-5B setup.
+
 ## Run the worker
 
 The worker host needs Python 3.11+ and FFmpeg/FFprobe installed.
