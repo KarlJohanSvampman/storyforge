@@ -11,11 +11,12 @@ from typing import Callable
 
 
 class RenderContext:
-    def __init__(self, job: dict, work_dir: Path, report_progress: Callable[[int], None], cancelled: Callable[[], bool]):
+    def __init__(self, job: dict, work_dir: Path, report_progress: Callable[[int], None], cancelled: Callable[[], bool], client=None):
         self.job = job
         self.work_dir = work_dir
         self.report_progress = report_progress
         self.cancelled = cancelled
+        self.client = client
 
 
 def prepare_character_reference_inputs(job: dict, client, work_dir: Path) -> dict:
