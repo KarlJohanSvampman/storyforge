@@ -1,0 +1,21 @@
+[Unit]
+Description=StoryForge AI shot generation worker
+After=network-online.target storyforge-comfyui.service
+Wants=network-online.target
+Requires=storyforge-comfyui.service
+
+[Service]
+Type=simple
+User=storyforge-ai
+Group=storyforge-ai
+WorkingDirectory=/opt/storyforge/ai-worker
+EnvironmentFile=/etc/storyforge/ai-worker.env
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/opt/storyforge/ai-worker/.venv/bin/storyforge-ai-worker
+Restart=on-failure
+RestartSec=10
+TimeoutStopSec=60
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target
