@@ -152,3 +152,29 @@ def test_worker_gets_signed_pinned_media_and_can_upload_reviewable_video(monkeyp
     assert len(generated) == 1
     assert generated[0]["media_type"] == "video"
     assert generated[0]["sha256"] == output["sha256"]
+
+
+def test_worker_status_endpoint_reports_owner_cancellation(monkeypatch):
+    project_id, _, _, run_id = _production_run("AI worker cancellation status")
+    monkeypatch.setenv("STORYFORGE_AI_WORKER_TOKEN", "test-worker-secret-token")
+    package_response = client.post(
+        f"/api/projects/{project_id}/scene-runs/{run_id}/ai-shots",
+        json={"shot_key": "cancel-shot", "shot_order": 1, "title": "Cancellation test", "duration_ms": 1200},
+    )
+    assert package_response.status_code == 201, package_response.text
+    queued = client.post(
+        f"/api/projects/{project_id}/ai-production/jobs",
+        json={"package_id": package_response.json()["id"], "idempotency_key": "worker-cancel-status-01"},
+    )
+    assert queued.status_code == 201, queued.text
+    job_id = queued.json()["id"]
+    headers = {"X-StoryForge-Worker-Token": "test-worker-secret-token"}
+    claimed = client.post("/api/ai-production/worker/claim", headers=headers)
+    assert claimed.status_code == 200, claimed.text
+    status_url = f"/api/ai-production/worker/jobs/{job_id}/status"
+    assert client.get(status_url, headers=headers).json()["status"] == "claimed"
+    assert client.get(status_url).status_code == 401
+    cancelled = client.post(f"/api/projects/{project_id}/ai-production/jobs/{job_id}/cancel")
+    assert cancelled.status_code == 200, cancelled.text
+    assert cancelled.json()["status"] == "cancel_requested"
+    assert client.get(status_url, headers=headers).json()["status"] == "cancel_requested"

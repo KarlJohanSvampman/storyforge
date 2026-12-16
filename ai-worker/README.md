@@ -1,24 +1,50 @@
 # StoryForge AI shot worker provider
 
-This package contains the ComfyUI provider used by the standalone AI shot worker.
-It consumes the provider-neutral `generation_request` returned by
-`POST /api/ai-production/worker/claim` and generates **one shot per request**.
-It does not render a whole scene sequence.
+This package contains the standalone StoryForge AI shot worker and its ComfyUI
+provider. The worker claims one immutable shot-package revision at a time,
+downloads and SHA-256 verifies its signed media, generates **one shot per
+request**, and uploads the validated MP4 to StoryForge's review queue. It does
+not render or assemble a whole scene sequence.
 
-## Configuration
+## Run the worker
 
 The worker host needs Python 3.11+ and FFmpeg/FFprobe installed.
+
+```bash
+python -m pip install -e .
+storyforge-ai-worker
+```
+
+Required environment:
+- `STORYFORGE_API_URL`: public StoryForge API base URL.
+- `STORYFORGE_AI_WORKER_TOKEN`: same long random secret configured on the StoryForge API.
+- `STORYFORGE_COMFYUI_URL`: ComfyUI base URL.
+- `STORYFORGE_AI_COMFYUI_WORKFLOW`: API-format workflow JSON path.
+
+Optional worker settings:
+- `STORYFORGE_AI_WORKER_WORK_DIR`: local job/media working directory (default `/var/lib/storyforge-ai-worker`).
+- `STORYFORGE_AI_WORKER_POLL_SECONDS`: idle queue polling interval (default 5 seconds).
 
 - `STORYFORGE_COMFYUI_URL`: ComfyUI base URL, for example `http://127.0.0.1:8188`.
 - `STORYFORGE_AI_COMFYUI_WORKFLOW`: path to an API-format ComfyUI workflow JSON file.
 - `STORYFORGE_COMFYUI_TIMEOUT_SECONDS`: provider timeout (default 7200).
 - `STORYFORGE_COMFYUI_NEGATIVE_PROMPT`: optional negative prompt.
 
-The provider accepts the immutable generation request, a map of downloaded
-resource IDs to local files, a work directory, and cancellation/progress
-callbacks. The worker is responsible for downloading only the signed media
-URLs returned in the claimed job, verifying their SHA-256 values against the
-immutable manifest, and passing image references to the provider.
+The worker downloads the signed media URLs in the claimed immutable manifest,
+verifies each file against its pinned SHA-256, and passes image references to
+the provider. Other media (such as performance capture and audio references)
+are retained in the structured generation request; this ComfyUI adapter does
+not yet map those formats into model-specific conditioning inputs.
+
+The worker reports progress, polls the authenticated job-status endpoint for
+cancellation, and uploads generated MP4s through the worker-only output API.
+A successful upload moves the job to `review`; only a human approval makes it
+an approved generated source. It never deletes original recordings or takes.
+
+Cancellation prevents output ingestion. ComfyUI's standard interrupt endpoint
+is global rather than per-prompt, so this worker deliberately does not call it
+and risk interrupting another worker's generation. A cancelled remote prompt
+may therefore continue consuming ComfyUI resources until it finishes.
 
 ## Workflow placeholders
 
