@@ -3,7 +3,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from storyforge_ai_worker.comfyui import (
-    ComfyUIShotProvider, _reference_ids, _replace, build_shot_prompt,
+    ComfyUIShotProvider, _reference_ids, _replace, build_shot_prompt, validate_workflow_template,
 )
 
 
@@ -52,6 +52,29 @@ class ComfyUIShotProviderTests(unittest.TestCase):
         self.assertEqual(prepared["1"]["inputs"]["image"], "portrait.png")
         with self.assertRaisesRegex(ValueError, "Unresolved StoryForge"):
             _replace({"image": "{{storyforge.reference:missing}}"}, {})
+
+    def test_workflow_preflight_requires_exactly_one_prompt_slot(self):
+        valid = {"1": {"class_type": "CLIPTextEncode", "inputs": {
+            "text": "{{storyforge.prompt_text}}", "clip": ["2", 0],
+        }}}
+        validate_workflow_template(valid)
+        for invalid in (
+            {"1": {"inputs": {"text": "static prompt"}}},
+            {"1": {"inputs": {"text": "{{storyforge.prompt_text}} {{storyforge.prompt_text}}"}}},
+            {"1": {"inputs": {"text": "{{storyforge.unknown_slot}}"}}},
+            {"1": {"class_type": "CLIPTextEncode"}},
+        ):
+            with self.subTest(invalid=invalid):
+                with self.assertRaises(ValueError):
+                    validate_workflow_template(invalid)
+
+    def test_workflow_preflight_allows_negative_and_reference_slots(self):
+        workflow = {"1": {"inputs": {
+            "text": "{{storyforge.prompt_text}}",
+            "negative": "{{storyforge.negative_prompt}}",
+            "image": "{{storyforge.reference:portrait-123}}",
+        }}}
+        validate_workflow_template(workflow)
 
     def test_requires_existing_workflow_and_comfyui_url(self):
         with TemporaryDirectory() as folder:
