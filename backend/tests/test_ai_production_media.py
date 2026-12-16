@@ -267,6 +267,7 @@ def test_render_node_downloads_only_manifest_pinned_verified_ai_and_audio_inputs
     project_id, scene_id, _, run_id = _production_run("Render Node assembly input security")
     media_root = tmp_path / "media"
     monkeypatch.setenv("STORYFORGE_PRODUCTION_MEDIA_DIR", str(media_root))
+    monkeypatch.setenv("STORYFORGE_ASSET_DIR", str(tmp_path / "assets"))
     monkeypatch.setenv("STORYFORGE_AI_WORKER_TOKEN", "test-worker-secret-token")
 
     package = client.post(
