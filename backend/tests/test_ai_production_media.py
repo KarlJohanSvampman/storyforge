@@ -249,3 +249,167 @@ def test_ai_scene_assembly_orders_approved_shots_and_snapshots_continuity(monkey
     assert previous["ai_production_job_id"] == approved_jobs["shot-01"]
     assert previous["sha256"] == clips[0]["sha256"]
     assert previous["download_url"].endswith(f"/{approved_jobs['shot-01']}/output")
+
+
+def test_render_node_downloads_only_manifest_pinned_verified_ai_and_audio_inputs(monkeypatch, tmp_path):
+    import hashlib
+    import json
+    import uuid
+    from datetime import datetime, timedelta, timezone
+
+    from app.database import SessionLocal
+    from app.models import (
+        AIProductionJob, EditExport, EditSequence, ProductionMediaAsset,
+        RenderNode, SceneRenderJob, SceneRenderManifest, SceneRun,
+    )
+
+    project_id, scene_id, _, run_id = _production_run("Render Node assembly input security")
+    media_root = tmp_path / "media"
+    monkeypatch.setenv("STORYFORGE_PRODUCTION_MEDIA_DIR", str(media_root))
+    monkeypatch.setenv("STORYFORGE_AI_WORKER_TOKEN", "test-worker-secret-token")
+
+    package = client.post(
+        f"/api/projects/{project_id}/scene-runs/{run_id}/ai-shots",
+        json={"shot_key": "pinned-shot", "shot_order": 1, "title": "Pinned shot", "duration_ms": 1200},
+    )
+    assert package.status_code == 201, package.text
+    queued = client.post(
+        f"/api/projects/{project_id}/ai-production/jobs",
+        json={"package_id": package.json()["id"], "idempotency_key": "render-node-pinned-input-01"},
+    )
+    assert queued.status_code == 201, queued.text
+    source_job_id = queued.json()["id"]
+    headers = {"X-StoryForge-Worker-Token": "test-worker-secret-token"}
+    claimed = client.post("/api/ai-production/worker/claim", headers=headers)
+    assert claimed.status_code == 200 and claimed.json()["job"]["id"] == source_job_id
+
+    video_bytes = bytes.fromhex("000000186674797069736f6d0000020069736f6d69736f32")
+    uploaded = client.post(
+        f"/api/ai-production/worker/jobs/{source_job_id}/output",
+        headers=headers,
+        data={"duration_ms": "1200", "width": "1920", "height": "1080"},
+        files={"file": ("pinned-shot.mp4", video_bytes, "video/mp4")},
+    )
+    assert uploaded.status_code == 201, uploaded.text
+    approved = client.post(
+        f"/api/projects/{project_id}/ai-production/jobs/{source_job_id}/review",
+        json={"decision": "approved", "notes": "Approved for scene master."},
+    )
+    assert approved.status_code == 200, approved.text
+
+    audio_bytes = b"immutable audio source"
+    audio_key = "production-media/assembly-audio.wav"
+    audio_path = media_root / audio_key
+    audio_path.parent.mkdir(parents=True, exist_ok=True)
+    audio_path.write_bytes(audio_bytes)
+
+    node_token = "test-render-node-token"
+    lease_token = "test-render-job-lease"
+    now = datetime.now(timezone.utc)
+    with SessionLocal() as db:
+        source_job = db.get(AIProductionJob, uuid.UUID(source_job_id))
+        scene_run = db.get(SceneRun, uuid.UUID(run_id))
+        owner_id = source_job.created_by_user_id
+        sequence = EditSequence(
+            project_id=uuid.UUID(project_id), scene_id=scene_run.scene_id,
+            name="Pinned input render sequence", sequence_type="production",
+            created_by_user_id=owner_id,
+        )
+        db.add(sequence)
+        db.flush()
+        exported = EditExport(
+            sequence_id=sequence.id, export_number=1, sequence_revision=1,
+            manifest={}, created_by_user_id=owner_id,
+        )
+        db.add(exported)
+        db.flush()
+        audio_asset = ProductionMediaAsset(
+            project_id=uuid.UUID(project_id), title="Assembly audio",
+            original_filename="assembly-audio.wav", content_type="audio/wav",
+            size_bytes=len(audio_bytes), sha256=hashlib.sha256(audio_bytes).hexdigest(),
+            storage_key=audio_key, duration_ms=1200, status="active",
+            created_by_user_id=owner_id,
+        )
+        db.add(audio_asset)
+        db.flush()
+        manifest_json = {
+            "edl": {
+                "clips": [{
+                    "source_type": "ai_generated_video",
+                    "ai_production_job_id": str(source_job.id),
+                    "sha256": source_job.output_sha256,
+                    "storage_key": source_job.output_storage_key,
+                }],
+                "audio_tracks": [{
+                    "clips": [{
+                        "media_asset_id": str(audio_asset.id),
+                        "sha256": audio_asset.sha256,
+                        "storage_key": audio_asset.storage_key,
+                    }],
+                }],
+            },
+        }
+        manifest_digest = hashlib.sha256(
+            json.dumps(manifest_json, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+        ).hexdigest()
+        manifest = SceneRenderManifest(
+            project_id=uuid.UUID(project_id), scene_id=scene_run.scene_id,
+            sequence_id=sequence.id, edit_export_id=exported.id,
+            sequence_revision=1, manifest_json=manifest_json,
+            manifest_sha256=manifest_digest, duration_ms=1200,
+            target_duration_ms=None, created_by_user_id=owner_id,
+        )
+        db.add(manifest)
+        db.flush()
+        node = RenderNode(
+            name="pinned-input-test-node",
+            token_sha256=hashlib.sha256(node_token.encode()).hexdigest(),
+            status="online", supported_models=[], capabilities=[],
+            hardware_info={}, max_parallel_jobs=1, last_heartbeat_at=now,
+        )
+        db.add(node)
+        db.flush()
+        render_job = SceneRenderJob(
+            project_id=uuid.UUID(project_id), scene_id=scene_run.scene_id,
+            manifest_id=manifest.id, status="rendering", revision_number=1,
+            queue_position=1, progress=10, requested_model=None,
+            required_capabilities=[], node_id=node.id,
+            lease_token_hash=hashlib.sha256(lease_token.encode()).hexdigest(),
+            lease_expires_at=now + timedelta(minutes=2), assigned_at=now,
+            attempt_count=1, submitted_by_user_id=owner_id, started_at=now,
+        )
+        db.add(render_job)
+        db.flush()
+        render_node_id, render_job_id, audio_asset_id = str(node.id), str(render_job.id), str(audio_asset.id)
+        db.commit()
+
+    lease_headers = {
+        "Authorization": f"Bearer {node_token}",
+        "X-Job-Lease-Token": lease_token,
+    }
+    video_response = client.get(
+        f"/api/render-nodes/{render_node_id}/jobs/{render_job_id}/inputs/ai-production-outputs/{source_job_id}",
+        headers=lease_headers,
+    )
+    assert video_response.status_code == 200, video_response.text
+    assert video_response.content == video_bytes
+
+    unpinned = client.get(
+        f"/api/render-nodes/{render_node_id}/jobs/{render_job_id}/inputs/ai-production-outputs/{uuid.uuid4()}",
+        headers=lease_headers,
+    )
+    assert unpinned.status_code == 404
+
+    audio_response = client.get(
+        f"/api/render-nodes/{render_job_id and render_node_id}/jobs/{render_job_id}/inputs/production-media/{audio_asset_id}",
+        headers=lease_headers,
+    )
+    assert audio_response.status_code == 200, audio_response.text
+    assert audio_response.content == audio_bytes
+
+    audio_path.write_bytes(b"tampered audio")
+    tampered = client.get(
+        f"/api/render-nodes/{render_node_id}/jobs/{render_job_id}/inputs/production-media/{audio_asset_id}",
+        headers=lease_headers,
+    )
+    assert tampered.status_code == 409
