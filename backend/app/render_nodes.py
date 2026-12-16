@@ -383,6 +383,8 @@ def download_ai_assembly_input(
     if not isinstance(edl, dict):
         raise HTTPException(status_code=409, detail="Scene render manifest has no valid edit decision list.")
     clips = edl.get("clips", [])
+    if not isinstance(clips, list):
+        raise HTTPException(status_code=409, detail="Scene render manifest has invalid video clip references.")
     reference = next((
         clip for clip in clips
         if clip.get("source_type") == "ai_generated_video"
@@ -423,6 +425,8 @@ def download_scene_audio_input(
     if not isinstance(edl, dict):
         raise HTTPException(status_code=409, detail="Scene render manifest has no valid edit decision list.")
     tracks = edl.get("audio_tracks", [])
+    if not isinstance(tracks, list):
+        raise HTTPException(status_code=409, detail="Scene render manifest has invalid audio track references.")
     reference = next((
         clip for track in tracks for clip in track.get("clips", [])
         if str(clip.get("media_asset_id")) == str(asset_id)
