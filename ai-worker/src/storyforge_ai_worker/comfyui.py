@@ -63,6 +63,45 @@ def _replace(value: Any, replacements: dict[str, str]) -> Any:
     return value
 
 
+def _strings(value: Any):
+    if isinstance(value, dict):
+        for child in value.values():
+            yield from _strings(child)
+    elif isinstance(value, list):
+        for child in value:
+            yield from _strings(child)
+    elif isinstance(value, str):
+        yield value
+
+
+def validate_workflow_template(workflow: Any) -> None:
+    """Fail fast unless an API prompt graph can accept StoryForge shot content."""
+    if not isinstance(workflow, dict) or not workflow:
+        raise ValueError("ComfyUI workflow must be a non-empty API-format prompt graph.")
+    if not all(isinstance(node, dict) and isinstance(node.get("inputs"), dict)
+               for node in workflow.values()):
+        raise ValueError("ComfyUI workflow must use API-format nodes with inputs objects.")
+    values = list(_strings(workflow))
+    prompt_slots = sum(value.count("{{storyforge.prompt_text}}") for value in values)
+    if prompt_slots != 1:
+        raise ValueError(
+            "ComfyUI workflow must contain {{storyforge.prompt_text}} exactly once "
+            "in its positive text-conditioning input."
+        )
+    for value in values:
+        if "{{storyforge." in value and "{{storyforge.prompt_text}}" not in value:
+            # Other supported slots are replaced later, but unknown namespaces
+            # and malformed StoryForge tokens must not reach ComfyUI.
+            import re
+            tokens = re.findall(r"{{storyforge\\.[^}]*}}", value)
+            for token in tokens:
+                if token != "{{storyforge.negative_prompt}}" and not token.startswith("{{storyforge.reference:"):
+                    raise ValueError(f"Unsupported StoryForge workflow placeholder: {token}")
+                if token.startswith("{{storyforge.reference:") and not token.endswith("}}"):
+                    raise ValueError(f"Malformed StoryForge reference placeholder: {token}")
+    return None
+
+
 def _reference_ids(value: Any):
     """Yield IDs for pinned character and continuity reference records."""
     if isinstance(value, dict):
@@ -174,8 +213,7 @@ class ComfyUIShotProvider:
                cancelled: Callable[[], bool] = lambda: False,
                progress: Callable[[int], None] = lambda value: None) -> dict:
         workflow = json.loads(self.workflow_path.read_text(encoding="utf-8"))
-        if not isinstance(workflow, dict) or not workflow:
-            raise ValueError("ComfyUI workflow must be a non-empty API-format prompt graph.")
+        validate_workflow_template(workflow)
         replacements = {
             "{{storyforge.prompt_text}}": build_shot_prompt(generation_request),
             "{{storyforge.negative_prompt}}": self.negative_prompt,
