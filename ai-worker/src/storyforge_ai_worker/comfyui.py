@@ -74,8 +74,8 @@ def _strings(value: Any):
         yield value
 
 
-def validate_workflow_template(workflow: Any) -> None:
-    """Fail fast unless an API prompt graph can accept StoryForge shot content."""
+def validate_workflow_template(workflow: Any, available_reference_ids: set[str] | None = None) -> None:
+    """Fail fast unless an API prompt graph can accept this shot's inputs."""
     if not isinstance(workflow, dict) or not workflow:
         raise ValueError("ComfyUI workflow must be a non-empty API-format prompt graph.")
     if not all(isinstance(node, dict) and isinstance(node.get("inputs"), dict)
@@ -88,17 +88,26 @@ def validate_workflow_template(workflow: Any) -> None:
             "ComfyUI workflow must contain {{storyforge.prompt_text}} exactly once "
             "in its positive text-conditioning input."
         )
+    import re
+    reference_ids: set[str] = set()
     for value in values:
-        if "{{storyforge." in value and "{{storyforge.prompt_text}}" not in value:
-            # Other supported slots are replaced later, but unknown namespaces
-            # and malformed StoryForge tokens must not reach ComfyUI.
-            import re
-            tokens = re.findall(r"{{storyforge\.[^}]*}}", value)
-            for token in tokens:
-                if token != "{{storyforge.negative_prompt}}" and not token.startswith("{{storyforge.reference:"):
-                    raise ValueError(f"Unsupported StoryForge workflow placeholder: {token}")
-                if token.startswith("{{storyforge.reference:") and not token.endswith("}}"):
-                    raise ValueError(f"Malformed StoryForge reference placeholder: {token}")
+        if "{{storyforge." not in value:
+            continue
+        tokens = re.findall(r"{{storyforge\.[^}]*}}", value)
+        for token in tokens:
+            if token == "{{storyforge.prompt_text}}" or token == "{{storyforge.negative_prompt}}":
+                continue
+            match = re.fullmatch(r"{{storyforge\.reference:([^{}]+)}}", token)
+            if not match:
+                raise ValueError(f"Unsupported or malformed StoryForge workflow placeholder: {token}")
+            reference_ids.add(match.group(1))
+    if available_reference_ids is not None:
+        missing = sorted(reference_ids - available_reference_ids)
+        if missing:
+            raise ValueError(
+                "ComfyUI workflow references are not present in the immutable shot package: "
+                + ", ".join(missing)
+            )
     return None
 
 
@@ -213,12 +222,12 @@ class ComfyUIShotProvider:
                cancelled: Callable[[], bool] = lambda: False,
                progress: Callable[[int], None] = lambda value: None) -> dict:
         workflow = json.loads(self.workflow_path.read_text(encoding="utf-8"))
-        validate_workflow_template(workflow)
+        ids = list(dict.fromkeys(_reference_ids(generation_request)))
+        validate_workflow_template(workflow, set(ids))
         replacements = {
             "{{storyforge.prompt_text}}": build_shot_prompt(generation_request),
             "{{storyforge.negative_prompt}}": self.negative_prompt,
         }
-        ids = list(dict.fromkeys(_reference_ids(generation_request)))
         for index, resource_id in enumerate(ids, start=1):
             if cancelled():
                 raise RuntimeError("StoryForge job cancellation was requested.")
