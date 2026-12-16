@@ -93,11 +93,11 @@ def validate_workflow_template(workflow: Any, available_reference_ids: set[str] 
     for value in values:
         if "{{storyforge." not in value:
             continue
-        tokens = re.findall(r"{{storyforge\\.[^}]*}}", value)
+        tokens = re.findall(r"{{storyforge\.[^}]*}}", value)
         for token in tokens:
             if token == "{{storyforge.prompt_text}}" or token == "{{storyforge.negative_prompt}}":
                 continue
-            match = re.fullmatch(r"{{storyforge\\.reference:([^{}]+)}}", token)
+            match = re.fullmatch(r"{{storyforge\.reference:([^{}]+)}}", token)
             if not match:
                 raise ValueError(f"Unsupported or malformed StoryForge workflow placeholder: {token}")
             reference_ids.add(match.group(1))
