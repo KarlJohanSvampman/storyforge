@@ -131,6 +131,17 @@ export STORYFORGE_NODE_ADAPTER='storyforge_node.ffmpeg_scene_assembly:FFmpegScen
 storyforge-node
 ```
 
+Submit the immutable scene manifest to the render queue with the adapter's
+model and capabilities so only a matching Node claims the job:
+
+```json
+{
+  "manifest_id": "<scene-render-manifest-uuid>",
+  "requested_model": "ffmpeg-scene-assembly",
+  "required_capabilities": ["scene-render", "ffmpeg", "video-assembly"]
+}
+```
+
 The adapter normalizes shots to the first shot's dimensions, trims each source
 range and concatenates clips in immutable EDL order. It mixes non-muted editorial
 audio clips at their saved timeline offsets, applying clip/track gain, pan and
