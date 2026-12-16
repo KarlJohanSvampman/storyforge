@@ -639,6 +639,29 @@ def create_scene_render_manifest(
         raise HTTPException(status_code=409, detail="The storyboard for this scene no longer exists.")
 
     edl = exported.manifest
+
+    # Freeze shot-to-shot continuity provenance into the immutable scene manifest.
+    # This is a review/render reference chain; it never mutates the approved source clips.
+    previous_ai_shot = None
+    ai_shot_count = 0
+    for clip in edl.get("clips", []):
+        if clip.get("source_type") != "ai_generated_video":
+            previous_ai_shot = None
+            continue
+        ai_shot_count += 1
+        clip["assembly_order"] = ai_shot_count
+        clip["continuity"] = {
+            "policy": "Preserve the previous approved shot's character, wardrobe, props, lighting and environment continuity.",
+            "previous_approved_shot": previous_ai_shot,
+        }
+        previous_ai_shot = {
+            "ai_production_job_id": clip.get("ai_production_job_id"),
+            "shot_package_id": clip.get("shot_package_id"),
+            "shot_key": clip.get("shot_key"),
+            "sha256": clip.get("sha256"),
+            "download_url": clip.get("download_url"),
+            "source_duration_ms": clip.get("source_duration_ms"),
+        }
     run_ids = sorted({
         clip["scene_run_id"] for clip in edl.get("clips", [])
         if clip.get("scene_run_id")
@@ -695,6 +718,13 @@ def create_scene_render_manifest(
             "audio_duration_ms": edl["audio_duration_ms"],
         },
         "filming_sessions": filming_sessions,
+        "shot_assembly": {
+            "schema": "storyforge.ai-scene-assembly",
+            "schema_version": 1,
+            "ai_shot_count": ai_shot_count,
+            "order_source": "immutable edit sequence item_order",
+            "continuity_source": "previous approved AI shot output SHA-256 and source reference",
+        },
         "edl": edl,
         "provenance": {
             "created_by_user_id": str(user.id),

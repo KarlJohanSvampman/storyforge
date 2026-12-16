@@ -178,3 +178,73 @@ def test_worker_status_endpoint_reports_owner_cancellation(monkeypatch):
     assert cancelled.status_code == 200, cancelled.text
     assert cancelled.json()["status"] == "cancel_requested"
     assert client.get(status_url, headers=headers).json()["status"] == "cancel_requested"
+
+
+
+def test_ai_scene_assembly_orders_approved_shots_and_snapshots_continuity(monkeypatch):
+    project_id, _, _, run_id = _production_run("AI scene assembly ordering")
+    monkeypatch.setenv("STORYFORGE_AI_WORKER_TOKEN", "test-worker-secret-token")
+    headers = {"X-StoryForge-Worker-Token": "test-worker-secret-token"}
+    mp4 = b"\\x00\\x00\\x00\\x18ftypisom\\x00\\x00\\x02\\x00isomiso2"
+
+    # Deliberately create the later shot first; assembly order comes from shot_order,
+    # not package creation time or approval time.
+    approved_jobs = {}
+    for shot_key, shot_order in (("shot-02", 2), ("shot-01", 1)):
+        package_response = client.post(
+            f"/api/projects/{project_id}/scene-runs/{run_id}/ai-shots",
+            json={
+                "shot_key": shot_key,
+                "shot_order": shot_order,
+                "title": f"Shot {shot_order}",
+                "duration_ms": 1200,
+            },
+        )
+        assert package_response.status_code == 201, package_response.text
+        queued = client.post(
+            f"/api/projects/{project_id}/ai-production/jobs",
+            json={
+                "package_id": package_response.json()["id"],
+                "idempotency_key": f"assembly-{shot_key}-01",
+            },
+        )
+        assert queued.status_code == 201, queued.text
+        job_id = queued.json()["id"]
+        claim = client.post("/api/ai-production/worker/claim", headers=headers)
+        assert claim.status_code == 200 and claim.json()["job"]["id"] == job_id
+        uploaded = client.post(
+            f"/api/ai-production/worker/jobs/{job_id}/output",
+            headers=headers,
+            data={"duration_ms": "1200", "width": "1920", "height": "1080"},
+            files={"file": (f"{shot_key}.mp4", mp4, "video/mp4")},
+        )
+        assert uploaded.status_code == 201, uploaded.text
+        reviewed = client.post(
+            f"/api/projects/{project_id}/ai-production/jobs/{job_id}/review",
+            json={"decision": "approved", "notes": "Approved for scene assembly."},
+        )
+        assert reviewed.status_code == 200, reviewed.text
+        approved_jobs[shot_key] = job_id
+
+    assembly = client.post(
+        f"/api/projects/{project_id}/scene-runs/{run_id}/ai-assembly",
+    )
+    assert assembly.status_code == 201, assembly.text
+    result = assembly.json()
+    assert [shot["shot_key"] for shot in result["shots"]] == ["shot-01", "shot-02"]
+    assert [shot["item_order"] for shot in result["shots"]] == [1, 2]
+    assert result["audio_policy"].startswith("Audio remains")
+
+    manifest = client.post(
+        f"/api/projects/{project_id}/edit-sequences/{result['sequence_id']}/scene-render-manifest",
+    )
+    assert manifest.status_code == 201, manifest.text
+    scene_manifest = manifest.json()["manifest_json"]
+    assert scene_manifest["shot_assembly"]["ai_shot_count"] == 2
+    clips = scene_manifest["edl"]["clips"]
+    assert [clip["shot_key"] for clip in clips] == ["shot-01", "shot-02"]
+    assert clips[0]["continuity"]["previous_approved_shot"] is None
+    previous = clips[1]["continuity"]["previous_approved_shot"]
+    assert previous["ai_production_job_id"] == approved_jobs["shot-01"]
+    assert previous["sha256"] == clips[0]["sha256"]
+    assert previous["download_url"].endswith(f"/{approved_jobs['shot-01']}/output")
