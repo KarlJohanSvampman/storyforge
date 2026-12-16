@@ -275,7 +275,11 @@ class FFmpegSceneAssemblyAdapter:
         temporary.replace(output)
         context.report_progress(90)
 
-        metadata = _probe(output)
+        try:
+            metadata = _probe(output)
+        except Exception:
+            output.unlink(missing_ok=True)
+            raise
         if abs(metadata["duration_ms"] - video_duration_ms) > 350:
             output.unlink(missing_ok=True)
             raise RuntimeError(
