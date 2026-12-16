@@ -181,11 +181,12 @@ def test_worker_status_endpoint_reports_owner_cancellation(monkeypatch):
 
 
 
-def test_ai_scene_assembly_orders_approved_shots_and_snapshots_continuity(monkeypatch):
+def test_ai_scene_assembly_orders_approved_shots_and_snapshots_continuity(monkeypatch, tmp_path):
     project_id, _, _, run_id = _production_run("AI scene assembly ordering")
+    monkeypatch.setenv("STORYFORGE_PRODUCTION_MEDIA_DIR", str(tmp_path / "media"))
     monkeypatch.setenv("STORYFORGE_AI_WORKER_TOKEN", "test-worker-secret-token")
     headers = {"X-StoryForge-Worker-Token": "test-worker-secret-token"}
-    mp4 = b"\\x00\\x00\\x00\\x18ftypisom\\x00\\x00\\x02\\x00isomiso2"
+    mp4 = bytes.fromhex("000000186674797069736f6d0000020069736f6d69736f32")
 
     # Deliberately create the later shot first; assembly order comes from shot_order,
     # not package creation time or approval time.
