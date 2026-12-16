@@ -47,10 +47,10 @@ The context contains the claimed job (including immutable manifest JSON and
 checksum), a unique per-attempt work directory, `report_progress(0..100)`, and
 `cancelled()`. Adapters should stop promptly when cancelled, verify/download
 all referenced inputs they consume, and return JSON-serializable result
-metadata. Before the adapter is invoked, the Node downloads every character
-reference pinned in the immutable manifest through the active job lease, verifies
-its SHA-256, and adds a `local_path` to that reference entry in the adapter's
-working manifest copy. Adapters can use these local files alongside the profile
+metadata. The context also exposes the authenticated API client as `context.client`.
+Before the adapter is invoked, the Node downloads every character reference pinned
+in the immutable manifest through the active job lease, verifies its SHA-256, and
+adds a `local_path` to that reference entry in the adapter's working manifest copy. Adapters can use these local files alongside the profile
 appearance, wardrobe, performance and prompt guidance; the original server
 manifest and its checksum remain unchanged. Model/provider SDKs belong in
 adapter packages, not this runtime.
@@ -111,6 +111,39 @@ manifest's character references to the configured workflow. Shot-specific
 prompt controls and multi-shot temporal stitching remain follow-on work; this
 initial integration is intended to establish the end-to-end provider path and
 produce a real rendered MP4 rather than a mock marker.
+
+
+## FFmpeg AI scene assembly adapter
+
+The standalone `FFmpegSceneAssemblyAdapter` assembles an immutable production EDL
+containing approved AI-generated shots into one H.264/AAC MP4 scene master. It
+downloads only shot outputs and audio assets explicitly pinned by the scene
+manifest, using the active Render Node lease. The API verifies project ownership,
+approval state, manifest membership and source SHA-256; the Node verifies each
+download again before rendering.
+
+Install FFmpeg and FFprobe on the Render Node, then configure:
+
+```bash
+export STORYFORGE_NODE_MODELS='ffmpeg-scene-assembly'
+export STORYFORGE_NODE_CAPABILITIES='scene-render,ffmpeg,video-assembly'
+export STORYFORGE_NODE_ADAPTER='storyforge_node.ffmpeg_scene_assembly:FFmpegSceneAssemblyAdapter'
+storyforge-node
+```
+
+The adapter normalizes shots to the first shot's dimensions, trims each source
+range and concatenates clips in immutable EDL order. It mixes non-muted editorial
+audio clips at their saved timeline offsets, applying clip/track gain, pan and
+fade settings. Embedded audio from generated shots is also retained and aligned.
+The output is probed for a valid video stream, dimensions and expected duration;
+the Render Node then uploads it under the job lease. StoryForge records the
+uploaded checksum and media metadata before marking the render job complete.
+
+This initial assembly adapter intentionally accepts approved AI-generated video
+clips with hard cuts. Other source types and transitions fail explicitly rather
+than being silently omitted. Original takes and generated shot files remain
+untouched. A completed scene master becomes eligible for Final Cut only through
+the existing completed-render asset gate.
 
 ## Runtime guarantees and current boundaries
 
