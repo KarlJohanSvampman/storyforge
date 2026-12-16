@@ -49,17 +49,21 @@ def _probe(path: Path) -> dict:
     }
 
 
-def _probe_audio(path: Path) -> bool:
+def _probe_audio_duration(path: Path) -> int:
     ffprobe = shutil.which("ffprobe")
     if not ffprobe:
         raise RuntimeError("FFprobe is required by the FFmpeg scene assembly adapter.")
     result = subprocess.run(
-        [ffprobe, "-v", "error", "-select_streams", "a:0", "-show_entries", "stream=index", "-of", "csv=p=0", str(path)],
+        [ffprobe, "-v", "error", "-show_entries", "format=duration", "-of", "default=noprint_wrappers=1:nokey=1", str(path)],
         capture_output=True, text=True, check=False, timeout=120,
     )
     if result.returncode:
         raise RuntimeError((result.stderr or "FFprobe could not inspect audio input.")[-2500:])
-    return bool(result.stdout.strip())
+    duration = float((result.stdout or "0").strip() or 0)
+    if duration <= 0:
+        raise RuntimeError("Audio input has no valid duration.")
+    return round(duration * 1000)
+
 
 
 def _media_extension(filename: str, fallback: str) -> str:
@@ -184,6 +188,9 @@ class FFmpegSceneAssemblyAdapter:
                     raise RuntimeError(f"Audio asset {asset_id} failed SHA-256 verification.")
                 source_in = max(0, int(audio_clip.get("source_in_ms", 0)))
                 source_out = int(audio_clip.get("source_out_ms", 0))
+                source_duration = _probe_audio_duration(path)
+                if source_out <= source_in or source_out > source_duration + 50:
+                    raise RuntimeError("Audio asset has an invalid or out-of-range source trim.")
                 duration = source_out - source_in
                 timeline_start = max(0, int(audio_clip.get("timeline_start_ms", 0)))
                 if duration <= 0 or timeline_start >= video_duration_ms:
