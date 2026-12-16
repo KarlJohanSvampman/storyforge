@@ -12,6 +12,7 @@ def test_worker_gets_signed_pinned_media_and_can_upload_reviewable_video(monkeyp
     project_id, _, character_id, run_id = _production_run("AI production media handoff")
     _, portrait, _, character_asset = _identity_and_asset(project_id, character_id, monkeypatch, tmp_path)
     monkeypatch.setenv("STORYFORGE_PRODUCTION_MEDIA_DIR", str(tmp_path / "media"))
+    monkeypatch.setenv("STORYFORGE_ASSET_DIR", str(tmp_path / "assets"))
     monkeypatch.setenv("STORYFORGE_AI_WORKER_TOKEN", "test-worker-secret-token")
     monkeypatch.setenv("STORYFORGE_PUBLIC_BASE_URL", "https://storyforge.example.test")
 
