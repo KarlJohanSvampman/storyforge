@@ -93,7 +93,7 @@ def validate_workflow_template(workflow: Any) -> None:
             # Other supported slots are replaced later, but unknown namespaces
             # and malformed StoryForge tokens must not reach ComfyUI.
             import re
-            tokens = re.findall(r"{{storyforge\\.[^}]*}}", value)
+            tokens = re.findall(r"{{storyforge\.[^}]*}}", value)
             for token in tokens:
                 if token != "{{storyforge.negative_prompt}}" and not token.startswith("{{storyforge.reference:"):
                     raise ValueError(f"Unsupported StoryForge workflow placeholder: {token}")
