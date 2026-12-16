@@ -78,7 +78,7 @@ class NodeRunner:
             renewer.start()
             job = prepare_character_reference_inputs(job, self.client, work_dir)
             adapter = load_adapter(self.config.adapter)
-            context = RenderContext(job, work_dir, report, lost.is_set)
+            context = RenderContext(job, work_dir, report, lost.is_set, client=self.client)
             result = adapter.render(context)
             if lost.is_set():
                 raise RuntimeError("Lease lost during rendering; output will not be submitted")
