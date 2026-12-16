@@ -376,9 +376,13 @@ def download_ai_assembly_input(
     if job.status not in ("assigned", "rendering"):
         raise HTTPException(status_code=409, detail="Assembly inputs are available only to an active render job.")
     manifest = db.get(SceneRenderManifest, job.manifest_id)
-    if manifest is None:
-        raise HTTPException(status_code=409, detail="Immutable scene render manifest is missing.")
-    clips = (manifest.manifest_json or {}).get("edl", {}).get("clips", [])
+    if manifest is None or manifest.project_id != job.project_id:
+        raise HTTPException(status_code=409, detail="Immutable scene render manifest is missing or belongs to another project.")
+    manifest_data = manifest.manifest_json if isinstance(manifest.manifest_json, dict) else {}
+    edl = manifest_data.get("edl")
+    if not isinstance(edl, dict):
+        raise HTTPException(status_code=409, detail="Scene render manifest has no valid edit decision list.")
+    clips = edl.get("clips", [])
     reference = next((
         clip for clip in clips
         if clip.get("source_type") == "ai_generated_video"
@@ -412,9 +416,13 @@ def download_scene_audio_input(
     if job.status not in ("assigned", "rendering"):
         raise HTTPException(status_code=409, detail="Assembly inputs are available only to an active render job.")
     manifest = db.get(SceneRenderManifest, job.manifest_id)
-    if manifest is None:
-        raise HTTPException(status_code=409, detail="Immutable scene render manifest is missing.")
-    tracks = (manifest.manifest_json or {}).get("edl", {}).get("audio_tracks", [])
+    if manifest is None or manifest.project_id != job.project_id:
+        raise HTTPException(status_code=409, detail="Immutable scene render manifest is missing or belongs to another project.")
+    manifest_data = manifest.manifest_json if isinstance(manifest.manifest_json, dict) else {}
+    edl = manifest_data.get("edl")
+    if not isinstance(edl, dict):
+        raise HTTPException(status_code=409, detail="Scene render manifest has no valid edit decision list.")
+    tracks = edl.get("audio_tracks", [])
     reference = next((
         clip for track in tracks for clip in track.get("clips", [])
         if str(clip.get("media_asset_id")) == str(asset_id)
