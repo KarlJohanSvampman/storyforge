@@ -76,6 +76,23 @@ class ComfyUIShotProviderTests(unittest.TestCase):
         }}}
         validate_workflow_template(workflow)
 
+    def test_workflow_preflight_requires_reference_ids_in_the_shot_package(self):
+        workflow = {"1": {"inputs": {
+            "text": "{{storyforge.prompt_text}}",
+            "image": "{{storyforge.reference:portrait-123}}",
+        }}}
+        validate_workflow_template(workflow, {"portrait-123"})
+        with self.assertRaisesRegex(ValueError, "not present in the immutable shot package"):
+            validate_workflow_template(workflow, {"different-reference"})
+
+    def test_workflow_preflight_rejects_empty_reference_ids(self):
+        workflow = {"1": {"inputs": {
+            "text": "{{storyforge.prompt_text}}",
+            "image": "{{storyforge.reference:}}",
+        }}}
+        with self.assertRaises(ValueError):
+            validate_workflow_template(workflow, set())
+
     def test_requires_existing_workflow_and_comfyui_url(self):
         with TemporaryDirectory() as folder:
             workflow = Path(folder) / "workflow.json"
