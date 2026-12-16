@@ -10,30 +10,29 @@ For a dedicated Linux host with an RTX 3060 12 GB, see the
 [local AI video node deployment guide](deploy/README.md), including systemd
 units, environment configuration and the Wan 2.2 TI2V-5B setup.
 
-For a dedicated Linux host with an RTX 3060 12 GB, see the
-[local AI video node deployment guide](deploy/README.md), including systemd
-units, environment configuration and the Wan 2.2 TI2V-5B setup.
-
 ## Run the worker
 
 The worker host needs Python 3.11+ and FFmpeg/FFprobe installed.
 
-~~~bash
+```bash
 python -m pip install -e .
 storyforge-ai-worker
-~~~
+```
 
 Required environment:
-- STORYFORGE_API_URL: public StoryForge API base URL.
-- STORYFORGE_AI_WORKER_TOKEN: same long random secret configured on the StoryForge API.
-- STORYFORGE_COMFYUI_URL: ComfyUI base URL.
-- STORYFORGE_AI_COMFYUI_WORKFLOW: API-format workflow JSON path.
+- `STORYFORGE_API_URL`: public StoryForge API base URL.
+- `STORYFORGE_AI_WORKER_TOKEN`: same long random secret configured on the StoryForge API.
+- `STORYFORGE_COMFYUI_URL`: ComfyUI base URL.
+- `STORYFORGE_AI_COMFYUI_WORKFLOW`: API-format workflow JSON path.
 
 Optional worker settings:
-- STORYFORGE_AI_WORKER_WORK_DIR: local job/media working directory (default /var/lib/storyforge-ai-worker).
-- STORYFORGE_AI_WORKER_POLL_SECONDS: idle queue polling interval (default 5 seconds).
-- STORYFORGE_COMFYUI_TIMEOUT_SECONDS: provider timeout (default 7200).
-- STORYFORGE_COMFYUI_NEGATIVE_PROMPT: optional negative prompt.
+- `STORYFORGE_AI_WORKER_WORK_DIR`: local job/media working directory (default `/var/lib/storyforge-ai-worker`).
+- `STORYFORGE_AI_WORKER_POLL_SECONDS`: idle queue polling interval (default 5 seconds).
+
+- `STORYFORGE_COMFYUI_URL`: ComfyUI base URL, for example `http://127.0.0.1:8188`.
+- `STORYFORGE_AI_COMFYUI_WORKFLOW`: path to an API-format ComfyUI workflow JSON file.
+- `STORYFORGE_COMFYUI_TIMEOUT_SECONDS`: provider timeout (default 7200).
+- `STORYFORGE_COMFYUI_NEGATIVE_PROMPT`: optional negative prompt.
 
 The worker downloads the signed media URLs in the claimed immutable manifest,
 verifies each file against its pinned SHA-256, and passes image references to
@@ -43,7 +42,7 @@ not yet map those formats into model-specific conditioning inputs.
 
 The worker reports progress, polls the authenticated job-status endpoint for
 cancellation, and uploads generated MP4s through the worker-only output API.
-A successful upload moves the job to review; only a human approval makes it
+A successful upload moves the job to `review`; only a human approval makes it
 an approved generated source. It never deletes original recordings or takes.
 
 Cancellation prevents output ingestion. ComfyUI's standard interrupt endpoint
@@ -55,19 +54,19 @@ may therefore continue consuming ComfyUI resources until it finishes.
 
 Use these placeholders in string inputs in the ComfyUI API prompt graph:
 
-- {{storyforge.prompt_text}}: one-shot prompt assembled from the shot,
+- `{{storyforge.prompt_text}}`: one-shot prompt assembled from the shot,
   director intent, camera, environment, character identity, performances,
   scene blocking, continuity, previs and production instructions.
-- {{storyforge.negative_prompt}}: optional configured negative prompt.
-- {{storyforge.reference:<resource UUID>}}: ComfyUI image name for a
+- `{{storyforge.negative_prompt}}`: optional configured negative prompt.
+- `{{storyforge.reference:<resource UUID>}}`: ComfyUI image name for a
   downloaded image reference pinned in the package (character identity,
   approved image or previous-shot still).
 
 Only image references are uploaded to ComfyUI's image endpoint. Video, audio,
-performance capture and other production resources remain in the generation
-request as structured context; this provider does not silently reinterpret
-them as images. A workflow that needs video conditioning must provide a
-model-specific video input path in a later provider extension.
+performance capture and other production resources remain available in the
+generation request as structured context; this provider does not silently
+reinterpret them as images. A workflow that needs video conditioning must
+provide a model-specific video input path in a later provider extension.
 
 The workflow must include a video output node that saves an MP4 in ComfyUI's
 output directory. The provider downloads and probes that MP4 and returns its
@@ -79,6 +78,6 @@ Generation does not approve or publish a shot.
 
 Run the provider tests with:
 
-~~~bash
+```bash
 PYTHONPATH=src python -m unittest discover -s tests -v
-~~~
+```
