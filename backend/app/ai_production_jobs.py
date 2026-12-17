@@ -360,17 +360,23 @@ def list_available_ai_profiles(db: DbSession, user: CurrentUser):
     """List worker-advertised profiles, including stale entries so users can prepare offline."""
     now = datetime.now(timezone.utc)
     rows = db.scalars(select(AIWorkerProfile).order_by(AIWorkerProfile.profile_name, AIWorkerProfile.worker_name)).all()
-    return {"profiles": [{
-        "worker_id": row.worker_id,
-        "worker_name": row.worker_name,
-        "profile_id": row.profile_id,
-        "name": row.profile_name,
-        "model_name": row.model_name,
-        "default_parameters": row.default_parameters or {},
-        "is_default": row.profile_id == row.default_profile_id,
-        "available": row.last_seen_at >= now - timedelta(seconds=120),
-        "last_seen_at": row.last_seen_at,
-    } for row in rows]}
+    profiles = []
+    for row in rows:
+        last_seen = row.last_seen_at
+        if last_seen.tzinfo is None:
+            last_seen = last_seen.replace(tzinfo=timezone.utc)
+        profiles.append({
+            "worker_id": row.worker_id,
+            "worker_name": row.worker_name,
+            "profile_id": row.profile_id,
+            "name": row.profile_name,
+            "model_name": row.model_name,
+            "default_parameters": row.default_parameters or {},
+            "is_default": row.profile_id == row.default_profile_id,
+            "available": last_seen >= now - timedelta(seconds=120),
+            "last_seen_at": last_seen,
+        })
+    return {"profiles": profiles}
 
 
 @router.post("/api/ai-production/worker/claim")
