@@ -222,6 +222,26 @@ class ComfyUIShotProvider:
         if not self.profiles and (self.workflow_path is None or not self.workflow_path.is_file()):
             raise ValueError("Configure STORYFORGE_AI_COMFYUI_PROFILES or a valid STORYFORGE_AI_COMFYUI_WORKFLOW.")
 
+    def profile_catalog(self) -> dict:
+        """Expose display-safe metadata only; never disclose the local workflow path."""
+        if self.profiles:
+            profiles = [{
+                "profile_id": profile_id,
+                "name": profile["name"],
+                "model_name": profile["model_name"],
+                "default_parameters": profile.get("default_parameters") or {},
+            } for profile_id, profile in sorted(self.profiles.items())]
+            return {"default_profile_id": self.default_profile_id, "profiles": profiles}
+        return {
+            "default_profile_id": "custom-comfyui-workflow",
+            "profiles": [{
+                "profile_id": "custom-comfyui-workflow",
+                "name": "Custom ComfyUI workflow",
+                "model_name": "configured-workflow",
+                "default_parameters": {},
+            }],
+        }
+
     def _select_profile(self, generation_request: dict) -> tuple[str, dict]:
         constraints = ((generation_request.get("shot") or {}).get("generation_constraints") or {})
         requested_id = str(constraints.get("profile_id") or self.default_profile_id or "").strip()
