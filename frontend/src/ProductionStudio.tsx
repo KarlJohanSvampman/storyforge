@@ -47,7 +47,7 @@ type RenderedVideoSource = { id: string; source_type: "ai_generated_video" | "pr
 type EditItemDraft = { in_ms: string; out_ms: string; transition: "cut" | "fade" | "dissolve" | "wipeleft" | "wiperight" | "slideleft" | "slideright" | "smoothleft" | "smoothright" | "circleopen" | "circleclose" | "fadeblack" | "fadewhite" | "pixelize"; title_overlay: string; effects: string; audio_cue: string };
 type EditSequence = { id: string; name: string; sequence_type: "production" | "final_cut"; status: string; revision_number: number; items: EditItem[] };
 type Lease = { id: string; lease_token: string; expires_at: string; authority_epoch: number };
-type Props = { projectId: string; phase: string; scenes: SceneOption[]; members: Member[]; currentUserId: string | null; canManage: boolean; onPhaseChanged: () => Promise<void> };
+type Props = { projectId: string; phase: string; scenes: SceneOption[]; members: Member[]; currentUserId: string | null; canManage: boolean; onPhaseChanged: () => Promise<void>; mode?: "studio" | "post" };
 
 async function api<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(path, { ...init, headers: { "Content-Type": "application/json", ...(init?.headers || {}) } });
@@ -63,14 +63,14 @@ const controllerLabels: Record<ControllerType, string> = { user: "Human", ai_age
 const modeLabels: Record<ControlMode, string> = { direct: "Direct", command: "Command", assisted: "Assisted", autonomous: "Autonomous", scripted: "Scripted" };
 type CameraPreset = "wide" | "close" | "overhead" | "reverse";
 
-export default function ProductionStudio({ projectId, phase, scenes, members, currentUserId, canManage, onPhaseChanged }: Props) {
+export default function ProductionStudio({ projectId, phase, scenes, members, currentUserId, canManage, onPhaseChanged, mode = "studio" }: Props) {
   const [runs, setRuns] = useState<SceneRun[]>([]);
   const [productionAssets, setProductionAssets] = useState<SceneProductionAsset[]>([]);
   const [takes, setTakes] = useState<Take[]>([]);
   const [sequences, setSequences] = useState<EditSequence[]>([]);
   const [renderedVideoSources, setRenderedVideoSources] = useState<RenderedVideoSource[]>([]);
   const [selectedRunId, setSelectedRunId] = useState("");
-  const [studioTab, setStudioTab] = useState<"Set" | "Performance" | "AI generation" | "Edit">("Set");
+  const [studioTab, setStudioTab] = useState<"Set" | "Performance" | "AI generation" | "Edit">(mode === "post" ? "Edit" : "Set");
   const [performanceActorId, setPerformanceActorId] = useState("");
   const [selectedTakeId, setSelectedTakeId] = useState("");
   const [selectedSequenceId, setSelectedSequenceId] = useState("");
@@ -555,8 +555,8 @@ export default function ProductionStudio({ projectId, phase, scenes, members, cu
     {error && <div className="casting-alert error">{error}</div>}
     {notice && <div className="casting-alert success">{notice}</div>}
 
-    <div className="studio-subtabs" role="tablist" aria-label="Studio workspace">
-      {(["Set", "Performance", "AI generation", "Edit"] as const).map(tab => (
+    <div className="studio-subtabs" role="tablist" aria-label={mode === "post" ? "Post-production workspace" : "Studio workspace"}>
+      {(mode === "post" ? ["Edit"] as const : ["Set", "Performance", "AI generation"] as const).map(tab => (
         <button key={tab} type="button" role="tab" aria-selected={studioTab === tab}
           className={studioTab === tab ? "studio-subtab active" : "studio-subtab"}
           onClick={() => setStudioTab(tab)}>{tab}</button>
