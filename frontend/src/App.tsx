@@ -250,10 +250,12 @@ const documentaryUseOptions: { value: DocumentaryConsentUse; label: string }[] =
 
 
 const phases = [
-  { number: "01", title: "Story contributions", detail: "Bring your first ideas to the table.", icon: BookOpen, state: "active" },
-  { number: "02", title: "Develop the story", detail: "Discuss, combine and shape the narrative.", icon: Lightbulb, state: "upcoming" },
-  { number: "03", title: "Storyboard", detail: "Turn the story into scenes.", icon: Clapperboard, state: "upcoming" },
-  { number: "04", title: "Bring it to life", detail: "Cast, perform, direct and edit.", icon: Film, state: "upcoming" },
+  { number: "01", title: "Story", detail: "Develop the premise, narrative and screenplay.", icon: BookOpen, state: "active" },
+  { number: "02", title: "Pre-production", detail: "Plan scenes, characters, environments and continuity.", icon: Lightbulb, state: "upcoming" },
+  { number: "03", title: "Studio", detail: "Cast performers, stage scenes and capture takes.", icon: Clapperboard, state: "upcoming" },
+  { number: "04", title: "Post-production", detail: "Generate shots, edit sequences and finish the film.", icon: Film, state: "upcoming" },
+  { number: "05", title: "Review", detail: "Review the finished work and prepare a release.", icon: CheckCircle2, state: "upcoming" },
+  { number: "06", title: "Delivery", detail: "Publish a permanent film or trailer edition.", icon: ArrowUpRight, state: "upcoming" },
 ];
 
 const emptyForm: ProjectForm = { title: "", logline: "", genre: "", description: "", format: "movie", category: "fiction", visibility: "private" };
@@ -293,7 +295,7 @@ function WorkspaceApp() {
   const [currentUser, setCurrentUser] = useState<CurrentUser | null>(null);
   const [projects, setProjects] = useState<Project[]>([]);
   const [view, setView] = useState<"overview" | "projects" | "detail">("overview");
-  const [projectTab, setProjectTab] = useState<"Overview" | "Story" | "Storyboard" | "Studio" | "Release">("Overview");
+  const [projectTab, setProjectTab] = useState<"Overview" | "Story" | "Storyboard" | "Studio" | "Post-production" | "Release">("Overview");
   const [selectedProject, setSelectedProject] = useState<ProjectDetail | null>(null);
   const [contributions, setContributions] = useState<Contribution[]>([]);
   const [selectedContribution, setSelectedContribution] = useState<ContributionDetail | null>(null);
@@ -1797,7 +1799,7 @@ function WorkspaceApp() {
                     <label>Visibility<select value={form.visibility} onChange={e => setForm({ ...form, visibility: e.target.value })}><option value="private">Private · members only</option><option value="unlisted">Unlisted · link access later</option><option value="public">Public · discoverable later</option></select></label>
                   </div>
                   <label>Project description<textarea rows={3} maxLength={10000} placeholder="Set the scene. What do you want to make together?" value={form.description} onChange={e => setForm({ ...form, description: e.target.value })} /></label>
-                  {form.category === "documentary" && <p className="field-hint">The documentary category is available for both movies and series. Research sources, interview records, rights tracking and fact-checking are planned for a dedicated later workflow.</p>}
+                  {form.category === "documentary" && <p className="field-hint">Documentary projects include source research, claim-level evidence, human fact-checking, interview records, consent and media-rights tracking.</p>}
                   <div className="form-actions"><span>You'll be the project owner. You can invite collaborators next.</span><button className="primary-button" disabled={loading} type="submit">{loading ? <LoaderCircle className="spin" size={16} /> : <Plus size={16} />} Create project</button></div>
                 </form>
               )}
@@ -1842,10 +1844,13 @@ function WorkspaceApp() {
                   ["Story", true],
                   ["Storyboard", !!storyboard || selectedProject.current_phase === "storyboard"],
                   ["Studio", !!storyboard && selectedProject.current_phase !== "development"],
+                  ["Post-production", !!storyboard && selectedProject.current_phase === "production"],
                   ["Release", !!storyboard && selectedProject.current_phase === "production"],
                 ] as const).filter(([, available]) => available).map(([tab]) => (
                   <button key={tab} type="button" className={projectTab === tab ? "project-primary-tab active" : "project-primary-tab"}
-                    aria-current={projectTab === tab ? "page" : undefined} onClick={() => setProjectTab(tab)}>{tab}</button>
+                    aria-current={projectTab === tab ? "page" : undefined} onClick={() => setProjectTab(tab)}>
+                    {tab === "Overview" ? "Project" : tab === "Storyboard" ? "Pre-production" : tab === "Release" ? "Delivery" : tab}
+                  </button>
                 ))}
               </nav>
 
@@ -2440,6 +2445,12 @@ function WorkspaceApp() {
               </>}
 
               {projectTab === "Storyboard" && <>
+              <nav className="project-secondary-tabs" aria-label="Pre-production sections">
+                <button type="button" onClick={() => document.getElementById("preproduction-scenes")?.scrollIntoView({ behavior: "smooth", block: "start" })}>Scenes</button>
+                <button type="button" onClick={() => document.getElementById("preproduction-characters")?.scrollIntoView({ behavior: "smooth", block: "start" })}>Characters</button>
+                <button type="button" onClick={() => document.getElementById("preproduction-environments")?.scrollIntoView({ behavior: "smooth", block: "start" })}>Environments</button>
+                {selectedProject.format === "tv_series" && <button type="button" onClick={() => document.getElementById("preproduction-series")?.scrollIntoView({ behavior: "smooth", block: "start" })}>Series structure</button>}
+              </nav>
               {(selectedProject.current_phase === "storyboard" || storyboard !== null) && (
                 <section className="storyboard-section">
                   <div className="section-heading contribution-heading">
@@ -2468,7 +2479,7 @@ function WorkspaceApp() {
                       </details>
 
                       {selectedProject.format === "tv_series" && (
-                        <section className="series-structure-panel">
+                        <section id="preproduction-series" className="series-structure-panel">
                           <div className="section-heading">
                             <div><div className="section-kicker">SERIES STRUCTURE</div><h2>Seasons & episodes <span className="contribution-count">{storyboard.seasons.length}</span></h2></div>
                             <span className="step-count">Each episode has its own scene sequence and screenplay.</span>
@@ -2533,7 +2544,7 @@ function WorkspaceApp() {
                       )}
 
                       <div className="storyboard-assets-grid">
-                        <section className="storyboard-asset-panel">
+                        <section id="preproduction-characters" className="storyboard-asset-panel">
                           <div className="section-kicker">CHARACTER DIRECTORY</div>
                           <h3>Characters <span>{storyboard.characters.length}</span></h3>
                           {canEditStoryboard && (
@@ -2606,8 +2617,8 @@ function WorkspaceApp() {
                           </div>
                         </section>
 
-                        <section className="storyboard-asset-panel">
-                          <div className="section-kicker">LOCATION DIRECTORY</div>
+                        <section id="preproduction-environments" className="storyboard-asset-panel">
+                          <div className="section-kicker">ENVIRONMENT DIRECTORY</div>
                           <h3>Locations <span>{storyboard.locations.length}</span></h3>
                           {canEditStoryboard && (
                             <form className="storyboard-mini-form" onSubmit={submitLocation}>
@@ -2723,7 +2734,7 @@ function WorkspaceApp() {
                         </form>
                       )}
 
-                      <div className="storyboard-scene-list">
+                      <div id="preproduction-scenes" className="storyboard-scene-list">
                         <div className="section-kicker">{selectedProject.format === "tv_series" ? "EPISODE SCENES" : "SCENE SEQUENCE"} · {storyboard.scenes.length} SCENES</div>
                         {storyboard.scenes.length === 0 && <p className="muted-note">Add the first scene to begin breaking down the approved narrative.</p>}
                         {[...storyboard.scenes].sort((a, b) =>
@@ -2929,10 +2940,24 @@ function WorkspaceApp() {
                   currentUserId={currentUser?.id || null}
                   canManage={myMembership?.status === "active" && (myMembership.role === "owner" || myMembership.role === "editor")}
                   onPhaseChanged={() => openProject(selectedProject.id)}
+                  mode="studio"
                 />
               )}
 
               </>}
+
+              {projectTab === "Post-production" && storyboard && selectedProject.current_phase === "production" && (
+                <ProductionStudio
+                  projectId={selectedProject.id}
+                  phase={selectedProject.current_phase}
+                  scenes={storyboard.scenes}
+                  members={selectedProject.members}
+                  currentUserId={currentUser?.id || null}
+                  canManage={myMembership?.status === "active" && (myMembership.role === "owner" || myMembership.role === "editor")}
+                  onPhaseChanged={() => openProject(selectedProject.id)}
+                  mode="post"
+                />
+              )}
 
               {projectTab === "Release" && <>
               <ProjectCredits projectId={selectedProject.id} />
