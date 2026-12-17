@@ -147,6 +147,26 @@ class ComfyUIShotProviderTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "does not exist"):
                 ComfyUIShotProvider(base_url="http://localhost:8188", profiles_path=str(config))
 
+    def test_profile_catalog_exposes_only_safe_profile_metadata(self):
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            workflow = root / "private-workflow.json"
+            workflow.write_text('{"1": {"inputs": {"text": "{{storyforge.prompt_text}}"}}}', encoding="utf-8")
+            profiles = root / "profiles.json"
+            profiles.write_text(json.dumps({
+                "default_profile_id": "wan22-ti2v-5b-lowvram",
+                "profiles": [{
+                    "id": "wan22-ti2v-5b-lowvram", "name": "Wan 2.2 Low VRAM",
+                    "model_name": "Wan 2.2 TI2V-5B", "workflow_path": str(workflow),
+                    "default_parameters": {"width": 480, "height": 272},
+                }],
+            }), encoding="utf-8")
+            catalog = ComfyUIShotProvider(base_url="http://localhost:8188", profiles_path=str(profiles)).profile_catalog()
+            assert catalog["default_profile_id"] == "wan22-ti2v-5b-lowvram"
+            assert catalog["profiles"][0]["model_name"] == "Wan 2.2 TI2V-5B"
+            assert "workflow_path" not in catalog["profiles"][0]
+            assert "private-workflow" not in json.dumps(catalog)
+
     def test_requires_existing_workflow_and_comfyui_url(self):
         with TemporaryDirectory() as folder:
             workflow = Path(folder) / "workflow.json"
