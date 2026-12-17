@@ -81,7 +81,25 @@ export default function AIShotPackagePanel({ projectId, sceneRunId, castMembers,
 
   useEffect(() => {
     let alive = true;
-    setLoading(true); setError(""); setSelectedPackage(null);
+    const pollProfiles = () => {
+      request<{ profiles: AIProfile[] }>('/api/ai-production/profiles').then(catalog => {
+        if (!alive) return;
+        const deduplicated = Array.from(catalog.profiles.reduce((map, profile) => {
+          const previous = map.get(profile.profile_id);
+          if (!previous || (profile.available && !previous.available)) map.set(profile.profile_id, profile);
+          return map;
+        }, new Map<string, AIProfile>()).values());
+        setAvailableProfiles(deduplicated);
+        const preferred = deduplicated.find(profile => profile.is_default && profile.available)
+          || deduplicated.find(profile => profile.available)
+          || deduplicated.find(profile => profile.is_default)
+          || deduplicated[0];
+        if (preferred && !deduplicated.some(profile => profile.profile_id === profileId)) setProfileId(preferred.profile_id);
+      }).catch(() => undefined);
+    };
+    pollProfiles();
+    const profileTimer = window.setInterval(pollProfiles, 30000);
+    setLoading(true); setError(''); setSelectedPackage(null);
     Promise.all([
       request<ShotPackage[]>(`${root}/scene-runs/${sceneRunId}/ai-shots`),
       request<AIJob[]>(`${root}/ai-production/jobs`),
@@ -114,7 +132,7 @@ export default function AIShotPackagePanel({ projectId, sceneRunId, castMembers,
     }).catch(err => {
       if (alive) setError(err instanceof Error ? err.message : "Could not load AI production sources.");
     }).finally(() => { if (alive) setLoading(false); });
-    return () => { alive = false; };
+    return () => { alive = false; window.clearInterval(profileTimer); };
   }, [projectId, sceneRunId, castMembers.map(member => member.character_id || member.id).join(",")]);
 
   async function createPackage() {
