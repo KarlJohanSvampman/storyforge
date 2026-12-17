@@ -1757,6 +1757,24 @@ class AIProductionShotPackage(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
 
 
+class AIWorkerProfile(Base):
+    """Safe, worker-advertised generation profile metadata; never stores local workflow paths."""
+    __tablename__ = "ai_worker_profiles"
+    __table_args__ = (
+        UniqueConstraint("worker_id", "profile_id", name="uq_ai_worker_profiles_worker_profile"),
+        Index("ix_ai_worker_profiles_last_seen", "last_seen_at"),
+    )
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    worker_id: Mapped[str] = mapped_column(String(120), nullable=False)
+    worker_name: Mapped[str] = mapped_column(String(120), nullable=False)
+    profile_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    profile_name: Mapped[str] = mapped_column(String(160), nullable=False)
+    model_name: Mapped[str] = mapped_column(String(160), nullable=False)
+    default_profile_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    default_parameters: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
+    last_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
 class AIProductionJob(Base):
     """Durable queue entry for one generation attempt against an immutable shot package."""
     __tablename__ = "ai_production_jobs"
