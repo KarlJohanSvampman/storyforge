@@ -46,6 +46,7 @@ export default function AIShotPackagePanel({ projectId, sceneRunId, castMembers,
   const [prompt, setPrompt] = useState("");
   const [camera, setCamera] = useState('{"lens_mm":35,"framing":"medium-wide","movement":"slow push-in"}');
   const [constraints, setConstraints] = useState('{"aspect_ratio":"16:9","frame_rate":24,"preserve_character_identity":true}');
+  const [profileId, setProfileId] = useState("wan22-ti2v-5b-lowvram");
   const [resolution, setResolution] = useState("480x272");
   const [frameCount, setFrameCount] = useState("33");
   const [seed, setSeed] = useState("0");
@@ -106,7 +107,7 @@ export default function AIShotPackagePanel({ projectId, sceneRunId, castMembers,
       generationConstraints = JSON.parse(constraints) as Record<string, unknown>;
       if (!generationConstraints || Array.isArray(generationConstraints) || typeof generationConstraints !== "object") throw new Error("Generation constraints must be an object.");
       const [width, height] = resolution.split("x").map(Number);
-      generationConstraints = { ...generationConstraints, width, height, frame_count: Number(frameCount), seed: Number(seed) };
+      generationConstraints = { ...generationConstraints, profile_id: profileId, width, height, frame_count: Number(frameCount), seed: Number(seed) };
       if (![width, height, Number(frameCount), Number(seed)].every(Number.isSafeInteger) || Number(seed) < 0 || Number(frameCount) < 1 || Number(frameCount) > 241) throw new Error("Resolution, frame count and seed must be valid whole numbers.");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Camera and generation constraints must be valid JSON objects.");
@@ -200,11 +201,12 @@ export default function AIShotPackagePanel({ projectId, sceneRunId, castMembers,
         <label>Additional generation constraints (JSON)<textarea rows={4} value={constraints} onChange={event => setConstraints(event.target.value)} /></label>
       </div>
       <div className="ai-shot-fields ai-shot-render-controls">
+        <label>Generation profile<select value={profileId} onChange={event => setProfileId(event.target.value)}><option value="wan22-ti2v-5b-lowvram">Wan 2.2 TI2V-5B · low VRAM (RTX 3060 12 GB)</option></select></label>
         <label>Render resolution<select value={resolution} onChange={event => setResolution(event.target.value)}><option value="480x272">480 × 272 · low VRAM</option><option value="640x360">640 × 360 · medium</option><option value="832x480">832 × 480 · higher detail</option></select></label>
         <label>Frame count<select value={frameCount} onChange={event => setFrameCount(event.target.value)}><option value="33">33 · short test</option><option value="49">49 · short shot</option><option value="81">81 · longer shot</option><option value="121">121 · extended shot</option></select></label>
         <label>Seed<input type="number" min="0" value={seed} onChange={event => setSeed(event.target.value)} /></label>
       </div>
-      <p className="muted-note">These settings are pinned into the shot package. Map the StoryForge width, height, frame count, seed and FPS placeholders to the matching ComfyUI inputs.</p>
+      <p className="muted-note">The selected profile ID and render settings are pinned into the immutable shot package. The GPU worker maps the profile to its locally installed, allowlisted ComfyUI workflow.</p>
       <div className="ai-shot-reference-selects">
         <label>Continuity references
           <select multiple value={selectedReferences} onChange={event => setSelectedReferences(Array.from(event.target.selectedOptions, option => option.value))}>
