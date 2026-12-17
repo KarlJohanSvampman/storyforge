@@ -93,6 +93,25 @@ class ComfyUIShotProviderTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             validate_workflow_template(workflow, set())
 
+    def test_workflow_preflight_allows_render_parameter_slots(self):
+        workflow = {"1": {"inputs": {
+            "text": "{{storyforge.prompt_text}}",
+            "width": "{{storyforge.width}}", "height": "{{storyforge.height}}",
+            "length": "{{storyforge.frames}}", "seed": "{{storyforge.seed}}", "fps": "{{storyforge.fps}}",
+        }}}
+        validate_workflow_template(workflow, set())
+
+    def test_render_parameters_are_bounded_and_have_safe_defaults(self):
+        from storyforge_ai_worker.comfyui import _render_parameters
+        self.assertEqual(_render_parameters({}), {"width": 480, "height": 272, "frames": 33, "seed": 0, "fps": 24})
+        request = {"shot": {"generation_constraints": {
+            "width": 832, "height": 480, "frame_count": 49, "seed": 1234, "frame_rate": 24,
+        }}}
+        self.assertEqual(_render_parameters(request), {"width": 832, "height": 480, "frames": 49, "seed": 1234, "fps": 24})
+        for constraints in ({"width": 481}, {"frame_count": 0}, {"seed": -1}, {"height": 3000}, {"frame_rate": 61}, {"width": 480.5}):
+            with self.subTest(constraints=constraints), self.assertRaises(ValueError):
+                _render_parameters({"shot": {"generation_constraints": constraints}})
+
     def test_requires_existing_workflow_and_comfyui_url(self):
         with TemporaryDirectory() as folder:
             workflow = Path(folder) / "workflow.json"

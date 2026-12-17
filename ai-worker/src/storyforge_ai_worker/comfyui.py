@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import mimetypes
+import re
 import os
 import subprocess
 import time
@@ -88,14 +89,15 @@ def validate_workflow_template(workflow: Any, available_reference_ids: set[str] 
             "ComfyUI workflow must contain {{storyforge.prompt_text}} exactly once "
             "in its positive text-conditioning input."
         )
-    import re
     reference_ids: set[str] = set()
     for value in values:
         if "{{storyforge." not in value:
             continue
         tokens = re.findall(r"{{storyforge\.[^}]*}}", value)
         for token in tokens:
-            if token == "{{storyforge.prompt_text}}" or token == "{{storyforge.negative_prompt}}":
+            if token in {"{{storyforge.prompt_text}}", "{{storyforge.negative_prompt}}",
+                         "{{storyforge.width}}", "{{storyforge.height}}",
+                         "{{storyforge.frames}}", "{{storyforge.seed}}", "{{storyforge.fps}}"}:
                 continue
             match = re.fullmatch(r"{{storyforge\.reference:([^{}]+)}}", token)
             if not match:
@@ -109,6 +111,39 @@ def validate_workflow_template(workflow: Any, available_reference_ids: set[str] 
                 + ", ".join(missing)
             )
     return None
+
+
+def _render_parameters(generation_request: dict) -> dict[str, int]:
+    """Read bounded, deterministic render controls from the immutable shot brief."""
+    shot = generation_request.get("shot") or {}
+    constraints = shot.get("generation_constraints") or {}
+    if not isinstance(constraints, dict):
+        raise ValueError("Shot generation_constraints must be an object.")
+
+    def integer(name: str, default: int, minimum: int, maximum: int) -> int:
+        value = constraints.get(name, default)
+        if isinstance(value, bool):
+            raise ValueError(f"Shot render parameter '{name}' must be an integer.")
+        try:
+            parsed = int(value)
+        except (TypeError, ValueError):
+            raise ValueError(f"Shot render parameter '{name}' must be an integer.")
+        if isinstance(value, float) and value != parsed:
+            raise ValueError(f"Shot render parameter '{name}' must be an integer.")
+        if isinstance(value, str) and value.strip() != str(parsed):
+            raise ValueError(f"Shot render parameter '{name}' must be an integer.")
+        if parsed < minimum or parsed > maximum:
+            raise ValueError(f"Shot render parameter '{name}' must be between {minimum} and {maximum}.")
+        return parsed
+
+    width = integer("width", 480, 64, 2048)
+    height = integer("height", 272, 64, 2048)
+    if width % 8 or height % 8:
+        raise ValueError("Shot width and height must be multiples of 8 for the configured video workflow.")
+    frames = integer("frame_count", 33, 1, 241)
+    seed = integer("seed", 0, 0, 2**64 - 1)
+    fps = integer("frame_rate", 24, 1, 60)
+    return {"width": width, "height": height, "frames": frames, "seed": seed, "fps": fps}
 
 
 def _reference_ids(value: Any):
@@ -224,9 +259,11 @@ class ComfyUIShotProvider:
         workflow = json.loads(self.workflow_path.read_text(encoding="utf-8"))
         ids = list(dict.fromkeys(_reference_ids(generation_request)))
         validate_workflow_template(workflow, set(ids))
+        parameters = _render_parameters(generation_request)
         replacements = {
             "{{storyforge.prompt_text}}": build_shot_prompt(generation_request),
             "{{storyforge.negative_prompt}}": self.negative_prompt,
+            **{f"{{{{storyforge.{key}}}}}": str(value) for key, value in parameters.items()},
         }
         for index, resource_id in enumerate(ids, start=1):
             if cancelled():
@@ -266,5 +303,5 @@ class ComfyUIShotProvider:
             "provider_name": self.name, "model_name": str((generation_request.get("generation") or {}).get("model") or "configured-workflow"),
             "remote_job_id": prompt_id, "path": target,
             "duration_ms": duration_ms, "width": width, "height": height,
-            "metadata": {"workflow": self.workflow_path.name, "reference_count": len(ids)},
+            "metadata": {"workflow": self.workflow_path.name, "reference_count": len(ids), **parameters},
         }
