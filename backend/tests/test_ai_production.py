@@ -372,6 +372,15 @@ def test_ai_worker_profile_heartbeat_and_authenticated_catalog(monkeypatch):
     assert accepted.status_code == 200, accepted.text
     assert "workflow_path" not in accepted.json()
 
+    _production_run("AI worker profile catalog authentication")
+    catalog = client.get("/api/ai-production/profiles")
+    assert catalog.status_code == 200, catalog.text
+    listed = [row for row in catalog.json()["profiles"] if row["profile_id"] == "wan22-ti2v-5b-lowvram"]
+    assert len(listed) == 1
+    assert listed[0]["available"] is True
+    assert listed[0]["worker_name"] == "RTX 3060 Render Node"
+    assert "workflow_path" not in listed[0]
+
 
 def test_ai_worker_generation_request_supports_legacy_packages():
     from app.ai_production_jobs import _provider_generation_request
