@@ -229,7 +229,11 @@ class ComfyUIShotProvider:
                 "profile_id": profile_id,
                 "name": profile["name"],
                 "model_name": profile["model_name"],
-                "default_parameters": profile.get("default_parameters") or {},
+                "default_parameters": {
+                    key: value for key, value in (profile.get("default_parameters") or {}).items()
+                    if key in {"width", "height", "frame_count", "frame_rate"}
+                    and isinstance(value, int) and not isinstance(value, bool)
+                },
             } for profile_id, profile in sorted(self.profiles.items())]
             return {"default_profile_id": self.default_profile_id, "profiles": profiles}
         return {
