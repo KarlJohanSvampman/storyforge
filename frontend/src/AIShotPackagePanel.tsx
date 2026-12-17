@@ -94,7 +94,7 @@ export default function AIShotPackagePanel({ projectId, sceneRunId, castMembers,
           || deduplicated.find(profile => profile.available)
           || deduplicated.find(profile => profile.is_default)
           || deduplicated[0];
-        if (preferred && !deduplicated.some(profile => profile.profile_id === profileId)) setProfileId(preferred.profile_id);
+        setProfileId(current => current && deduplicated.some(profile => profile.profile_id === current) ? current : (preferred?.profile_id || ""));
       }).catch(() => undefined);
     };
     pollProfiles();
@@ -128,7 +128,7 @@ export default function AIShotPackagePanel({ projectId, sceneRunId, castMembers,
         || deduplicatedProfiles.find(profile => profile.available)
         || deduplicatedProfiles.find(profile => profile.is_default)
         || deduplicatedProfiles[0];
-      if (preferred && !deduplicatedProfiles.some(profile => profile.profile_id === profileId)) setProfileId(preferred.profile_id);
+      setProfileId(current => current && deduplicatedProfiles.some(profile => profile.profile_id === current) ? current : (preferred?.profile_id || ""));
     }).catch(err => {
       if (alive) setError(err instanceof Error ? err.message : "Could not load AI production sources.");
     }).finally(() => { if (alive) setLoading(false); });
