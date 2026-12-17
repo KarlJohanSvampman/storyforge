@@ -340,6 +340,38 @@ def test_ai_worker_receives_provider_ready_generation_request():
     assert request["audio"] == manifest["audio"]
     assert request["performances"] == manifest["performances"]
 
+def test_ai_worker_profile_heartbeat_and_authenticated_catalog(monkeypatch):
+    from app.ai_production_jobs import _worker_secret
+
+    monkeypatch.setenv("STORYFORGE_AI_WORKER_TOKEN", "test-worker-secret")
+    payload = {
+        "worker_id": "render-node-3060",
+        "worker_name": "RTX 3060 Render Node",
+        "default_profile_id": "wan22-ti2v-5b-lowvram",
+        "profiles": [{
+            "profile_id": "wan22-ti2v-5b-lowvram",
+            "name": "Wan 2.2 TI2V-5B · Low VRAM",
+            "model_name": "Wan 2.2 TI2V-5B",
+            "default_parameters": {"width": 480, "height": 272, "frame_count": 33},
+        }],
+    }
+    unauthorized = client.post("/api/ai-production/worker/profiles/heartbeat", json=payload)
+    assert unauthorized.status_code == 401
+    registered = client.post(
+        "/api/ai-production/worker/profiles/heartbeat", json=payload,
+        headers={"X-StoryForge-Worker-Token": "test-worker-secret"},
+    )
+    assert registered.status_code == 200, registered.text
+    assert registered.json()["profile_count"] == 1
+    # Paths are not part of the accepted schema or persisted profile representation.
+    unsafe = {**payload, "profiles": [{**payload["profiles"][0], "workflow_path": "/etc/private/workflow.json"}]}
+    accepted = client.post(
+        "/api/ai-production/worker/profiles/heartbeat", json=unsafe,
+        headers={"X-StoryForge-Worker-Token": "test-worker-secret"},
+    )
+    assert accepted.status_code == 200, accepted.text
+    assert "workflow_path" not in accepted.json()
+
 
 def test_ai_worker_generation_request_supports_legacy_packages():
     from app.ai_production_jobs import _provider_generation_request
