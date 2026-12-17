@@ -342,14 +342,22 @@ def heartbeat_ai_worker_profiles(
             row = AIWorkerProfile(worker_id=payload.worker_id, profile_id=profile.profile_id,
                                   worker_name=payload.worker_name, profile_name=profile.name,
                                   model_name=profile.model_name, default_profile_id=payload.default_profile_id,
-                                  default_parameters=profile.default_parameters, last_seen_at=now)
+                                  default_parameters={
+                                      key: value for key, value in profile.default_parameters.items()
+                                      if key in {"width", "height", "frame_count", "frame_rate"}
+                                      and isinstance(value, int) and not isinstance(value, bool)
+                                  }, last_seen_at=now)
             db.add(row)
         else:
             row.worker_name = payload.worker_name
             row.profile_name = profile.name
             row.model_name = profile.model_name
             row.default_profile_id = payload.default_profile_id
-            row.default_parameters = profile.default_parameters
+            row.default_parameters = {
+                key: value for key, value in profile.default_parameters.items()
+                if key in {"width", "height", "frame_count", "frame_rate"}
+                and isinstance(value, int) and not isinstance(value, bool)
+            }
             row.last_seen_at = now
     db.commit()
     return {"status": "ok", "worker_id": payload.worker_id, "profile_count": len(profile_ids)}
