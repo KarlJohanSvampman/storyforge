@@ -1,0 +1,17 @@
+{
+  "default_profile_id": "wan22-ti2v-5b-lowvram",
+  "profiles": [
+    {
+      "id": "wan22-ti2v-5b-lowvram",
+      "name": "Wan 2.2 TI2V-5B · Low VRAM",
+      "model_name": "Wan 2.2 TI2V-5B",
+      "workflow_path": "/etc/storyforge/workflows/wan22-ti2v-5b-api.json",
+      "default_parameters": {
+        "width": 480,
+        "height": 272,
+        "frame_count": 33,
+        "frame_rate": 24
+      }
+    }
+  ]
+}
