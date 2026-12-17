@@ -71,11 +71,12 @@ The workflow must:
   {{storyforge.reference:RESOURCE_UUID}} for each reference image slot
   the workflow uses. The UUID is replaced with the exact image uploaded from
   the immutable StoryForge package.
-- Map {{storyforge.width}}, {{storyforge.height}}, {{storyforge.frames}} and
-  {{storyforge.seed}} to the workflow width, height, frame-count and seed inputs.
+- Map {{storyforge.width}}, {{storyforge.height}}, {{storyforge.frames}},
+  {{storyforge.seed}} and {{storyforge.fps}} to the workflow width, height,
+  frame-count, seed and output-frame-rate inputs.
   These values are pinned in the shot generation constraints; defaults are
   480×272, 33 frames and seed 0. The Studio offers 480×272, 640×360 and
-  832×480 presets, plus 33, 49, 81 and 121 frame choices.
+  832×480 presets, plus 33, 49, 81 and 121 frame choices. Frame rate is\n  configurable in the additional generation constraints (1–60 fps).
 - Use an MP4-capable video output node that writes to ComfyUI's output folder.
 
 The provider rejects unresolved StoryForge placeholders, references outside the
