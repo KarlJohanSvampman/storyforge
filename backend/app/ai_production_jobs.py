@@ -5,7 +5,7 @@ import os
 import re
 import shutil
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import quote
 
@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session
 
 from .audio import _media_root
 from .models import (
-    AIProductionJob, AIProductionShotPackage, CharacterReferenceAsset,
+    AIProductionJob, AIProductionShotPackage, AIWorkerProfile, CharacterReferenceAsset,
     FacialPerformanceChunk, FacialPerformanceTake, PerformanceCaptureChunk, PerformanceTake, ProductionAsset,
     ProductionMediaAsset, ProductionVideoAsset, ProjectCharacter, SceneRun,
     CastMemberInstance,
@@ -89,6 +89,20 @@ class WorkerUpdate(BaseModel):
 class ReviewInput(BaseModel):
     decision: str = Field(pattern="^(approved|rejected)$")
     notes: str = Field(default="", max_length=10000)
+
+
+class WorkerProfileEntry(BaseModel):
+    profile_id: str = Field(min_length=2, max_length=64, pattern=r"^[a-z0-9][a-z0-9._-]{1,63}$")
+    name: str = Field(min_length=1, max_length=160)
+    model_name: str = Field(min_length=1, max_length=160)
+    default_parameters: dict = Field(default_factory=dict)
+
+
+class WorkerProfilesHeartbeat(BaseModel):
+    worker_id: str = Field(min_length=1, max_length=120, pattern=r"^[A-Za-z0-9._-]+$")
+    worker_name: str = Field(min_length=1, max_length=120)
+    default_profile_id: str = Field(min_length=2, max_length=64)
+    profiles: list[WorkerProfileEntry] = Field(min_length=1, max_length=32)
 
 
 def _sign_media(job_id: uuid.UUID, kind: str, resource_id: uuid.UUID, expires: int) -> str:
@@ -301,6 +315,76 @@ def cancel_ai_production_job(project_id: uuid.UUID, job_id: uuid.UUID, db: DbSes
     db.commit()
     db.refresh(row)
     return _read(row)
+
+
+@router.post("/api/ai-production/worker/profiles/heartbeat")
+def heartbeat_ai_worker_profiles(
+    payload: WorkerProfilesHeartbeat, db: DbSession,
+    x_storyforge_worker_token: str | None = Header(default=None),
+):
+    """Publish safe profile metadata from the authenticated worker; workflow paths are never accepted."""
+    _worker_auth(x_storyforge_worker_token)
+    profile_ids = [profile.profile_id for profile in payload.profiles]
+    if len(profile_ids) != len(set(profile_ids)):
+        raise HTTPException(status_code=422, detail="Worker profile IDs must be unique.")
+    if payload.default_profile_id not in profile_ids:
+        raise HTTPException(status_code=422, detail="The worker default profile must be included in its profile list.")
+
+    now = datetime.now(timezone.utc)
+    existing = db.scalars(select(AIWorkerProfile).where(AIWorkerProfile.worker_id == payload.worker_id)).all()
+    by_profile = {row.profile_id: row for row in existing}
+    for row in existing:
+        if row.profile_id not in profile_ids:
+            db.delete(row)
+    for profile in payload.profiles:
+        row = by_profile.get(profile.profile_id)
+        if row is None:
+            row = AIWorkerProfile(worker_id=payload.worker_id, profile_id=profile.profile_id,
+                                  worker_name=payload.worker_name, profile_name=profile.name,
+                                  model_name=profile.model_name, default_profile_id=payload.default_profile_id,
+                                  default_parameters={
+                                      key: value for key, value in profile.default_parameters.items()
+                                      if key in {"width", "height", "frame_count", "frame_rate"}
+                                      and isinstance(value, int) and not isinstance(value, bool)
+                                  }, last_seen_at=now)
+            db.add(row)
+        else:
+            row.worker_name = payload.worker_name
+            row.profile_name = profile.name
+            row.model_name = profile.model_name
+            row.default_profile_id = payload.default_profile_id
+            row.default_parameters = {
+                key: value for key, value in profile.default_parameters.items()
+                if key in {"width", "height", "frame_count", "frame_rate"}
+                and isinstance(value, int) and not isinstance(value, bool)
+            }
+            row.last_seen_at = now
+    db.commit()
+    return {"status": "ok", "worker_id": payload.worker_id, "profile_count": len(profile_ids)}
+
+
+@router.get("/api/ai-production/profiles")
+def list_available_ai_profiles(db: DbSession, user: CurrentUser):
+    """List worker-advertised profiles, including stale entries so users can prepare offline."""
+    now = datetime.now(timezone.utc)
+    rows = db.scalars(select(AIWorkerProfile).order_by(AIWorkerProfile.profile_name, AIWorkerProfile.worker_name)).all()
+    profiles = []
+    for row in rows:
+        last_seen = row.last_seen_at
+        if last_seen.tzinfo is None:
+            last_seen = last_seen.replace(tzinfo=timezone.utc)
+        profiles.append({
+            "worker_id": row.worker_id,
+            "worker_name": row.worker_name,
+            "profile_id": row.profile_id,
+            "name": row.profile_name,
+            "model_name": row.model_name,
+            "default_parameters": row.default_parameters or {},
+            "is_default": row.profile_id == row.default_profile_id,
+            "available": last_seen >= now - timedelta(seconds=120),
+            "last_seen_at": last_seen,
+        })
+    return {"profiles": profiles}
 
 
 @router.post("/api/ai-production/worker/claim")

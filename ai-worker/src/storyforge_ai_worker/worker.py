@@ -5,6 +5,7 @@ import hashlib
 import logging
 import mimetypes
 import os
+import socket
 import time
 import uuid
 from pathlib import Path
@@ -112,6 +113,9 @@ class StoryForgeAIWorker:
         self.request_timeout = max(5.0, float(request_timeout))
         self.session = session or requests.Session()
         self.session.headers.update({"X-StoryForge-Worker-Token": token})
+        self.worker_id = os.environ.get("STORYFORGE_AI_WORKER_ID", socket.gethostname())[:120]
+        self.worker_name = os.environ.get("STORYFORGE_AI_WORKER_NAME", self.worker_id)[:120]
+        self._last_profile_sync = 0.0
 
     @classmethod
     def from_env(cls):
@@ -138,6 +142,26 @@ class StoryForgeAIWorker:
         response = self.session.get(self._url(path), timeout=self.request_timeout)
         response.raise_for_status()
         return response.json()
+
+    def _sync_profiles(self, force: bool = False):
+        """Heartbeat safe local profile metadata without blocking job execution on API outages."""
+        now = time.monotonic()
+        if not force and now - self._last_profile_sync < 30:
+            return
+        catalog_fn = getattr(self.provider, "profile_catalog", None)
+        if not callable(catalog_fn):
+            return
+        try:
+            catalog = catalog_fn()
+            self._post_json("/api/ai-production/worker/profiles/heartbeat", {
+                "worker_id": self.worker_id,
+                "worker_name": self.worker_name,
+                "default_profile_id": catalog["default_profile_id"],
+                "profiles": catalog["profiles"],
+            })
+            self._last_profile_sync = now
+        except Exception:
+            LOG.exception("Could not publish AI generation profiles; will retry.")
 
     def _update(self, job_id: str, status: str, progress: int = 0, **extra):
         payload = {"status": status, "progress": max(0, min(100, int(progress))), **extra}
@@ -225,6 +249,7 @@ class StoryForgeAIWorker:
         def report_progress(value: int):
             value = max(1, min(94, int(value)))
             now = time.monotonic()
+            self._sync_profiles()
             if value != last_progress["value"] and (value >= last_progress["value"] or now - last_progress["time"] >= 5):
                 self._update(job_id, "processing", value, remote_job_id=remote_job_id,
                              provider_name=getattr(self.provider, "name", "ComfyUI"))
@@ -280,6 +305,7 @@ class StoryForgeAIWorker:
             return {"status": final_status, "job_id": job_id, "error": str(exc)}
 
     def run_once(self):
+        self._sync_profiles()
         claim = self._post_json("/api/ai-production/worker/claim", {})
         if not claim.get("job"):
             return None

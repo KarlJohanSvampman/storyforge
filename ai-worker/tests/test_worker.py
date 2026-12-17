@@ -83,6 +83,26 @@ class WorkerTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "untrusted media host"):
                 worker._download_resources(manifest, "https://api.storyforge.test", Path(folder) / "job-1")
 
+    def test_worker_profile_heartbeat_sends_only_provider_catalog(self):
+        class ProfileProvider:
+            def profile_catalog(self):
+                return {"default_profile_id": "wan-low", "profiles": [{
+                    "profile_id": "wan-low", "name": "Wan low", "model_name": "Wan",
+                    "default_parameters": {"width": 480},
+                }]}
+
+        with tempfile.TemporaryDirectory() as folder:
+            worker = StoryForgeAIWorker(
+                "https://storyforge.test", "secret", provider=ProfileProvider(), work_dir=folder,
+                session=type("Session", (), {"headers": {}})(),
+            )
+            sent = []
+            worker._post_json = lambda path, payload: sent.append((path, payload)) or {"status": "ok"}
+            worker._sync_profiles(force=True)
+            self.assertEqual(sent[0][0], "/api/ai-production/worker/profiles/heartbeat")
+            self.assertEqual(sent[0][1]["profiles"][0]["profile_id"], "wan-low")
+            self.assertNotIn("workflow_path", str(sent[0][1]))
+
     def test_worker_uploads_provider_output_and_leaves_job_in_review(self):
         with tempfile.TemporaryDirectory() as folder:
             output_path = Path(folder) / "shot.mp4"

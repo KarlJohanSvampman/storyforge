@@ -107,6 +107,15 @@ defaults. Add a profile only after its API workflow and model components have
 been installed and validated. Legacy single-workflow configuration remains
 supported.
 
+The worker periodically publishes this catalog to StoryForge using its existing
+worker token. Only profile IDs, display names, model names and safe default
+parameters are sent; local workflow paths stay on the GPU host. The editor marks
+a profile offline after two minutes without a heartbeat. Set
+`STORYFORGE_AI_WORKER_ID` and `STORYFORGE_AI_WORKER_NAME` in the worker
+environment for a stable, human-readable node identity; otherwise the machine
+hostname is used. Apply backend migration `0069_ai_worker_profiles` before
+starting the updated worker.
+
 Official resources:
 - ComfyUI: https://github.com/comfyanonymous/ComfyUI
 - Wan 2.2: https://github.com/Wan-Video/Wan2.2
