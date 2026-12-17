@@ -100,9 +100,17 @@ export default function AIShotPackagePanel({ projectId, sceneRunId, castMembers,
       setVideos(videoRows);
       setProductionAssets(assetRows);
       setAudioAssets(audioRows);
-      setAvailableProfiles(profileCatalog.profiles);
-      const preferred = profileCatalog.profiles.find(profile => profile.is_default) || profileCatalog.profiles[0];
-      if (preferred && !profileCatalog.profiles.some(profile => profile.profile_id === profileId)) setProfileId(preferred.profile_id);
+      const deduplicatedProfiles = Array.from(profileCatalog.profiles.reduce((map, profile) => {
+        const previous = map.get(profile.profile_id);
+        if (!previous || (profile.available && !previous.available)) map.set(profile.profile_id, profile);
+        return map;
+      }, new Map<string, AIProfile>()).values());
+      setAvailableProfiles(deduplicatedProfiles);
+      const preferred = deduplicatedProfiles.find(profile => profile.is_default && profile.available)
+        || deduplicatedProfiles.find(profile => profile.available)
+        || deduplicatedProfiles.find(profile => profile.is_default)
+        || deduplicatedProfiles[0];
+      if (preferred && !deduplicatedProfiles.some(profile => profile.profile_id === profileId)) setProfileId(preferred.profile_id);
     }).catch(err => {
       if (alive) setError(err instanceof Error ? err.message : "Could not load AI production sources.");
     }).finally(() => { if (alive) setLoading(false); });
