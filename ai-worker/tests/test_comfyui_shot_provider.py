@@ -1,9 +1,10 @@
 import unittest
+import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from storyforge_ai_worker.comfyui import (
-    ComfyUIShotProvider, _reference_ids, _replace, build_shot_prompt, validate_workflow_template,
+    ComfyUIShotProvider, _reference_ids, _replace, _render_parameters, build_shot_prompt, validate_workflow_template,
 )
 
 
@@ -111,6 +112,40 @@ class ComfyUIShotProviderTests(unittest.TestCase):
         for constraints in ({"width": 481}, {"frame_count": 0}, {"seed": -1}, {"height": 3000}, {"frame_rate": 61}, {"width": 480.5}):
             with self.subTest(constraints=constraints), self.assertRaises(ValueError):
                 _render_parameters({"shot": {"generation_constraints": constraints}})
+
+    def test_selects_only_worker_configured_generation_profiles(self):
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            workflow = root / "wan-api.json"
+            workflow.write_text('{"1": {"inputs": {"text": "{{storyforge.prompt_text}}"}}}', encoding="utf-8")
+            profiles = root / "profiles.json"
+            profiles.write_text(json.dumps({
+                "default_profile_id": "wan22-ti2v-5b-lowvram",
+                "profiles": [{
+                    "id": "wan22-ti2v-5b-lowvram", "name": "Wan 2.2 TI2V-5B · Low VRAM",
+                    "model_name": "Wan 2.2 TI2V-5B", "workflow_path": str(workflow),
+                    "default_parameters": {"width": 480, "height": 272, "frame_count": 33, "frame_rate": 24},
+                }],
+            }), encoding="utf-8")
+            provider = ComfyUIShotProvider(base_url="http://localhost:8188", profiles_path=str(profiles))
+            profile_id, profile = provider._select_profile({"shot": {"generation_constraints": {}}})
+            self.assertEqual(profile_id, "wan22-ti2v-5b-lowvram")
+            self.assertEqual(profile["model_name"], "Wan 2.2 TI2V-5B")
+            self.assertEqual(_render_parameters({"shot": {"generation_constraints": {}}}, profile["default_parameters"]),
+                             {"width": 480, "height": 272, "frames": 33, "seed": 0, "fps": 24})
+            with self.assertRaisesRegex(ValueError, "Unknown AI generation profile"):
+                provider._select_profile({"shot": {"generation_constraints": {"profile_id": "untrusted-path"}}})
+
+    def test_profile_config_rejects_missing_workflows(self):
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            config = root / "profiles.json"
+            config.write_text(json.dumps({
+                "default_profile_id": "wan22-ti2v-5b-lowvram",
+                "profiles": [{"id": "wan22-ti2v-5b-lowvram", "workflow_path": str(root / "missing.json")}],
+            }), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "does not exist"):
+                ComfyUIShotProvider(base_url="http://localhost:8188", profiles_path=str(config))
 
     def test_requires_existing_workflow_and_comfyui_url(self):
         with TemporaryDirectory() as folder:
