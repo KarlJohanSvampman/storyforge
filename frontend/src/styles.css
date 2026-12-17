@@ -1879,3 +1879,12 @@ a { color: inherit; text-decoration: none; }
   .project-primary-tabs { margin-top: 16px; }
   .project-primary-tab { padding: 11px 12px; }
 }
+
+
+.project-secondary-tabs button.active,
+.project-secondary-tabs button[aria-selected="true"] {
+  border-color: #9bad70;
+  background: #303a27;
+  color: #e7f0d2;
+  box-shadow: inset 0 -2px 0 #9bad70;
+}

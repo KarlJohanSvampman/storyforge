@@ -296,6 +296,7 @@ function WorkspaceApp() {
   const [projects, setProjects] = useState<Project[]>([]);
   const [view, setView] = useState<"overview" | "projects" | "detail">("overview");
   const [projectTab, setProjectTab] = useState<"Overview" | "Story" | "Storyboard" | "Studio" | "Post-production" | "Release">("Overview");
+  const [preproductionSection, setPreproductionSection] = useState<"Scenes" | "Characters" | "Environments" | "Series structure">("Scenes");
   const [selectedProject, setSelectedProject] = useState<ProjectDetail | null>(null);
   const [contributions, setContributions] = useState<Contribution[]>([]);
   const [selectedContribution, setSelectedContribution] = useState<ContributionDetail | null>(null);
@@ -2446,10 +2447,11 @@ function WorkspaceApp() {
 
               {projectTab === "Storyboard" && <>
               <nav className="project-secondary-tabs" aria-label="Pre-production sections">
-                <button type="button" onClick={() => document.getElementById("preproduction-scenes")?.scrollIntoView({ behavior: "smooth", block: "start" })}>Scenes</button>
-                <button type="button" onClick={() => document.getElementById("preproduction-characters")?.scrollIntoView({ behavior: "smooth", block: "start" })}>Characters</button>
-                <button type="button" onClick={() => document.getElementById("preproduction-environments")?.scrollIntoView({ behavior: "smooth", block: "start" })}>Environments</button>
-                {selectedProject.format === "tv_series" && <button type="button" onClick={() => document.getElementById("preproduction-series")?.scrollIntoView({ behavior: "smooth", block: "start" })}>Series structure</button>}
+                {(["Scenes", "Characters", "Environments", ...(selectedProject.format === "tv_series" ? ["Series structure"] : [])] as const).map(section => (
+                  <button key={section} type="button" role="tab" aria-selected={preproductionSection === section}
+                    className={preproductionSection === section ? "active" : ""}
+                    onClick={() => setPreproductionSection(section)}>{section}</button>
+                ))}
               </nav>
               {(selectedProject.current_phase === "storyboard" || storyboard !== null) && (
                 <section className="storyboard-section">
@@ -2479,7 +2481,7 @@ function WorkspaceApp() {
                       </details>
 
                       {selectedProject.format === "tv_series" && (
-                        <section id="preproduction-series" className="series-structure-panel">
+                        <section id="preproduction-series" hidden={preproductionSection !== "Series structure"} className="series-structure-panel">
                           <div className="section-heading">
                             <div><div className="section-kicker">SERIES STRUCTURE</div><h2>Seasons & episodes <span className="contribution-count">{storyboard.seasons.length}</span></h2></div>
                             <span className="step-count">Each episode has its own scene sequence and screenplay.</span>
@@ -2544,7 +2546,7 @@ function WorkspaceApp() {
                       )}
 
                       <div className="storyboard-assets-grid">
-                        <section id="preproduction-characters" className="storyboard-asset-panel">
+                        <section id="preproduction-characters" hidden={preproductionSection !== "Characters"} className="storyboard-asset-panel">
                           <div className="section-kicker">CHARACTER DIRECTORY</div>
                           <h3>Characters <span>{storyboard.characters.length}</span></h3>
                           {canEditStoryboard && (
@@ -2617,9 +2619,9 @@ function WorkspaceApp() {
                           </div>
                         </section>
 
-                        <section id="preproduction-environments" className="storyboard-asset-panel">
+                        <section id="preproduction-environments" hidden={preproductionSection !== "Environments"} className="storyboard-asset-panel">
                           <div className="section-kicker">ENVIRONMENT DIRECTORY</div>
-                          <h3>Locations <span>{storyboard.locations.length}</span></h3>
+                          <h3>Environments <span>{storyboard.locations.length}</span></h3>
                           {canEditStoryboard && (
                             <form className="storyboard-mini-form" onSubmit={submitLocation}>
                               <label>Name<input required maxLength={160} value={locationName} onChange={event => setLocationName(event.target.value)} placeholder="Location name" /></label>
@@ -2714,7 +2716,7 @@ function WorkspaceApp() {
                       </div>
 
                       {canEditStoryboard && (
-                        <form className="storyboard-scene-form" onSubmit={submitScene}>
+                        <form hidden={preproductionSection !== "Scenes"} className="storyboard-scene-form" onSubmit={submitScene}>
                           <div className="section-kicker">ADD TO THE STORYBOARD</div><h3>Create a scene</h3>
                           {selectedProject.format === "tv_series" && <label>Episode<select required value={sceneEpisodeId} onChange={event => setSceneEpisodeId(event.target.value)}>
                             <option value="">Select an active episode</option>
@@ -2734,7 +2736,7 @@ function WorkspaceApp() {
                         </form>
                       )}
 
-                      <div id="preproduction-scenes" className="storyboard-scene-list">
+                      <div id="preproduction-scenes" hidden={preproductionSection !== "Scenes"} className="storyboard-scene-list">
                         <div className="section-kicker">{selectedProject.format === "tv_series" ? "EPISODE SCENES" : "SCENE SEQUENCE"} · {storyboard.scenes.length} SCENES</div>
                         {storyboard.scenes.length === 0 && <p className="muted-note">Add the first scene to begin breaking down the approved narrative.</p>}
                         {[...storyboard.scenes].sort((a, b) =>
