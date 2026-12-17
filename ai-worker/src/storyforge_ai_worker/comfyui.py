@@ -113,15 +113,16 @@ def validate_workflow_template(workflow: Any, available_reference_ids: set[str] 
     return None
 
 
-def _render_parameters(generation_request: dict) -> dict[str, int]:
+def _render_parameters(generation_request: dict, defaults: dict | None = None) -> dict[str, int]:
     """Read bounded, deterministic render controls from the immutable shot brief."""
     shot = generation_request.get("shot") or {}
     constraints = shot.get("generation_constraints") or {}
+    defaults = defaults or {}
     if not isinstance(constraints, dict):
         raise ValueError("Shot generation_constraints must be an object.")
 
     def integer(name: str, default: int, minimum: int, maximum: int) -> int:
-        value = constraints.get(name, default)
+        value = constraints.get(name, defaults.get(name, default))
         if isinstance(value, bool):
             raise ValueError(f"Shot render parameter '{name}' must be an integer.")
         try:
@@ -172,16 +173,69 @@ class ComfyUIShotProvider:
     name = "ComfyUI"
 
     def __init__(self, base_url: str | None = None, workflow_path: str | None = None,
-                 timeout_seconds: int | None = None, negative_prompt: str | None = None):
+                 timeout_seconds: int | None = None, negative_prompt: str | None = None,
+                 profiles_path: str | None = None):
         self.base_url = (base_url or os.environ.get("STORYFORGE_COMFYUI_URL", "")).rstrip("/")
         path = workflow_path or os.environ.get("STORYFORGE_AI_COMFYUI_WORKFLOW", "")
         self.workflow_path = Path(path).expanduser() if path else None
+        config_path = profiles_path or os.environ.get("STORYFORGE_AI_COMFYUI_PROFILES", "")
+        self.profiles: dict[str, dict] = {}
+        self.default_profile_id = ""
+        if config_path:
+            profile_file = Path(config_path).expanduser()
+            if not profile_file.is_file():
+                raise ValueError("STORYFORGE_AI_COMFYUI_PROFILES must point to a readable profile JSON file.")
+            config = json.loads(profile_file.read_text(encoding="utf-8"))
+            entries = config.get("profiles") if isinstance(config, dict) else None
+            if not isinstance(entries, list) or not entries:
+                raise ValueError("ComfyUI profile config must contain a non-empty profiles array.")
+            for entry in entries:
+                if not isinstance(entry, dict):
+                    raise ValueError("Each ComfyUI profile must be an object.")
+                profile_id = str(entry.get("id") or "").strip()
+                workflow = str(entry.get("workflow_path") or "").strip()
+                if not profile_id or not re.fullmatch(r"[a-z0-9][a-z0-9._-]{1,63}", profile_id):
+                    raise ValueError(f"Invalid ComfyUI profile id: {profile_id!r}.")
+                if profile_id in self.profiles:
+                    raise ValueError(f"Duplicate ComfyUI profile id: {profile_id}.")
+                if not workflow:
+                    raise ValueError(f"ComfyUI profile {profile_id} has no workflow_path.")
+                workflow_file = Path(workflow).expanduser()
+                if not workflow_file.is_file():
+                    raise ValueError(f"Workflow for ComfyUI profile {profile_id} does not exist: {workflow_file}.")
+                defaults = entry.get("default_parameters") or {}
+                if not isinstance(defaults, dict):
+                    raise ValueError(f"Default parameters for ComfyUI profile {profile_id} must be an object.")
+                self.profiles[profile_id] = {
+                    "name": str(entry.get("name") or profile_id),
+                    "model_name": str(entry.get("model_name") or profile_id),
+                    "workflow_path": workflow_file,
+                    "default_parameters": defaults,
+                }
+            self.default_profile_id = str(config.get("default_profile_id") or "").strip()
+            if self.default_profile_id not in self.profiles:
+                raise ValueError("ComfyUI default_profile_id must identify one configured profile.")
         self.timeout = max(60, int(timeout_seconds or os.environ.get("STORYFORGE_COMFYUI_TIMEOUT_SECONDS", "7200")))
         self.negative_prompt = negative_prompt if negative_prompt is not None else os.environ.get("STORYFORGE_COMFYUI_NEGATIVE_PROMPT", "")
         if not self.base_url:
             raise ValueError("STORYFORGE_COMFYUI_URL is required.")
-        if self.workflow_path is None or not self.workflow_path.is_file():
-            raise ValueError("STORYFORGE_AI_COMFYUI_WORKFLOW must point to an API-format ComfyUI workflow JSON file.")
+        if not self.profiles and (self.workflow_path is None or not self.workflow_path.is_file()):
+            raise ValueError("Configure STORYFORGE_AI_COMFYUI_PROFILES or a valid STORYFORGE_AI_COMFYUI_WORKFLOW.")
+
+    def _select_profile(self, generation_request: dict) -> tuple[str, dict]:
+        constraints = ((generation_request.get("shot") or {}).get("generation_constraints") or {})
+        requested_id = str(constraints.get("profile_id") or self.default_profile_id or "").strip()
+        if self.profiles:
+            profile = self.profiles.get(requested_id)
+            if profile is None:
+                raise ValueError(f"Unknown AI generation profile '{requested_id}'. Configure it on the worker.")
+            return requested_id, profile
+        if requested_id and requested_id not in {"legacy", "custom-comfyui-workflow"}:
+            raise ValueError(f"AI generation profile '{requested_id}' requires a worker profile configuration.")
+        return "custom-comfyui-workflow", {
+            "name": "Custom ComfyUI workflow", "model_name": "configured-workflow",
+            "workflow_path": self.workflow_path, "default_parameters": {},
+        }
 
     def _request(self, path: str, data: bytes | None = None, content_type: str | None = None) -> bytes:
         headers = {"Content-Type": content_type} if content_type else {}
@@ -256,10 +310,12 @@ class ComfyUIShotProvider:
     def render(self, generation_request: dict, reference_files: dict[str, Path], work_dir: Path,
                cancelled: Callable[[], bool] = lambda: False,
                progress: Callable[[int], None] = lambda value: None) -> dict:
-        workflow = json.loads(self.workflow_path.read_text(encoding="utf-8"))
+        profile_id, profile = self._select_profile(generation_request)
+        workflow_path = profile["workflow_path"]
+        workflow = json.loads(workflow_path.read_text(encoding="utf-8"))
         ids = list(dict.fromkeys(_reference_ids(generation_request)))
         validate_workflow_template(workflow, set(ids))
-        parameters = _render_parameters(generation_request)
+        parameters = _render_parameters(generation_request, profile.get("default_parameters"))
         replacements = {
             "{{storyforge.prompt_text}}": build_shot_prompt(generation_request),
             "{{storyforge.negative_prompt}}": self.negative_prompt,
@@ -300,8 +356,8 @@ class ComfyUIShotProvider:
         duration_ms, width, height = self._probe(target)
         progress(95)
         return {
-            "provider_name": self.name, "model_name": str((generation_request.get("generation") or {}).get("model") or "configured-workflow"),
+            "provider_name": self.name, "model_name": str(profile.get("model_name") or (generation_request.get("generation") or {}).get("model") or "configured-workflow"),
             "remote_job_id": prompt_id, "path": target,
             "duration_ms": duration_ms, "width": width, "height": height,
-            "metadata": {"workflow": self.workflow_path.name, "reference_count": len(ids), **parameters},
+            "metadata": {"profile_id": profile_id, "profile_name": profile.get("name"), "workflow": workflow_path.name, "reference_count": len(ids), **parameters},
         }

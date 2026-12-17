@@ -29,6 +29,7 @@ Create a non-login storyforge-ai user and group, then prepare:
 - /opt/ComfyUI — ComfyUI checkout and virtual environment.
 - /opt/storyforge/ai-worker — this repository's ai-worker package.
 - /etc/storyforge/workflows — exported ComfyUI API workflows.
+- /etc/storyforge/ai-generation-profiles.json — worker-owned allowlist of named profiles and workflow paths.
 - /etc/storyforge/ai-worker.env — worker secrets and runtime configuration.
 - /var/lib/storyforge-ai-worker — temporary job media and generated outputs.
 
@@ -88,6 +89,23 @@ The workflow defines the actual model/checkpoint. The generation.model value
 on a StoryForge job is provenance metadata; it does not dynamically replace
 the checkpoint selected inside the ComfyUI workflow. Keep the configured model
 name and workflow filename aligned when queueing jobs.
+
+## Named generation profiles
+
+Copy `ai-worker/deploy/ai-generation-profiles.example.json` to
+`/etc/storyforge/ai-generation-profiles.json` and edit the workflow paths to
+match files installed on the GPU host. Set
+`STORYFORGE_AI_COMFYUI_PROFILES=/etc/storyforge/ai-generation-profiles.json`
+in the worker environment. Profile IDs are pinned in immutable shot packages;
+the worker resolves them only against this local allowlist. A shot cannot
+supply a filesystem path or arbitrary workflow. Unknown IDs fail before
+ComfyUI is called.
+
+The first curated profile is `wan22-ti2v-5b-lowvram`. Its default parameters
+are 480×272, 33 frames and 24 fps. Per-shot pinned settings override profile
+defaults. Add a profile only after its API workflow and model components have
+been installed and validated. Legacy single-workflow configuration remains
+supported.
 
 Official resources:
 - ComfyUI: https://github.com/comfyanonymous/ComfyUI
