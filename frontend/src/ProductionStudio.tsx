@@ -559,15 +559,20 @@ export default function ProductionStudio({ projectId, phase, scenes, members, cu
       {(mode === "post" ? ["Edit"] as const : ["Set", "Performance", "AI generation"] as const).map(tab => (
         <button key={tab} type="button" role="tab" aria-selected={studioTab === tab}
           className={studioTab === tab ? "studio-subtab active" : "studio-subtab"}
-          onClick={() => setStudioTab(tab)}>{tab}</button>
+          onClick={() => setStudioTab(tab)}>{tab === "Set" ? "Stage" : tab === "Performance" ? "Capture" : "Generate shots"}</button>
       ))}
     </div>
+    {mode === "studio" && <p className="studio-workflow-guidance">
+      {studioTab === "Set" && "Build the scene: choose a storyboard scene, arrange the set and place the cast before filming."}
+      {studioTab === "Performance" && "Bring the scene to life: test body and facial tracking, record performances and review takes."}
+      {studioTab === "AI generation" && "Create replacement or supplementary shots from your scene, cast and approved visual references. Generated footage stays in review until accepted."}
+    </p>}
     {(studioTab === "Performance" || studioTab === "AI generation") && (
       <div className="production-panel production-scene-context">
         <label className="production-select-label">
-          Scene run
+          Current scene
           <select value={selectedRunId} onChange={event => setSelectedRunId(event.target.value)}>
-            <option value="">Choose a scene run…</option>
+            <option value="">Choose a scene…</option>
             {runs.map(run => <option key={run.id} value={run.id}>{run.scene_title} · {run.status}</option>)}
           </select>
         </label>
@@ -577,9 +582,9 @@ export default function ProductionStudio({ projectId, phase, scenes, members, cu
     {studioTab === "Set" && <>
     <div className="production-set-toolbar">
       <label className="production-select-label">
-        Active scene
+        Current scene
         <select value={selectedRunId} onChange={event => setSelectedRunId(event.target.value)}>
-          <option value="">Choose a scene run…</option>
+          <option value="">Choose a scene…</option>
           {runs.map(run => <option key={run.id} value={run.id}>{run.scene_title} · {run.status}</option>)}
         </select>
       </label>
@@ -591,7 +596,7 @@ export default function ProductionStudio({ projectId, phase, scenes, members, cu
             {scenes.map(scene => <option key={scene.id} value={scene.id}>{scene.title}</option>)}
           </select>
         </label>
-        <button className="secondary-button" disabled={busy || !sceneId}><Plus size={13} /> Prepare run</button>
+        <button className="secondary-button" disabled={busy || !sceneId}><Plus size={13} /> Open scene in Studio</button>
       </form>}
       {selectedRun && <span className={`production-status ${selectedRun.status}`}>{selectedRun.status}</span>}
     </div>
