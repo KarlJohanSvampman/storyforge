@@ -107,9 +107,9 @@ export default function AIShotPackagePanel({ projectId, sceneRunId, castMembers,
       if (!generationConstraints || Array.isArray(generationConstraints) || typeof generationConstraints !== "object") throw new Error("Generation constraints must be an object.");
       const [width, height] = resolution.split("x").map(Number);
       generationConstraints = { ...generationConstraints, width, height, frame_count: Number(frameCount), seed: Number(seed) };
-      if (![width, height, Number(frameCount), Number(seed)].every(Number.isSafeInteger) || Number(seed) < 0 || Number(frameCount) < 1) throw new Error("Resolution, frame count and seed must be valid whole numbers.");
-    } catch {
-      setError("Camera and generation constraints must be valid JSON objects.");
+      if (![width, height, Number(frameCount), Number(seed)].every(Number.isSafeInteger) || Number(seed) < 0 || Number(frameCount) < 1 || Number(frameCount) > 241) throw new Error("Resolution, frame count and seed must be valid whole numbers.");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Camera and generation constraints must be valid JSON objects.");
       return;
     }
     setSaving(true); setError(""); setNotice("");
@@ -204,7 +204,7 @@ export default function AIShotPackagePanel({ projectId, sceneRunId, castMembers,
         <label>Frame count<select value={frameCount} onChange={event => setFrameCount(event.target.value)}><option value="33">33 · short test</option><option value="49">49 · short shot</option><option value="81">81 · longer shot</option><option value="121">121 · extended shot</option></select></label>
         <label>Seed<input type="number" min="0" value={seed} onChange={event => setSeed(event.target.value)} /></label>
       </div>
-      <p className="muted-note">These settings are pinned into the shot package. Your ComfyUI API workflow must map the matching StoryForge parameter placeholders to its width, height, frame-count and seed inputs.</p>
+      <p className="muted-note">These settings are pinned into the shot package. Map {{storyforge.width}}, {{storyforge.height}}, {{storyforge.frames}}, {{storyforge.seed}} and {{storyforge.fps}} to the matching ComfyUI inputs.</p>
       <div className="ai-shot-reference-selects">
         <label>Continuity references
           <select multiple value={selectedReferences} onChange={event => setSelectedReferences(Array.from(event.target.selectedOptions, option => option.value))}>
