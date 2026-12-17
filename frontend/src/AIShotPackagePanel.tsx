@@ -204,7 +204,7 @@ export default function AIShotPackagePanel({ projectId, sceneRunId, castMembers,
         <label>Frame count<select value={frameCount} onChange={event => setFrameCount(event.target.value)}><option value="33">33 · short test</option><option value="49">49 · short shot</option><option value="81">81 · longer shot</option><option value="121">121 · extended shot</option></select></label>
         <label>Seed<input type="number" min="0" value={seed} onChange={event => setSeed(event.target.value)} /></label>
       </div>
-      <p className="muted-note">These settings are pinned into the shot package. Map {{storyforge.width}}, {{storyforge.height}}, {{storyforge.frames}}, {{storyforge.seed}} and {{storyforge.fps}} to the matching ComfyUI inputs.</p>
+      <p className="muted-note">These settings are pinned into the shot package. Map the StoryForge width, height, frame count, seed and FPS placeholders to the matching ComfyUI inputs.</p>
       <div className="ai-shot-reference-selects">
         <label>Continuity references
           <select multiple value={selectedReferences} onChange={event => setSelectedReferences(Array.from(event.target.selectedOptions, option => option.value))}>
