@@ -16,6 +16,11 @@ type AIJob = {
   provider_name?: string | null; model_name?: string | null; error_message?: string;
   output?: { filename: string; content_type: string; size_bytes: number; sha256: string; duration_ms: number; width: number; height: number; download_url: string } | null;
 };
+type AIProfile = {
+  worker_id: string; worker_name: string; profile_id: string; name: string;
+  model_name: string; default_parameters: Record<string, unknown>; is_default: boolean;
+  available: boolean; last_seen_at: string;
+};
 type Props = { projectId: string; sceneRunId: string; castMembers: CastMember[]; editable: boolean };
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
@@ -46,7 +51,8 @@ export default function AIShotPackagePanel({ projectId, sceneRunId, castMembers,
   const [prompt, setPrompt] = useState("");
   const [camera, setCamera] = useState('{"lens_mm":35,"framing":"medium-wide","movement":"slow push-in"}');
   const [constraints, setConstraints] = useState('{"aspect_ratio":"16:9","frame_rate":24,"preserve_character_identity":true}');
-  const [profileId, setProfileId] = useState("wan22-ti2v-5b-lowvram");
+  const [profileId, setProfileId] = useState("");
+  const [availableProfiles, setAvailableProfiles] = useState<AIProfile[]>([]);
   const [resolution, setResolution] = useState("480x272");
   const [frameCount, setFrameCount] = useState("33");
   const [seed, setSeed] = useState("0");
@@ -85,7 +91,8 @@ export default function AIShotPackagePanel({ projectId, sceneRunId, castMembers,
       request<VideoAsset[]>(`${root}/production/videos`),
       request<ProductionAsset[]>(`${root}/production-assets`),
       request<AudioAsset[]>(`${root}/production/media`),
-    ]).then(([rows, jobRows, refGroups, videoRows, assetRows, audioRows]) => {
+      request<{ profiles: AIProfile[] }>(`/api/ai-production/profiles`).catch(() => ({ profiles: [] })),
+    ]).then(([rows, jobRows, refGroups, videoRows, assetRows, audioRows, profileCatalog]) => {
       if (!alive) return;
       setPackages(rows);
       setJobs(jobRows);
@@ -93,6 +100,9 @@ export default function AIShotPackagePanel({ projectId, sceneRunId, castMembers,
       setVideos(videoRows);
       setProductionAssets(assetRows);
       setAudioAssets(audioRows);
+      setAvailableProfiles(profileCatalog.profiles);
+      const preferred = profileCatalog.profiles.find(profile => profile.is_default) || profileCatalog.profiles[0];
+      if (preferred && !profileCatalog.profiles.some(profile => profile.profile_id === profileId)) setProfileId(preferred.profile_id);
     }).catch(err => {
       if (alive) setError(err instanceof Error ? err.message : "Could not load AI production sources.");
     }).finally(() => { if (alive) setLoading(false); });
@@ -107,6 +117,7 @@ export default function AIShotPackagePanel({ projectId, sceneRunId, castMembers,
       generationConstraints = JSON.parse(constraints) as Record<string, unknown>;
       if (!generationConstraints || Array.isArray(generationConstraints) || typeof generationConstraints !== "object") throw new Error("Generation constraints must be an object.");
       const [width, height] = resolution.split("x").map(Number);
+      if (!profileId || !availableProfiles.some(profile => profile.profile_id === profileId)) throw new Error("Choose a generation profile advertised by a configured AI worker.");
       generationConstraints = { ...generationConstraints, profile_id: profileId, width, height, frame_count: Number(frameCount), seed: Number(seed) };
       if (![width, height, Number(frameCount), Number(seed)].every(Number.isSafeInteger) || Number(seed) < 0 || Number(frameCount) < 1 || Number(frameCount) > 241) throw new Error("Resolution, frame count and seed must be valid whole numbers.");
     } catch (err) {
@@ -201,12 +212,21 @@ export default function AIShotPackagePanel({ projectId, sceneRunId, castMembers,
         <label>Additional generation constraints (JSON)<textarea rows={4} value={constraints} onChange={event => setConstraints(event.target.value)} /></label>
       </div>
       <div className="ai-shot-fields ai-shot-render-controls">
-        <label>Generation profile<select value={profileId} onChange={event => setProfileId(event.target.value)}><option value="wan22-ti2v-5b-lowvram">Wan 2.2 TI2V-5B · low VRAM (RTX 3060 12 GB)</option></select></label>
+        <label>Generation profile<select value={profileId} onChange={event => setProfileId(event.target.value)}>
+          {availableProfiles.length === 0 && <option value="">No worker profiles registered</option>}
+          {availableProfiles.map(profile => <option key={profile.profile_id} value={profile.profile_id}>
+            {profile.name} · {profile.model_name}{profile.available ? "" : " (worker offline)"}
+          </option>)}
+        </select></label>
         <label>Render resolution<select value={resolution} onChange={event => setResolution(event.target.value)}><option value="480x272">480 × 272 · low VRAM</option><option value="640x360">640 × 360 · medium</option><option value="832x480">832 × 480 · higher detail</option></select></label>
         <label>Frame count<select value={frameCount} onChange={event => setFrameCount(event.target.value)}><option value="33">33 · short test</option><option value="49">49 · short shot</option><option value="81">81 · longer shot</option><option value="121">121 · extended shot</option></select></label>
         <label>Seed<input type="number" min="0" value={seed} onChange={event => setSeed(event.target.value)} /></label>
       </div>
-      <p className="muted-note">The selected profile ID and render settings are pinned into the immutable shot package. The GPU worker maps the profile to its locally installed, allowlisted ComfyUI workflow.</p>
+      <p className="muted-note">
+        {availableProfiles.length
+          ? "Profiles are reported by configured AI workers. The selected profile ID and render settings are pinned into the immutable shot package; workflow paths remain private to the worker."
+          : "No AI worker has registered a generation profile yet. Configure and start the AI worker; you can still inspect existing shot packages."}
+      </p>
       <div className="ai-shot-reference-selects">
         <label>Continuity references
           <select multiple value={selectedReferences} onChange={event => setSelectedReferences(Array.from(event.target.selectedOptions, option => option.value))}>
@@ -231,7 +251,7 @@ export default function AIShotPackagePanel({ projectId, sceneRunId, castMembers,
           </select>
         </label>
       </div>
-      <button type="button" className="primary-button" disabled={saving || !shotKey.trim() || !title.trim() || Number(duration) <= 0 || Number(shotOrder) < 1} onClick={createPackage}>
+      <button type="button" className="primary-button" disabled={saving || !profileId || !availableProfiles.some(profile => profile.profile_id === profileId) || !shotKey.trim() || !title.trim() || Number(duration) <= 0 || Number(shotOrder) < 1} onClick={createPackage}>
         <PackagePlus size={13} /> {saving ? "Preparing package…" : "Create immutable shot package"}
       </button>
     </div>}
