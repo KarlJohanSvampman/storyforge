@@ -97,7 +97,7 @@ def validate_workflow_template(workflow: Any, available_reference_ids: set[str] 
         for token in tokens:
             if token in {"{{storyforge.prompt_text}}", "{{storyforge.negative_prompt}}",
                          "{{storyforge.width}}", "{{storyforge.height}}",
-                         "{{storyforge.frames}}", "{{storyforge.seed}}"}:
+                         "{{storyforge.frames}}", "{{storyforge.seed}}", "{{storyforge.fps}}"}:
                 continue
             match = re.fullmatch(r"{{storyforge\.reference:([^{}]+)}}", token)
             if not match:
@@ -128,6 +128,10 @@ def _render_parameters(generation_request: dict) -> dict[str, int]:
             parsed = int(value)
         except (TypeError, ValueError):
             raise ValueError(f"Shot render parameter '{name}' must be an integer.")
+        if isinstance(value, float) and value != parsed:
+            raise ValueError(f"Shot render parameter '{name}' must be an integer.")
+        if isinstance(value, str) and value.strip() != str(parsed):
+            raise ValueError(f"Shot render parameter '{name}' must be an integer.")
         if parsed < minimum or parsed > maximum:
             raise ValueError(f"Shot render parameter '{name}' must be between {minimum} and {maximum}.")
         return parsed
@@ -138,7 +142,8 @@ def _render_parameters(generation_request: dict) -> dict[str, int]:
         raise ValueError("Shot width and height must be multiples of 8 for the configured video workflow.")
     frames = integer("frame_count", 33, 1, 241)
     seed = integer("seed", 0, 0, 2**64 - 1)
-    return {"width": width, "height": height, "frames": frames, "seed": seed}
+    fps = integer("frame_rate", 24, 1, 60)
+    return {"width": width, "height": height, "frames": frames, "seed": seed, "fps": fps}
 
 
 def _reference_ids(value: Any):
