@@ -1830,6 +1830,17 @@ function WorkspaceApp() {
                 {selectedProject.description && <p className="detail-description">{selectedProject.description}</p>}
               </div>
 
+              {storyboard && (selectedProject.current_phase === "storyboard" || selectedProject.current_phase === "production") && (
+                <div className="studio-launch-card" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 16, flexWrap: "wrap", margin: "18px 0 24px", padding: "18px 20px", border: "1px solid #45454f", borderRadius: 12, background: "#19191f" }}>
+                  <div>
+                    <div className="section-kicker">READY TO MAKE THE SCENE?</div>
+                    <strong style={{ display: "block", marginTop: 5 }}>Take your storyboard into Studio</strong>
+                    <p className="muted-note" style={{ margin: "5px 0 0" }}>Stage the scene, direct performances, capture takes and create additional shots.</p>
+                  </div>
+                  <button type="button" className="primary-button" onClick={() => setProjectTab("Studio")}><Clapperboard size={15} /> Open Studio</button>
+                </div>
+              )}
+
               <div className="detail-columns">
                 <div className="detail-panel"><div className="section-kicker">CURRENT STAGE</div><h2>{selectedProject.current_phase === "storyboard" ? "Storyboard" : selectedProject.current_phase === "development" ? "Story development" : selectedProject.current_phase === "production" ? "Production" : selectedProject.current_phase === "published" ? "Published" : "Story contributions"}</h2><p>{selectedProject.current_phase === "storyboard" ? "The narrative has been approved. The project is ready to be broken into scenes and storyboards." : "Contributions remain independent while the group shapes and approves a shared narrative."}</p><span className="stage-pill"><span className="status-dot" /> {selectedProject.current_phase.replace("_", " ").toUpperCase()}</span></div>
                 <div className="detail-panel members-panel"><div className="panel-heading"><div><div className="section-kicker">THE CREATIVE TEAM</div><h2>Members <span>{selectedProject.members.length}</span></h2></div></div>
