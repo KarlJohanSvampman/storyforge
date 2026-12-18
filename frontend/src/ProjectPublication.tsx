@@ -51,14 +51,14 @@ export default function ProjectPublication({ projectId, storyboardId, canPublish
   }
 
   return <section style={{ margin: "30px 0", padding: 22, border: "1px solid #34343b", borderRadius: 12, background: "#151519" }}>
-    <div className="section-kicker">PUBLICATION</div>
-    <h2 style={{ margin: "8px 0" }}>Release editions</h2>
-    <p className="muted-note">Publishing creates a permanent snapshot and automatically generates a 16:9 cover from the master video (or a designed title cover if no frame can be extracted).</p>
+    <div className="section-kicker">FINISHED FILM</div>
+    <h2 style={{ margin: "8px 0" }}>Publish a finished edition</h2>
+    <p className="muted-note">A release is the permanent, shareable edition of your completed film. It captures the selected master, optional trailer, title and synopsis as a snapshot; later edits do not silently change an existing release. A 16:9 cover is generated from the master video, or a designed title cover is used if no frame can be extracted.</p>
     {canPublish && <form onSubmit={publish} style={{ display: "grid", gap: 12, maxWidth: 720, marginTop: 18 }}>
-      <label>Finished master<select required value={masterId} onChange={event => setMasterId(event.target.value)}><option value="">Choose a finished video</option>{videos.map(video => <option key={video.id} value={video.id}>{video.title} · {Math.round(video.duration_ms / 1000)}s</option>)}</select></label>
-      <label>Trailer (optional)<select value={trailerId} onChange={event => setTrailerId(event.target.value)}><option value="">No separate trailer</option>{videos.filter(video => video.id !== masterId).map(video => <option key={video.id} value={video.id}>{video.title} · {Math.round(video.duration_ms / 1000)}s</option>)}</select></label>
-      <label>Release title<input maxLength={240} value={title} onChange={event => setTitle(event.target.value)} placeholder="Defaults to the project title" /></label>
-      <label>Synopsis<textarea rows={3} maxLength={20000} value={synopsis} onChange={event => setSynopsis(event.target.value)} placeholder="A short public description" /></label>
+      <label>Film master<select required value={masterId} onChange={event => setMasterId(event.target.value)}><option value="">Choose a finished video</option>{videos.map(video => <option key={video.id} value={video.id}>{video.title} · {Math.round(video.duration_ms / 1000)}s</option>)}</select></label>
+      <label>Trailer cut (optional)<select value={trailerId} onChange={event => setTrailerId(event.target.value)}><option value="">No separate trailer</option>{videos.filter(video => video.id !== masterId).map(video => <option key={video.id} value={video.id}>{video.title} · {Math.round(video.duration_ms / 1000)}s</option>)}</select></label>
+      <label>Edition title<input maxLength={240} value={title} onChange={event => setTitle(event.target.value)} placeholder="Defaults to the project title" /></label>
+      <label>Release synopsis<textarea rows={3} maxLength={20000} value={synopsis} onChange={event => setSynopsis(event.target.value)} placeholder="A short public description" /></label>
       <button className="primary-button" disabled={busy || !masterId}>{busy ? "Publishing…" : "Publish immutable release"}</button>
     </form>}
     {error && <p role="alert" style={{ color: "#e49a8e" }}>{error}</p>}
@@ -68,7 +68,7 @@ export default function ProjectPublication({ projectId, storyboardId, canPublish
         <p className="muted-note">{release.visibility} · {new Date(release.published_at).toLocaleString()}</p>
         {release.visibility === "private" ? <small>Private — visible to project members only.</small> : <a href={`/releases/${release.slug}`} target="_blank" rel="noreferrer">Open permanent release page ↗</a>}
       </article>)}
-      {releases.length === 0 && <p className="muted-note">No releases published yet.</p>}
+      {releases.length === 0 && <p className="muted-note">No finished editions have been published yet.</p>}
     </div>
   </section>;
 }
