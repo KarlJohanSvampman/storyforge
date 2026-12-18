@@ -107,9 +107,9 @@ export default function ProjectShowcaseSettings({ projectId, canManage }: { proj
   if (!canManage) return null;
 
   return <section style={{ margin: "30px 0", padding: 22, border: "1px solid #34343b", borderRadius: 12, background: "#151519" }}>
-    <div className="section-kicker">THE STORYFORGE GALLERY</div>
-    <h2 style={{ margin: "8px 0" }}>Public project profile</h2>
-    <p className="muted-note">Publish the idea before a finished film exists. Choose the trailers and still frames that represent it; the public profile and idea feedback remain separate from finished-release pages.</p>
+    <div className="section-kicker">PROJECT PRESENCE</div>
+    <h2 style={{ margin: "8px 0" }}>Project profile & gallery</h2>
+    <p className="muted-note">This is the public-facing page for the project as it develops: its premise, selected trailer previews, screenshots and audience feedback. It can be shared before the film is finished. Publishing a permanent finished-film edition is a separate step below.</p>
     <form onSubmit={save} style={{ display: "grid", gap: 14, maxWidth: 820, marginTop: 18 }}>
       <label>Profile visibility<select style={fieldStyle} value={visibility} onChange={event => setVisibility(event.target.value as ShowcaseSettings["visibility"])}>
         <option value="private">Private — only project members can manage it</option>
@@ -120,8 +120,8 @@ export default function ProjectShowcaseSettings({ projectId, canManage }: { proj
       <label>Public synopsis<textarea style={fieldStyle} rows={5} maxLength={20000} value={synopsis} onChange={event => setSynopsis(event.target.value)} placeholder="Describe the idea you want visitors to discover…" /></label>
 
       <div>
-        <h3 style={{ marginBottom: 6 }}>Featured trailer versions</h3>
-        <p className="muted-note">Select up to eight completed MP4 renders. Visitors can watch each selected version and review it independently.</p>
+        <h3 style={{ marginBottom: 6 }}>Featured previews</h3>
+        <p className="muted-note">Select up to eight completed video renders to feature on the project profile. These are previews; they do not create or replace a permanent finished-film release.</p>
         {videos.length === 0 ? <p className="muted-note">No completed video assets are available yet. You can still publish the idea profile.</p> : videos.map(video =>
           <label key={video.id} style={{ display: "flex", gap: 10, alignItems: "center", padding: "8px 0", borderTop: "1px solid #303037" }}>
             <input type="checkbox" checked={selected.includes(video.id)} onChange={() => toggleTrailer(video.id)} disabled={!selected.includes(video.id) && selected.length >= 8} />
@@ -149,7 +149,7 @@ export default function ProjectShowcaseSettings({ projectId, canManage }: { proj
     </form>
     <div style={{ borderTop: "1px solid #303037", marginTop: 24, paddingTop: 18 }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
-        <div><h3 style={{ margin: "4px 0" }}>Review moderation</h3><p className="muted-note">Review audience reports and restore or hide reviews. Three distinct reports automatically hide a review pending your decision.</p></div>
+        <div><h3 style={{ margin: "4px 0" }}>Audience feedback moderation</h3><p className="muted-note">Review audience reports and restore or hide reviews. Three distinct reports automatically hide a review pending your decision.</p></div>
         <button type="button" className="quiet-button" disabled={moderationBusy} onClick={loadModeration}>{moderationBusy ? "Loading…" : "Load reported reviews"}</button>
       </div>
       <div style={{ borderTop: "1px solid #303037", marginTop: 24, paddingTop: 18 }}>
