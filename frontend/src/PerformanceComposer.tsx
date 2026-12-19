@@ -83,7 +83,7 @@ export default function PerformanceComposer({projectId,sceneRunId,castMembers,pr
    <div className="performance-optional-content">
   <VoiceBooth projectId={projectId} editable={editable} characterLabel={castMembers.find(member=>member.id===castId)?.character_name_snapshot||castMembers.find(member=>member.id===castId)?.character_name||"selected character"} onSaved={asset=>{setVoiceAssets(current=>[asset,...current.filter(item=>item.id!==asset.id)]);setVoiceAssetId(asset.id);setNotice("Voice recording linked. Set its scene offset and save the synchronized composition.");}}/>
     <div className="performance-composer-grid">
-   <label>Screenplay dialogue line (optional)<select value={dialogueElementId} onChange={e=>setDialogueElementId(e.target.value)}><option value="">No screenplay line linked</option>{actorDialogueLines.map(line=><option key={line.id} value={line.id}>{line.character_name_snapshot||"Character"} · {line.content.slice(0,90)} · Script r{line.script_revision_number}</option>)}</select></label>
+   <label>Screenplay dialogue line (optional)<select value={dialogueElementId} onChange={e=>setDialogueElementId(e.target.value)}><option value="">No screenplay line linked</option>{characterDialogueLines.map(line=><option key={line.id} value={line.id}>{line.character_name_snapshot||"Character"} · {line.content.slice(0,90)} · Script r{line.script_revision_number}</option>)}</select></label>
    <label>Voice recording (optional)<select value={voiceAssetId} onChange={e=>setVoiceAssetId(e.target.value)}><option value="">No voice recording linked</option>{voiceAssets.map(asset=><option key={asset.id} value={asset.id}>{asset.title} · {ms(asset.duration_ms)}</option>)}</select></label>
     </div>
    </div>
