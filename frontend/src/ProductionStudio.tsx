@@ -159,8 +159,8 @@ export default function ProductionStudio({ projectId, phase, scenes, members, cu
   }, [projectId]);
 
   const selectedRun = runs.find(item => item.id === selectedRunId) || null;
-  const performanceCharacter = selectedRun?.cast_members.find(member => member.id === performanceActorId) || selectedRun?.cast_members[0] || null;
-  useEffect(() => { setPerformanceActorId(current => selectedRun?.cast_members.some(member => member.id === current) ? current : selectedRun?.cast_members[0]?.id || ""); }, [selectedRunId, selectedRun?.cast_members]);
+  const performanceCharacter = selectedRun?.cast_members.find(member => member.id === performanceCharacterId) || selectedRun?.cast_members[0] || null;
+  useEffect(() => { setPerformanceCharacterId(current => selectedRun?.cast_members.some(member => member.id === current) ? current : selectedRun?.cast_members[0]?.id || ""); }, [selectedRunId, selectedRun?.cast_members]);
   const selectedTake = takes.find(item => item.id === selectedTakeId) || null;
   const takeRun = selectedTake ? runs.find(item => item.id === selectedTake.scene_run_id) || null : null;
   const replayEventTypes = [...new Set(replayData?.events.map(event => event.event_type) ?? [])].sort();
@@ -336,7 +336,7 @@ export default function ProductionStudio({ projectId, phase, scenes, members, cu
       const created = await api<Take>(`${root(projectId)}/scene-runs/${selectedRun.id}/takes`, {
         method: "POST", body: JSON.stringify({
           title: takeTitle, camera_snapshot: { preset: cameraPreset },
-          state_snapshot: { cast_members: selectedRun.cast_members.map(item => ({ instance_id: item.id, actor: item.actor_name_snapshot, character: item.character_name_snapshot })) },
+          state_snapshot: { cast_members: selectedRun.cast_members.map(item => ({ instance_id: item.id, character: item.character_name_snapshot })) },
         }),
       });
       await refresh(); setSelectedTakeId(created.id);
@@ -641,14 +641,14 @@ export default function ProductionStudio({ projectId, phase, scenes, members, cu
       <details className="production-tool-disclosure production-capture-tools">
         <summary><strong>Capture tools</strong><span>Record body and facial performances, or test tracking before a take.</span></summary>
         <div className="production-capture-tools-grid">
-          <section><div className="section-kicker">BODY PERFORMANCE</div><MotionCaptureSetup projectId={projectId} sceneRunId={selectedRun.id} castMembers={selectedRun.cast_members} productionAssets={productionAssets} selectedCastMemberId={performanceActor?.id || ""} onSelectedCastMemberChange={setPerformanceActorId} /></section>
-          <section><div className="section-kicker">LIVE BODY TEST · NO RECORDING</div><BodyMotionTestPanel castMembers={selectedRun.cast_members} productionAssets={productionAssets} selectedCastMemberId={performanceActor?.id || ""} onSelectedCastMemberChange={setPerformanceActorId} /></section>
-          <section><div className="section-kicker">FACIAL PERFORMANCE</div><FaceCapturePanel projectId={projectId} sceneRunId={selectedRun.id} castMembers={selectedRun.cast_members} productionAssets={productionAssets} selectedCastMemberId={performanceActor?.id || ""} onSelectedCastMemberChange={setPerformanceActorId} /></section>
+          <section><div className="section-kicker">BODY PERFORMANCE</div><MotionCaptureSetup projectId={projectId} sceneRunId={selectedRun.id} castMembers={selectedRun.cast_members} productionAssets={productionAssets} selectedCastMemberId={performanceActor?.id || ""} onSelectedCastMemberChange={setPerformanceCharacterId} /></section>
+          <section><div className="section-kicker">LIVE BODY TEST · NO RECORDING</div><BodyMotionTestPanel castMembers={selectedRun.cast_members} productionAssets={productionAssets} selectedCastMemberId={performanceActor?.id || ""} onSelectedCastMemberChange={setPerformanceCharacterId} /></section>
+          <section><div className="section-kicker">FACIAL PERFORMANCE</div><FaceCapturePanel projectId={projectId} sceneRunId={selectedRun.id} castMembers={selectedRun.cast_members} productionAssets={productionAssets} selectedCastMemberId={performanceActor?.id || ""} onSelectedCastMemberChange={setPerformanceCharacterId} /></section>
         </div>
       </details>
       <section className="production-performance-compose">
         <div className="production-step-heading"><span>01</span><div><strong>Compose character performance</strong><small>Choose finalized body and face takes, link voice or dialogue, then synchronize them on the scene timeline.</small></div></div>
-        <PerformanceComposer projectId={projectId} sceneRunId={selectedRun.id} castMembers={selectedRun.cast_members} productionAssets={productionAssets} editable={writable} selectedCastMemberId={performanceActor?.id || ""} onSelectedCastMemberChange={setPerformanceActorId} />
+        <PerformanceComposer projectId={projectId} sceneRunId={selectedRun.id} castMembers={selectedRun.cast_members} productionAssets={productionAssets} editable={writable} selectedCastMemberId={performanceActor?.id || ""} onSelectedCastMemberChange={setPerformanceCharacterId} />
       </section>
     </div>}
 
