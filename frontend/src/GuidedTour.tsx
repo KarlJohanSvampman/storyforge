@@ -69,14 +69,15 @@ export default function GuidedTour({ context }: Props) {
     if (!active || !step) return;
     const element = document.querySelector(step.target);
     if (!element) { setRect(null); return; }
-    element.scrollIntoView({ behavior: "smooth", block: "center", inline: "nearest" });
     const bounds = element.getBoundingClientRect();
-    setRect(bounds);
+    setRect(bounds.width > 0 && bounds.height > 0 ? bounds : null);
   }, [active, step]);
 
   useEffect(() => {
     if (!active) return;
-    const timer = window.setTimeout(updateRect, 80);
+    const element = document.querySelector(step.target);
+    element?.scrollIntoView({ behavior: "smooth", block: "center", inline: "nearest" });
+    const timer = window.setTimeout(updateRect, 280);
     const onChange = () => updateRect();
     window.addEventListener("resize", onChange);
     window.addEventListener("scroll", onChange, true);
@@ -86,6 +87,13 @@ export default function GuidedTour({ context }: Props) {
       window.removeEventListener("scroll", onChange, true);
     };
   }, [active, updateRect]);
+
+  useEffect(() => {
+    if (!active) return;
+    const onKeyDown = (event: KeyboardEvent) => { if (event.key === "Escape") setActive(false); };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [active]);
 
   const start = () => { closeWelcome(); setStepIndex(0); setActive(true); };
   const finish = () => { setActive(false); setRect(null); };
