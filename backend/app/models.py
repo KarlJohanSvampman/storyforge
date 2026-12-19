@@ -339,6 +339,7 @@ class ProjectCharacter(Base):
         CheckConstraint("status IN ('active', 'archived')", name="ck_project_characters_status"),
         CheckConstraint("controller_type IN ('user', 'ai_agent', 'script_engine', 'system')", name="ck_project_characters_controller"),
         CheckConstraint("control_mode IN ('direct', 'command', 'assisted', 'autonomous', 'scripted')", name="ck_project_characters_control_mode"),
+        UniqueConstraint("project_id", "source_project_id", "source_character_id", name="uq_project_characters_import_source"),
     )
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
     project_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("projects.id", ondelete="CASCADE"), nullable=False, index=True)
