@@ -333,10 +333,12 @@ class ProjectPhaseTransition(Base):
 
 
 class ProjectCharacter(Base):
-    """A reusable story character identity within one project, not an actor/casting record."""
+    """The project's character identity and default performance role."""
     __tablename__ = "project_characters"
     __table_args__ = (
         CheckConstraint("status IN ('active', 'archived')", name="ck_project_characters_status"),
+        CheckConstraint("controller_type IN ('user', 'ai_agent', 'script_engine', 'system')", name="ck_project_characters_controller"),
+        CheckConstraint("control_mode IN ('direct', 'command', 'assisted', 'autonomous', 'scripted')", name="ck_project_characters_control_mode"),
     )
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
     project_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("projects.id", ondelete="CASCADE"), nullable=False, index=True)
@@ -344,6 +346,12 @@ class ProjectCharacter(Base):
     description: Mapped[str] = mapped_column(Text, default="", nullable=False)
     visual_description: Mapped[str] = mapped_column(Text, default="", nullable=False)
     personality_notes: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    controller_type: Mapped[str] = mapped_column(String(30), default="ai_agent", nullable=False)
+    controller_user_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, ForeignKey("users.id", ondelete="RESTRICT"), nullable=True)
+    control_mode: Mapped[str] = mapped_column(String(20), default="autonomous", nullable=False)
+    control_settings: Mapped[dict] = mapped_column(JSON, default=dict, nullable=False)
+    source_project_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, nullable=True)
+    source_character_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, nullable=True)
     status: Mapped[str] = mapped_column(String(20), default="active", nullable=False)
     created_by_user_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("users.id", ondelete="RESTRICT"), nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
@@ -877,8 +885,8 @@ class CastMemberInstance(Base):
     )
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
     scene_run_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("scene_runs.id", ondelete="CASCADE"), nullable=False, index=True)
-    casting_assignment_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("casting_assignments.id", ondelete="RESTRICT"), nullable=False)
-    actor_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("actors.id", ondelete="RESTRICT"), nullable=False)
+    casting_assignment_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, ForeignKey("casting_assignments.id", ondelete="RESTRICT"), nullable=True)
+    actor_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, ForeignKey("actors.id", ondelete="RESTRICT"), nullable=True)
     character_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("project_characters.id", ondelete="RESTRICT"), nullable=False)
     actor_name_snapshot: Mapped[str] = mapped_column(String(160), nullable=False)
     character_name_snapshot: Mapped[str] = mapped_column(String(160), nullable=False)
