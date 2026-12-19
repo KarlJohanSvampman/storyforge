@@ -24,7 +24,7 @@ type TrackingState = {
   tracking: boolean;
 };
 type Calibration = { origin: Vec3; yaw: number };
-type CaptureCastMember = { id: string; character_id?: string; character_name_snapshot: string };
+type CaptureCastMember = { id: string; character_id?: string; character_name_snapshot: string; role_label_snapshot?: string };
 type MappedPoint = { x: number; y: number; z: number };
 type CaptureSample = { timestamp_ms: number; head: Vec3 | null; head_orientation: Quaternion | null; left_wrist: Vec3 | null; right_wrist: Vec3 | null; skeleton?: CanonicalSkeleton };
 type CaptureTake = { id: string; take_number: number; title: string; status: string; duration_ms: number | null; sample_count: number };
@@ -637,7 +637,7 @@ export default function MotionCaptureSetup({ projectId, sceneRunId, castMembers,
         <span className="muted-note">{supported === null ? "Checking WebXR support…" : supported ? status : "Immersive WebXR is not available here."}</span>
       </div>
       {error && <div className="casting-alert error">{error}</div>}
-      <label className="motion-capture-actor-select">Character<select value={activeCastMemberId} onChange={event => selectCastMember(event.target.value)}><option value="">Choose a character…</option>{castMembers.map(member => <option key={member.id} value={member.id}>{member.character_name_snapshot}</option>)}</select></label>
+      <label className="motion-capture-actor-select">Character<select value={activeCastMemberId} onChange={event => selectCastMember(event.target.value)}><option value="">Choose a character…</option>{castMembers.map(member => <option key={member.id} value={member.id}>{member.character_name_snapshot}{member.role_label_snapshot ? ` · ${member.role_label_snapshot}` : ""}</option>)}</select></label>
       <div className="motion-capture-calibration-actions"><button type="button" className="secondary-button" onClick={calibrate} disabled={!tracking.head || !activeCastMemberId}>Calibrate zone from current position</button><button type="button" className="quiet-button" onClick={() => { calibrationRef.current = null; if (activeCastMemberId) delete calibrationsByCastMemberRef.current[activeCastMemberId]; setCalibrated(false); zoneGroupRef.current?.position.set(0, 0, 0); zoneGroupRef.current?.rotation.set(0, 0, 0); }}>Reset calibration</button><span className="muted-note">{calibrated ? "Calibrated to character-facing direction" : "Calibration required before measuring boundaries"}</span></div>
       <div className="motion-capture-dimensions">
         <label>Physical width (m)<input type="number" min="1" max="8" step="0.1" value={physicalWidth} onChange={event => setPhysicalWidth(Math.max(1, Math.min(8, Number(event.target.value) || 1)))} /></label>
