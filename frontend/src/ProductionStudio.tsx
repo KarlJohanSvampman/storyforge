@@ -641,14 +641,14 @@ export default function ProductionStudio({ projectId, phase, scenes, members, cu
       <details className="production-tool-disclosure production-capture-tools">
         <summary><strong>Capture tools</strong><span>Record body and facial performances, or test tracking before a take.</span></summary>
         <div className="production-capture-tools-grid">
-          <section><div className="section-kicker">BODY PERFORMANCE</div><MotionCaptureSetup projectId={projectId} sceneRunId={selectedRun.id} castMembers={selectedRun.cast_members} productionAssets={productionAssets} selectedCastMemberId={performanceActor?.id || ""} onSelectedCastMemberChange={setPerformanceCharacterId} /></section>
-          <section><div className="section-kicker">LIVE BODY TEST · NO RECORDING</div><BodyMotionTestPanel castMembers={selectedRun.cast_members} productionAssets={productionAssets} selectedCastMemberId={performanceActor?.id || ""} onSelectedCastMemberChange={setPerformanceCharacterId} /></section>
-          <section><div className="section-kicker">FACIAL PERFORMANCE</div><FaceCapturePanel projectId={projectId} sceneRunId={selectedRun.id} castMembers={selectedRun.cast_members} productionAssets={productionAssets} selectedCastMemberId={performanceActor?.id || ""} onSelectedCastMemberChange={setPerformanceCharacterId} /></section>
+          <section><div className="section-kicker">BODY PERFORMANCE</div><MotionCaptureSetup projectId={projectId} sceneRunId={selectedRun.id} castMembers={selectedRun.cast_members} productionAssets={productionAssets} selectedCastMemberId={performanceCharacter?.id || ""} onSelectedCastMemberChange={setPerformanceCharacterId} /></section>
+          <section><div className="section-kicker">LIVE BODY TEST · NO RECORDING</div><BodyMotionTestPanel castMembers={selectedRun.cast_members} productionAssets={productionAssets} selectedCastMemberId={performanceCharacter?.id || ""} onSelectedCastMemberChange={setPerformanceCharacterId} /></section>
+          <section><div className="section-kicker">FACIAL PERFORMANCE</div><FaceCapturePanel projectId={projectId} sceneRunId={selectedRun.id} castMembers={selectedRun.cast_members} productionAssets={productionAssets} selectedCastMemberId={performanceCharacter?.id || ""} onSelectedCastMemberChange={setPerformanceCharacterId} /></section>
         </div>
       </details>
       <section className="production-performance-compose">
         <div className="production-step-heading"><span>01</span><div><strong>Compose character performance</strong><small>Choose finalized body and face takes, link voice or dialogue, then synchronize them on the scene timeline.</small></div></div>
-        <PerformanceComposer projectId={projectId} sceneRunId={selectedRun.id} castMembers={selectedRun.cast_members} productionAssets={productionAssets} editable={writable} selectedCastMemberId={performanceActor?.id || ""} onSelectedCastMemberChange={setPerformanceCharacterId} />
+        <PerformanceComposer projectId={projectId} sceneRunId={selectedRun.id} castMembers={selectedRun.cast_members} productionAssets={productionAssets} editable={writable} selectedCastMemberId={performanceCharacter?.id || ""} onSelectedCastMemberChange={setPerformanceCharacterId} />
       </section>
     </div>}
 
