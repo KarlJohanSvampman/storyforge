@@ -481,7 +481,7 @@ class StoryboardScene(Base):
 
 
 class SceneCharacterAssignment(Base):
-    """Many-to-many scene participation; this does not cast or hire an actor."""
+    """Assigns a project character to a scene and defines that scene-specific role."""
     __tablename__ = "scene_character_assignments"
     __table_args__ = (
         UniqueConstraint("scene_id", "character_id", name="uq_scene_character_assignments_pair"),
@@ -808,7 +808,7 @@ class Actor(Base):
 
 
 class ProjectPerformanceSettings(Base):
-    """Project-level controller defaults and casting constraints."""
+    """Legacy project defaults retained for migration and historical compatibility."""
     __tablename__ = "project_performance_settings"
     __table_args__ = (
         UniqueConstraint("project_id", name="uq_project_performance_settings_project"),
