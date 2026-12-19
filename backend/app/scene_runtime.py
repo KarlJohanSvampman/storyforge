@@ -4,7 +4,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from .models import (
-    Actor, CastMemberInstance, CastingAssignment, ControllerAssignmentEvent, Project, ProjectCharacter, ProjectExtra, ProjectLocation, SceneCharacterAssignment,
+    CastMemberInstance, ControllerAssignmentEvent, Project, ProjectCharacter, ProjectExtra, ProjectLocation, ProjectMembership, SceneCharacterAssignment,
     SceneRun, Storyboard, StoryboardScene,
 )
 from .projects import CurrentUser, DbSession, _membership, _project_or_404
@@ -68,15 +68,6 @@ def create_scene_run(project_id: uuid.UUID, payload: SceneRunCreate, db: DbSessi
         select(SceneCharacterAssignment.character_id)
         .where(SceneCharacterAssignment.scene_id == scene.id)
     ).all()
-    assignments = db.scalars(
-        select(CastingAssignment).where(
-            CastingAssignment.project_id == project_id,
-            CastingAssignment.character_id.in_(participant_ids) if participant_ids else False,
-            CastingAssignment.status == "active",
-        )
-    ).all() if participant_ids else []
-    assignment_by_character = {item.character_id: item for item in assignments}
-
     location = db.get(ProjectLocation, scene.location_id) if scene.location_id else None
     run = SceneRun(
         project_id=project_id, storyboard_id=storyboard.id, scene_id=scene.id,
@@ -108,22 +99,28 @@ def create_scene_run(project_id: uuid.UUID, payload: SceneRunCreate, db: DbSessi
     db.flush()
 
     for character_id in participant_ids:
-        assignment = assignment_by_character.get(character_id)
-        if assignment is None:
-            continue
-        actor = db.get(Actor, assignment.actor_id)
         character = db.get(ProjectCharacter, character_id)
-        if actor is None or character is None:
+        if character is None:
             continue
+        controller_type = character.controller_type
+        controller_user_id = character.controller_user_id
+        if controller_type == "user":
+            active_member = db.scalar(select(ProjectMembership.id).where(
+                ProjectMembership.project_id == project_id,
+                ProjectMembership.user_id == controller_user_id,
+                ProjectMembership.status == "active",
+            )) if controller_user_id else None
+            if not active_member:
+                controller_type, controller_user_id = "ai_agent", None
         instance = CastMemberInstance(
-            scene_run_id=run.id, casting_assignment_id=assignment.id,
-            actor_id=actor.id, character_id=character.id,
-            actor_name_snapshot=actor.display_name, character_name_snapshot=character.name,
-            role_label_snapshot=assignment.role_label,
-            controller_type=assignment.controller_type,
-            controller_user_id=assignment.controller_user_id,
-            control_mode=assignment.control_mode,
-            control_settings=assignment.control_settings or {},
+            scene_run_id=run.id, casting_assignment_id=None, actor_id=None,
+            character_id=character.id,
+            actor_name_snapshot=character.name, character_name_snapshot=character.name,
+            role_label_snapshot="Character",
+            controller_type=controller_type,
+            controller_user_id=controller_user_id,
+            control_mode=character.control_mode,
+            control_settings=character.control_settings or {},
             authority_epoch=1,
         )
         db.add(instance)
@@ -131,8 +128,8 @@ def create_scene_run(project_id: uuid.UUID, payload: SceneRunCreate, db: DbSessi
         db.add(ControllerAssignmentEvent(
             scene_run_id=run.id, cast_member_instance_id=instance.id,
             authority_epoch=1, previous_controller_type=None,
-            previous_controller_user_id=None, new_controller_type=assignment.controller_type,
-            new_controller_user_id=assignment.controller_user_id,
+            previous_controller_user_id=None, new_controller_type=controller_type,
+            new_controller_user_id=controller_user_id,
             reason="scene_run_initialized", changed_by_user_id=user.id,
         ))
     db.commit()
