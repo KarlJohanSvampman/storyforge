@@ -64,10 +64,11 @@ def create_scene_run(project_id: uuid.UUID, payload: SceneRunCreate, db: DbSessi
     if scene is None:
         raise HTTPException(status_code=404, detail="Scene not found in the current storyboard.")
 
-    participant_ids = db.scalars(
-        select(SceneCharacterAssignment.character_id)
-        .where(SceneCharacterAssignment.scene_id == scene.id)
+    scene_participants = db.scalars(
+        select(SceneCharacterAssignment).where(SceneCharacterAssignment.scene_id == scene.id)
     ).all()
+    participant_ids = [item.character_id for item in scene_participants]
+    role_by_character = {item.character_id: item.role_label for item in scene_participants}
     location = db.get(ProjectLocation, scene.location_id) if scene.location_id else None
     run = SceneRun(
         project_id=project_id, storyboard_id=storyboard.id, scene_id=scene.id,
@@ -116,7 +117,7 @@ def create_scene_run(project_id: uuid.UUID, payload: SceneRunCreate, db: DbSessi
             scene_run_id=run.id, casting_assignment_id=None, actor_id=None,
             character_id=character.id,
             actor_name_snapshot=character.name, character_name_snapshot=character.name,
-            role_label_snapshot="Character",
+            role_label_snapshot=role_by_character.get(character_id) or "Character",
             controller_type=controller_type,
             controller_user_id=controller_user_id,
             control_mode=character.control_mode,
