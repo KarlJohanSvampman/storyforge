@@ -8,7 +8,8 @@ from app.database import SessionLocal
 from app.main import app
 from app.models import (
     CharacterReferenceAsset, CharacterVisualProfileReference, CharacterVisualProfileRevision,
-    NarrativeDraft, NarrativeDraftVersion, Project, ProjectCharacter, Storyboard,
+    NarrativeDraft, NarrativeDraftVersion, ProductionAsset, ProductionAssetBinding,
+    ProductionAssetFacialRigProfile, ProductionAssetRigProfile, Project, ProjectCharacter, Storyboard,
 )
 
 
@@ -58,6 +59,9 @@ def test_character_import_copies_identity_and_visual_references(tmp_path: Path, 
     source_path = tmp_path / source_key
     source_path.parent.mkdir(parents=True, exist_ok=True)
     source_path.write_bytes(b"fake-image-content")
+    model_key = f"{source_project_id}/character.glb"
+    model_path = tmp_path / model_key
+    model_path.write_bytes(b"fake-glb-model")
 
     with SessionLocal() as db:
         profile = CharacterVisualProfileRevision(
@@ -80,6 +84,29 @@ def test_character_import_copies_identity_and_visual_references(tmp_path: Path, 
         db.add(CharacterVisualProfileReference(
             revision_id=profile.id, asset_id=reference.id,
             usage_role="identity_portrait", order_index=0, notes="Main reference",
+        ))
+        model = ProductionAsset(
+            project_id=uuid.UUID(source_project_id), asset_kind="character", name="Mara model",
+            description="Character model", original_filename="character.glb", file_format="glb",
+            content_type="model/gltf-binary", size_bytes=len(b"fake-glb-model"), sha256="b" * 64,
+            storage_key=model_key, version=1, gltf_version="2.0", metadata_json={"has_skins": True},
+            status="active", created_by_user_id=owner_id,
+        )
+        db.add(model)
+        db.flush()
+        db.add(ProductionAssetBinding(
+            project_id=uuid.UUID(source_project_id), asset_id=model.id, target_type="character",
+            target_id=uuid.UUID(source_character_id),
+            transform_json={"position": [1, 0, 0], "rotation": [0, 0, 0], "scale": [1, 1, 1]},
+            updated_by_user_id=owner_id,
+        ))
+        db.add(ProductionAssetRigProfile(
+            asset_id=model.id, revision=1, rig_signature="body-rig",
+            profile_json={"root": "Hips"}, updated_by_user_id=owner_id,
+        ))
+        db.add(ProductionAssetFacialRigProfile(
+            asset_id=model.id, revision=1, rig_signature="face-rig",
+            profile_json={"jaw": "Jaw"}, updated_by_user_id=owner_id,
         ))
         db.commit()
 
@@ -111,6 +138,17 @@ def test_character_import_copies_identity_and_visual_references(tmp_path: Path, 
             CharacterVisualProfileReference.revision_id == copied_profile.id,
         ))
         assert copied_link is not None and copied_link.asset_id == copied_reference.id
+        copied_binding = db.scalar(select(ProductionAssetBinding).where(
+            ProductionAssetBinding.project_id == uuid.UUID(target_project_id),
+            ProductionAssetBinding.target_id == uuid.UUID(imported["id"]),
+            ProductionAssetBinding.target_type == "character",
+        ))
+        assert copied_binding is not None
+        copied_model = db.get(ProductionAsset, copied_binding.asset_id)
+        assert copied_model is not None and copied_model.project_id == uuid.UUID(target_project_id)
+        assert (tmp_path / copied_model.storage_key).read_bytes() == b"fake-glb-model"
+        assert db.scalar(select(ProductionAssetRigProfile).where(ProductionAssetRigProfile.asset_id == copied_model.id)) is not None
+        assert db.scalar(select(ProductionAssetFacialRigProfile).where(ProductionAssetFacialRigProfile.asset_id == copied_model.id)) is not None
 
     duplicate = client.post(
         f"/api/projects/{target_project_id}/storyboard/characters/import",
