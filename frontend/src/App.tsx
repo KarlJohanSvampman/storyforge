@@ -1781,7 +1781,7 @@ function WorkspaceApp() {
           )}
 
           {view === "projects" && (
-            <section className="workspace-view">
+            <section className="workspace-view" data-tour="projects-content">
               <div className="view-heading">
                 <div><div className="section-kicker">YOUR CREATIVE WORKSPACE</div><h1>My <em>projects.</em></h1><p>Stories you're creating, developing and bringing to life.</p></div>
                 <button className="primary-button" onClick={() => { setShowCreate(!showCreate); setError(""); }}><Plus size={17} /> New project</button>
@@ -2974,9 +2974,9 @@ function WorkspaceApp() {
               )}
 
               {projectTab === "Release" && <>
-              <ProjectCredits projectId={selectedProject.id} />
-              {storyboard && selectedProject.current_phase === "production" && <ProjectPublication projectId={selectedProject.id} storyboardId={storyboard.id} canPublish={myMembership?.role === "owner"} />}
-              <ProjectShowcaseSettings projectId={selectedProject.id} canManage={myMembership?.role === "owner"} />
+              <div data-tour="release-workspace"><ProjectCredits projectId={selectedProject.id} />
+              {storyboard && selectedProject.current_phase === "production" && <ProjectPublication projectId={selectedProject.id} storyboardId={storyboard.id} canPublish={myMembership?.role === "owner"} />}</div>
+              <div data-tour="profile-workspace"><ProjectShowcaseSettings projectId={selectedProject.id} canManage={myMembership?.role === "owner"} /></div>
 
               </>}
 
