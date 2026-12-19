@@ -6,7 +6,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from .models import (
-    CastMemberInstance, CastingAssignment, ControllerAssignmentEvent, PossessionLease,
+    CastMemberInstance, ControllerAssignmentEvent, PossessionLease,
     Project, ProjectCharacter, ProjectMembership, ProjectPhaseTransition,
     SceneCharacterAssignment, SceneRun, Storyboard, StoryboardScene,
 )
