@@ -75,6 +75,14 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    connection = op.get_bind()
+    null_legacy_links = connection.execute(sa.text(
+        "SELECT COUNT(*) FROM cast_member_instances WHERE actor_id IS NULL OR casting_assignment_id IS NULL"
+    )).scalar_one()
+    if null_legacy_links:
+        raise RuntimeError(
+            "Cannot downgrade character-first scene runs: new character instances have no legacy actor/casting links."
+        )
     op.alter_column("cast_member_instances", "actor_id", existing_type=sa.Uuid(), nullable=False)
     op.alter_column("cast_member_instances", "casting_assignment_id", existing_type=sa.Uuid(), nullable=False)
     op.drop_constraint("uq_project_characters_import_source", "project_characters", type_="unique")
