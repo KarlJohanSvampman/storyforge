@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { CircleHelp, ChevronLeft, ChevronRight, X } from "lucide-react";
 
-type TourStep = { target: string; title: string; body: string; action?: string };
+type TourStep = { target: string; title: string; body: string; activate?: string };
 
 type Props = { context: string };
 
@@ -32,7 +32,9 @@ const tours: Record<string, TourStep[]> = {
     { target: '[data-tour="project-tabs"]', title: "Studio", body: "Studio is the filming workspace. Set up a scene, capture performances and prepare AI-generated shots." },
     { target: '[data-tour="studio-tabs"]', title: "Three filming steps", body: "Stage the scene first, capture performances next, then prepare any replacement or supplementary shots." },
     { target: '[data-tour="studio-guidance"]', title: "Contextual help", body: "This short guide changes with the selected Studio step and explains what to do next." },
-    { target: '[data-tour="studio-workspace"]', title: "Work on the scene", body: "Choose the current scene and use the tools below to stage cast, record takes or prepare generated footage." },
+    { target: '[data-tour="studio-workspace"]', title: "Stage the scene", body: "Choose a storyboard scene, arrange the set and place the cast before filming." },
+    { target: '[data-tour="studio-workspace"]', title: "Capture performances", body: "Switch to Capture to test body and face tracking, record takes and review the performances.", activate: '[data-tour="studio-tabs"] button:nth-child(2)' },
+    { target: '[data-tour="studio-workspace"]', title: "Generate additional shots", body: "Switch to Generate shots to prepare AI footage from the scene and its approved visual references. Generated shots remain subject to review.", activate: '[data-tour="studio-tabs"] button:nth-child(3)' },
   ],
   "project:Post-production": [
     { target: '[data-tour="project-tabs"]', title: "Post-production", body: "Bring selected performances and approved generated shots together into your film." },
@@ -75,9 +77,12 @@ export default function GuidedTour({ context }: Props) {
 
   useEffect(() => {
     if (!active) return;
-    const element = document.querySelector(step.target);
-    element?.scrollIntoView({ behavior: "smooth", block: "center", inline: "nearest" });
-    const timer = window.setTimeout(updateRect, 280);
+    if (step.activate) document.querySelector<HTMLElement>(step.activate)?.click();
+    const timer = window.setTimeout(() => {
+      const element = document.querySelector(step.target);
+      element?.scrollIntoView({ behavior: "smooth", block: "center", inline: "nearest" });
+      window.setTimeout(updateRect, 240);
+    }, step.activate ? 360 : 80);
     const onChange = () => updateRect();
     window.addEventListener("resize", onChange);
     window.addEventListener("scroll", onChange, true);
