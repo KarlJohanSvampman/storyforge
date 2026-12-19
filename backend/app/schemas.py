@@ -376,6 +376,10 @@ class CharacterCreate(BaseModel):
     description: str = Field(default="", max_length=10000)
     visual_description: str = Field(default="", max_length=10000)
     personality_notes: str = Field(default="", max_length=10000)
+    controller_type: Literal["user", "ai_agent", "script_engine", "system"] = "ai_agent"
+    controller_user_id: uuid.UUID | None = None
+    control_mode: Literal["direct", "command", "assisted", "autonomous", "scripted"] = "autonomous"
+    control_settings: dict[str, Any] = Field(default_factory=dict)
 
     @field_validator("name", "description", "visual_description", "personality_notes")
     @classmethod
@@ -396,6 +400,10 @@ class CharacterUpdate(BaseModel):
     visual_description: str | None = Field(default=None, max_length=10000)
     personality_notes: str | None = Field(default=None, max_length=10000)
     status: Literal["active", "archived"] | None = None
+    controller_type: Literal["user", "ai_agent", "script_engine", "system"] | None = None
+    controller_user_id: uuid.UUID | None = None
+    control_mode: Literal["direct", "command", "assisted", "autonomous", "scripted"] | None = None
+    control_settings: dict[str, Any] | None = None
 
     @field_validator("name", "description", "visual_description", "personality_notes")
     @classmethod
@@ -417,10 +425,21 @@ class CharacterRead(BaseModel):
     description: str
     visual_description: str
     personality_notes: str
+    controller_type: Literal["user", "ai_agent", "script_engine", "system"]
+    controller_user_id: uuid.UUID | None = None
+    control_mode: Literal["direct", "command", "assisted", "autonomous", "scripted"]
+    control_settings: dict[str, Any] = Field(default_factory=dict)
+    source_project_id: uuid.UUID | None = None
+    source_character_id: uuid.UUID | None = None
     status: str
     created_by_user_id: uuid.UUID
     created_at: datetime
     updated_at: datetime
+
+
+class CharacterImportCreate(BaseModel):
+    source_project_id: uuid.UUID
+    source_character_id: uuid.UUID
 
 
 class LocationCreate(BaseModel):
@@ -1397,8 +1416,8 @@ class CastingAssignmentRead(BaseModel):
 
 class CastMemberInstanceRead(BaseModel):
     id: uuid.UUID
-    casting_assignment_id: uuid.UUID
-    actor_id: uuid.UUID
+    casting_assignment_id: uuid.UUID | None = None
+    actor_id: uuid.UUID | None = None
     character_id: uuid.UUID
     actor_name_snapshot: str
     character_name_snapshot: str
