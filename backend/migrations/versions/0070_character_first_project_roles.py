@@ -26,6 +26,10 @@ def upgrade() -> None:
         "project_characters",
         "controller_type IN ('user', 'ai_agent', 'script_engine', 'system')",
     )
+    op.create_unique_constraint(
+        "uq_project_characters_import_source", "project_characters",
+        ["project_id", "source_project_id", "source_character_id"],
+    )
     op.create_check_constraint(
         "ck_project_characters_control_mode",
         "project_characters",
@@ -73,6 +77,7 @@ def upgrade() -> None:
 def downgrade() -> None:
     op.alter_column("cast_member_instances", "actor_id", existing_type=sa.Uuid(), nullable=False)
     op.alter_column("cast_member_instances", "casting_assignment_id", existing_type=sa.Uuid(), nullable=False)
+    op.drop_constraint("uq_project_characters_import_source", "project_characters", type_="unique")
     op.drop_constraint("ck_project_characters_control_mode", "project_characters", type_="check")
     op.drop_constraint("ck_project_characters_controller", "project_characters", type_="check")
     op.drop_constraint("fk_project_characters_controller_user_id_users", "project_characters", type_="foreignkey")
