@@ -12,6 +12,7 @@ export type SceneCastMember = {
   id: string;
   character_name?: string;
   character_name_snapshot?: string;
+  role_label_snapshot?: string;
   character_id?: string;
 };
 export type SceneReplayEvent = {
