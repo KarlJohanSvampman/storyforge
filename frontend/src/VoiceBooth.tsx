@@ -11,7 +11,7 @@ type SavedVoiceAsset = {
 type Props = {
   projectId: string;
   editable: boolean;
-  actorLabel: string;
+  characterLabel: string;
   onSaved: (asset: SavedVoiceAsset) => void;
 };
 
