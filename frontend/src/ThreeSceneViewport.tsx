@@ -8,7 +8,6 @@ import { focalLengthFromFov, sampleCameraTrack, type CameraKeyframe, type Camera
 type CastVisual = {
   id: string;
   character_name_snapshot: string;
-  actor_name_snapshot: string;
   character_id?: string;
 };
 
@@ -309,7 +308,7 @@ export default function ThreeSceneViewport({
       disposeObject(rig);
     }
     const rigs = castMembers.map((member, index) =>
-      makeCharacter(index, castMembers.length, member.character_name_snapshot || member.actor_name_snapshot || "Cast"),
+      makeCharacter(index, castMembers.length, member.character_name_snapshot || "Character"),
     );
     rigs.forEach((rig) => scene.add(rig));
     rigsRef.current = new Map(castMembers.map((member, index) => [member.id, rigs[index]]));
