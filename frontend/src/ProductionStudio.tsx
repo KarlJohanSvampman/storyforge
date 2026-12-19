@@ -864,8 +864,8 @@ export default function ProductionStudio({ projectId, phase, scenes, members, cu
       </section>
 
     </div>}
-    {studioTab === "Edit" && <div className="production-workspace-grid production-lower-grid">
-      <section className="production-panel">
+    {studioTab === "Edit" && <div className="production-workspace-grid production-lower-grid" data-tour="edit-workspace">
+      <section className="production-panel" data-tour="edit-intro">
         <div className="casting-panel-heading"><div><div className="section-kicker">POST-PRODUCTION</div><h3>Build your film</h3></div><Film size={17} /></div>
         <p className="edit-workflow-intro">Arrange selected performances and approved generated shots into a working edit. When a scene is complete and promoted, its scene master can be added to the Final Cut.</p>
         {writable && <form className="production-inline-form" onSubmit={createSequence}>
