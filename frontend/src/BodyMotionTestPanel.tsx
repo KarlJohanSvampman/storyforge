@@ -7,7 +7,7 @@ type Landmark = { x: number; y: number; z: number; visibility?: number };
 type PoseResult = { worldLandmarks?: Landmark[][]; landmarks?: Landmark[][] };
 type PoseTracker = { detectForVideo(video: HTMLVideoElement, timestamp: number): PoseResult; close(): void };
 type PoseVision = { FilesetResolver: { forVisionTasks(path: string): Promise<unknown> }; PoseLandmarker: { createFromOptions(fileset: unknown, options: Record<string, unknown>): Promise<PoseTracker> } };
-type CastMember = { id: string; character_id?: string; character_name_snapshot: string; actor_name_snapshot: string };
+type CastMember = { id: string; character_id?: string; character_name_snapshot: string };
 
 const VERSION = "0.10.14";
 const WASM = `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${VERSION}/wasm`;
@@ -109,7 +109,7 @@ export default function BodyMotionTestPanel({ castMembers, productionAssets = []
       <span className="muted-note">{status}</span>
     </div>
     <div className="face-capture-toolbar">
-      <label>Character rig<select value={castId} onChange={event=>onSelectedCastMemberChange?.(event.target.value)}><option value="">Procedural avatar</option>{castMembers.map(item=><option key={item.id} value={item.id}>{item.character_name_snapshot} · {item.actor_name_snapshot}</option>)}</select></label>
+      <label>Character<select value={castId} onChange={event=>onSelectedCastMemberChange?.(event.target.value)}><option value="">Procedural avatar</option>{castMembers.map(item=><option key={item.id} value={item.id}>{item.character_name_snapshot}</option>)}</select></label>
       <label>Camera<select value={deviceId} onChange={event=>setDeviceId(event.target.value)} disabled={active}><option value="">Default camera</option>{devices.map(device=><option key={device.deviceId} value={device.deviceId}>{device.label||`Camera ${device.deviceId.slice(0,6)}`}</option>)}</select></label>
     </div>
     <div className="face-capture-workspace body-motion-workspace">
