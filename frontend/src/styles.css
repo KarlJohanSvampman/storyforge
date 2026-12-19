@@ -1920,3 +1920,55 @@ a { color: inherit; text-decoration: none; }
   cursor: pointer;
 }
 .edit-advanced-controls[open] > summary { margin-bottom: 9px; }
+
+
+/* Contextual guided help */
+.guided-help-control { position: relative; display: inline-flex; align-items: center; }
+.guided-help-button {
+  display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line);
+  border-radius: 20px; padding: 7px 11px; color: #dce8c4; background: #252b21;
+  font-size: 11px; cursor: pointer;
+}
+.guided-help-button:hover { border-color: #9bad70; background: #303a27; }
+.guided-welcome {
+  position: absolute; z-index: 80; top: calc(100% + 12px); right: 0; width: min(300px, calc(100vw - 32px));
+  padding: 17px; border: 1px solid #596447; border-radius: 10px; background: #22271f;
+  box-shadow: 0 14px 40px rgba(0,0,0,.4); color: #e9e9e2;
+}
+.guided-welcome strong { display: block; padding-right: 20px; font-size: 13px; }
+.guided-welcome p { margin: 8px 0 13px; color: #b4b9aa; font-size: 11px; line-height: 1.55; }
+.guided-welcome-close { position: absolute; top: 10px; right: 10px; border: 0; background: transparent; color: #aeb5a2; cursor: pointer; }
+.guided-welcome-start {
+  display: inline-flex; align-items: center; gap: 5px; border: 0; border-radius: 6px;
+  padding: 8px 10px; background: var(--accent); color: #20251b; font-size: 11px; font-weight: 700; cursor: pointer;
+}
+.guided-tour-shade { position: fixed; inset: 0; z-index: 1000; background: rgba(5,8,5,.64); }
+.guided-tour-spotlight {
+  position: fixed; z-index: 1001; border: 2px solid #c4d58a; border-radius: 9px;
+  box-shadow: 0 0 0 9999px rgba(5,8,5,.64); pointer-events: none; transition: top .18s ease, left .18s ease, width .18s ease, height .18s ease;
+}
+.guided-tour-card {
+  position: fixed; z-index: 1002; left: 50%; top: 50%; transform: translate(-50%, -50%);
+  width: min(420px, calc(100vw - 32px)); padding: 22px; border: 1px solid #65734f;
+  border-radius: 12px; background: #20251e; color: #edf0e7; box-shadow: 0 20px 70px rgba(0,0,0,.55);
+}
+.guided-tour-meta { display: flex; justify-content: space-between; gap: 12px; color: #aeb99a; font-size: 9px; font-weight: 700; letter-spacing: 1.3px; }
+.guided-tour-card h2 { margin: 13px 0 7px; font-size: 20px; letter-spacing: -.4px; }
+.guided-tour-card p { margin: 0; color: #c0c5b8; font-size: 12px; line-height: 1.65; }
+.guided-tour-note { display: block; margin-top: 10px; color: #d6bd83; font-size: 10px; line-height: 1.5; }
+.guided-tour-progress { height: 3px; margin: 20px 0 15px; border-radius: 4px; background: #3a4133; overflow: hidden; }
+.guided-tour-progress span { display: block; height: 100%; background: var(--accent); transition: width .2s ease; }
+.guided-tour-actions { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.guided-tour-actions > div { display: flex; align-items: center; gap: 7px; }
+.guided-tour-skip, .guided-tour-back, .guided-tour-next {
+  display: inline-flex; align-items: center; justify-content: center; gap: 4px; border-radius: 6px;
+  padding: 8px 10px; font-size: 10px; cursor: pointer;
+}
+.guided-tour-skip, .guided-tour-back { border: 1px solid var(--line); background: transparent; color: #c1c6b9; }
+.guided-tour-back:disabled { opacity: .35; cursor: default; }
+.guided-tour-next { border: 1px solid var(--accent); background: var(--accent); color: #20251b; font-weight: 700; }
+@media (max-width: 640px) {
+  .guided-tour-card { padding: 18px; }
+  .guided-help-button { padding: 7px 9px; }
+  .guided-welcome { right: -42px; }
+}
