@@ -171,7 +171,7 @@ export default function ProductionStudio({ projectId, phase, scenes, members, cu
   const currentReplayEvent = visibleReplayEvents.reduce<TakeEvent | null>((current, event) =>
     event.timestamp_ms <= playheadMs && (!current || event.timestamp_ms > current.timestamp_ms ||
       (event.timestamp_ms === current.timestamp_ms && event.sequence_number > current.sequence_number)) ? event : current, null) || null;
-  const replayEventActor = currentReplayEvent?.cast_member_instance_id
+  const replayEventCharacter = currentReplayEvent?.cast_member_instance_id
     ? takeRun?.cast_members.find(member => member.id === currentReplayEvent.cast_member_instance_id)?.character_name_snapshot || "Unknown character"
     : "Scene-level event";
   const selectedSequence = sequences.find(item => item.id === selectedSequenceId) || null;
@@ -813,7 +813,7 @@ export default function ProductionStudio({ projectId, phase, scenes, members, cu
               <div className="replay-event-strip">{visibleReplayEvents.map(event => <button key={event.id} type="button" className={event.id === currentReplayEvent?.id ? "active" : playheadMs > event.timestamp_ms ? "passed" : ""} aria-pressed={event.id === currentReplayEvent?.id} onClick={() => { setIsPlaying(false); setPlayheadMs(event.timestamp_ms); }}><small>{event.timestamp_ms} ms</small><strong>{event.event_type.replace(/_/g, " ")}</strong></button>)}</div>
               <section className="replay-event-inspector" aria-live="polite">
                 {currentReplayEvent ? <>
-                  <div className="replay-event-inspector-heading"><div><span className="section-kicker">EVENT AT PLAYHEAD</span><strong>{currentReplayEvent.event_type.replace(/_/g, " ")}</strong><small>{currentReplayEvent.timestamp_ms} ms · {replayEventActor}</small></div><span>#{currentReplayEvent.sequence_number}</span></div>
+                  <div className="replay-event-inspector-heading"><div><span className="section-kicker">EVENT AT PLAYHEAD</span><strong>{currentReplayEvent.event_type.replace(/_/g, " ")}</strong><small>{currentReplayEvent.timestamp_ms} ms · {replayEventCharacter}</small></div><span>#{currentReplayEvent.sequence_number}</span></div>
                   <pre>{JSON.stringify(currentReplayEvent.payload, null, 2)}</pre>
                 </> : <p className="muted-note">{replayEventFilter === "all" ? "Move the playhead or select an event to inspect what was recorded at that moment." : "No matching event at this playhead. Move to the next matching event or choose another event filter."}</p>}
               </section>
