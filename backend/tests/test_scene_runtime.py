@@ -69,6 +69,7 @@ def test_scene_run_instantiates_each_scene_character_without_actor_casting() -> 
     member = run["cast_members"][0]
     assert member["character_id"] == character_id
     assert member["character_name_snapshot"] == "Mara"
+    assert member["role_label_snapshot"] == "Lead"
     assert member["controller_type"] == "ai_agent"
     assert member["control_mode"] == "autonomous"
     assert member["control_settings"] == {"voice": "warm"}
