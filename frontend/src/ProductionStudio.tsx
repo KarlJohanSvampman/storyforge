@@ -336,7 +336,7 @@ export default function ProductionStudio({ projectId, phase, scenes, members, cu
       const created = await api<Take>(`${root(projectId)}/scene-runs/${selectedRun.id}/takes`, {
         method: "POST", body: JSON.stringify({
           title: takeTitle, camera_snapshot: { preset: cameraPreset },
-          state_snapshot: { cast_members: selectedRun.cast_members.map(item => ({ instance_id: item.id, character: item.character_name_snapshot })) },
+          state_snapshot: { characters: selectedRun.cast_members.map(item => ({ instance_id: item.id, name: item.character_name_snapshot })) },
         }),
       });
       await refresh(); setSelectedTakeId(created.id);
