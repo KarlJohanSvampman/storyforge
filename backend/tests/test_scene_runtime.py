@@ -57,6 +57,12 @@ def _scene_with_character(title: str):
     return client, str(project_id), str(scene_id), str(character_id)
 
 
+def _scene_with_casting(title: str):
+    """Compatibility fixture for older integration tests; no actor/casting rows are created."""
+    client, project_id, scene_id, character_id = _scene_with_character(title)
+    return client, project_id, scene_id, character_id, None
+
+
 def test_scene_run_instantiates_each_scene_character_without_actor_casting() -> None:
     client, project_id, scene_id, character_id = _scene_with_character("Character runtime test")
     response = client.post(f"/api/projects/{project_id}/scene-runs", json={"scene_id": scene_id})
