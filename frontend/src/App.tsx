@@ -2502,7 +2502,7 @@ function WorkspaceApp() {
                 {(["Scenes", "Characters", "Environments", ...(selectedProject.format === "tv_series" ? ["Series structure"] : [])] as const).map(section => (
                   <button key={section} type="button" role="tab" aria-selected={preproductionSection === section}
                     className={preproductionSection === section ? "active" : ""}
-                    onClick={() => setPreproductionSection(section)}>{section}</button>
+                    onClick={() => setPreproductionSection(section as "Scenes" | "Characters" | "Environments" | "Series structure")}>{section}</button>
                 ))}
               </nav>
               {(selectedProject.current_phase === "storyboard" || storyboard !== null) && (
