@@ -1,18 +1,23 @@
+import os
+import shutil
 import uuid
+from pathlib import Path
 
 from fastapi import APIRouter, HTTPException, status
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from .models import (
-    NarrativeApprovalDecision, NarrativeDraftVersion, Project, ProjectCharacter,
-    ProjectLocation, ProjectPhaseTransition, SceneCharacterAssignment,
-    ScenePassageReference, SceneScriptElement, SceneScriptVersion, Storyboard, StoryboardEpisode,
-    StoryboardSeason, StoryboardScene, User,
+    CharacterReferenceAsset, CharacterVisualProfileReference, CharacterVisualProfileRevision,
+    NarrativeApprovalDecision, NarrativeDraftVersion, ProductionAsset, ProductionAssetBinding,
+    ProductionAssetFacialRigProfile, ProductionAssetRigProfile, Project, ProjectCharacter,
+    ProjectLocation, ProjectPhaseTransition, SceneCharacterAssignment, ScenePassageReference,
+    SceneScriptElement, SceneScriptVersion, Storyboard, StoryboardEpisode, StoryboardSeason,
+    StoryboardScene, User,
 )
 from .projects import CurrentUser, DbSession, _membership, _project_or_404
 from .schemas import (
-    CharacterCreate, CharacterRead, CharacterUpdate, LocationCreate, LocationRead,
+    CharacterCreate, CharacterImportCreate, CharacterRead, CharacterUpdate, LocationCreate, LocationRead,
     LocationUpdate, SceneCharacterRead, ScenePassageCreate, ScenePassageRead,
     SceneReorder, SceneScriptElementRead, SceneScriptVersionCreate, SceneScriptVersionRead,
     StoryboardDetail, StoryboardEpisodeCreate, StoryboardEpisodeRead, StoryboardEpisodeUpdate,
@@ -302,6 +307,186 @@ def create_character(project_id: uuid.UUID, payload: CharacterCreate, db: DbSess
     db.commit()
     db.refresh(character)
     return CharacterRead.model_validate(character, from_attributes=True)
+
+
+def _copy_character_asset_file(root: Path, source_key: str, target_key: str, copied_paths: list[Path]) -> None:
+    source = (root / source_key).resolve()
+    destination = (root / target_key).resolve()
+    if root not in source.parents or root not in destination.parents:
+        raise HTTPException(status_code=409, detail="A character reference points outside the managed asset store.")
+    if not source.is_file():
+        raise HTTPException(status_code=409, detail="A source character asset is missing from storage; the character cannot be imported completely.")
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(source, destination)
+    copied_paths.append(destination)
+
+
+@router.post("/characters/import", response_model=CharacterRead, status_code=status.HTTP_201_CREATED)
+def import_character(project_id: uuid.UUID, payload: CharacterImportCreate, db: DbSession, user: CurrentUser):
+    target_project = _require_project(db, project_id, user.id, write=True)
+    if payload.source_project_id == project_id:
+        raise HTTPException(status_code=422, detail="Choose a character from a different project to import.")
+    _project_or_404(db, payload.source_project_id)
+    _membership(db, payload.source_project_id, user.id)
+    source_character = db.scalar(select(ProjectCharacter).where(
+        ProjectCharacter.id == payload.source_character_id,
+        ProjectCharacter.project_id == payload.source_project_id,
+        ProjectCharacter.status == "active",
+    ))
+    if source_character is None:
+        raise HTTPException(status_code=404, detail="The source character was not found or is archived.")
+    already_imported = db.scalar(select(ProjectCharacter.id).where(
+        ProjectCharacter.project_id == project_id,
+        ProjectCharacter.source_project_id == payload.source_project_id,
+        ProjectCharacter.source_character_id == payload.source_character_id,
+    ).limit(1))
+    if already_imported:
+        raise HTTPException(status_code=409, detail="This character has already been imported into the project.")
+
+    controller_type = source_character.controller_type
+    controller_user_id = source_character.controller_user_id
+    if controller_type == "user":
+        active_member = db.scalar(select(ProjectMembership.id).where(
+            ProjectMembership.project_id == project_id,
+            ProjectMembership.user_id == controller_user_id,
+            ProjectMembership.status == "active",
+        )) if controller_user_id else None
+        if not active_member:
+            controller_type, controller_user_id = "ai_agent", None
+
+    character = ProjectCharacter(
+        project_id=project_id,
+        name=source_character.name,
+        description=source_character.description,
+        visual_description=source_character.visual_description,
+        personality_notes=source_character.personality_notes,
+        controller_type=controller_type,
+        controller_user_id=controller_user_id,
+        control_mode=source_character.control_mode if controller_type == source_character.controller_type else "autonomous",
+        control_settings=source_character.control_settings or {},
+        source_project_id=payload.source_project_id,
+        source_character_id=payload.source_character_id,
+        status="active",
+        created_by_user_id=user.id,
+    )
+    root = Path(os.getenv("STORYFORGE_ASSET_DIR", "/app/storage/assets")).resolve()
+    copied_paths: list[Path] = []
+    try:
+        db.add(character)
+        db.flush()
+
+        source_references = db.scalars(select(CharacterReferenceAsset).where(
+            CharacterReferenceAsset.character_id == source_character.id,
+            CharacterReferenceAsset.status == "active",
+        ).order_by(CharacterReferenceAsset.label, CharacterReferenceAsset.version)).all()
+        copied_reference_ids: dict[uuid.UUID, uuid.UUID] = {}
+        for reference in source_references:
+            new_id = uuid.uuid4()
+            storage_key = f"{project_id}/{new_id}.{reference.file_format}"
+            _copy_character_asset_file(root, reference.storage_key, storage_key, copied_paths)
+            clone = CharacterReferenceAsset(
+                id=new_id, project_id=project_id, character_id=character.id,
+                label=reference.label, reference_role=reference.reference_role,
+                media_type=reference.media_type, original_filename=reference.original_filename,
+                file_format=reference.file_format, content_type=reference.content_type,
+                size_bytes=reference.size_bytes, sha256=reference.sha256, storage_key=storage_key,
+                version=reference.version, metadata_json=reference.metadata_json or {},
+                status="active", created_by_user_id=user.id,
+            )
+            db.add(clone)
+            copied_reference_ids[reference.id] = new_id
+
+        latest_profile = db.scalar(select(CharacterVisualProfileRevision).where(
+            CharacterVisualProfileRevision.character_id == source_character.id,
+        ).order_by(CharacterVisualProfileRevision.revision.desc()).limit(1))
+        if latest_profile is not None:
+            profile_clone = CharacterVisualProfileRevision(
+                project_id=project_id, character_id=character.id, revision=1,
+                appearance_json=latest_profile.appearance_json or {},
+                wardrobe_json=latest_profile.wardrobe_json or {},
+                voice_json=latest_profile.voice_json or {},
+                performance_json=latest_profile.performance_json or {},
+                prompt_guidance=latest_profile.prompt_guidance or "",
+                created_by_user_id=user.id,
+            )
+            db.add(profile_clone)
+            db.flush()
+            source_links = db.scalars(select(CharacterVisualProfileReference).where(
+                CharacterVisualProfileReference.revision_id == latest_profile.id,
+            ).order_by(CharacterVisualProfileReference.order_index)).all()
+            for link in source_links:
+                copied_id = copied_reference_ids.get(link.asset_id)
+                if copied_id is not None:
+                    db.add(CharacterVisualProfileReference(
+                        revision_id=profile_clone.id, asset_id=copied_id,
+                        usage_role=link.usage_role, order_index=link.order_index, notes=link.notes,
+                    ))
+
+        source_binding = db.scalar(select(ProductionAssetBinding).where(
+            ProductionAssetBinding.project_id == payload.source_project_id,
+            ProductionAssetBinding.target_type == "character",
+            ProductionAssetBinding.target_id == source_character.id,
+        ))
+        if source_binding is not None:
+            source_asset = db.scalar(select(ProductionAsset).where(
+                ProductionAsset.id == source_binding.asset_id,
+                ProductionAsset.project_id == payload.source_project_id,
+                ProductionAsset.status == "active",
+            ))
+            if source_asset is not None:
+                new_asset_id = uuid.uuid4()
+                storage_key = f"{project_id}/{new_asset_id}.{source_asset.file_format}"
+                _copy_character_asset_file(root, source_asset.storage_key, storage_key, copied_paths)
+                current_version = db.scalar(select(func.max(ProductionAsset.version)).where(
+                    ProductionAsset.project_id == project_id,
+                    ProductionAsset.asset_kind == "character",
+                    ProductionAsset.name == source_asset.name,
+                )) or 0
+                asset_clone = ProductionAsset(
+                    id=new_asset_id, project_id=project_id, asset_kind="character",
+                    name=source_asset.name, description=source_asset.description,
+                    original_filename=source_asset.original_filename, file_format=source_asset.file_format,
+                    content_type=source_asset.content_type, size_bytes=source_asset.size_bytes,
+                    sha256=source_asset.sha256, storage_key=storage_key,
+                    version=current_version + 1, gltf_version=source_asset.gltf_version,
+                    metadata_json=source_asset.metadata_json or {}, status="active",
+                    created_by_user_id=user.id,
+                )
+                db.add(asset_clone)
+                db.flush()
+                db.add(ProductionAssetBinding(
+                    project_id=project_id, asset_id=asset_clone.id, target_type="character",
+                    target_id=character.id, transform_json=source_binding.transform_json or {},
+                    updated_by_user_id=user.id,
+                ))
+                rig = db.scalar(select(ProductionAssetRigProfile).where(
+                    ProductionAssetRigProfile.asset_id == source_asset.id,
+                ).order_by(ProductionAssetRigProfile.revision.desc()).limit(1))
+                if rig is not None:
+                    db.add(ProductionAssetRigProfile(
+                        asset_id=asset_clone.id, revision=1, rig_signature=rig.rig_signature,
+                        profile_json=rig.profile_json, updated_by_user_id=user.id,
+                    ))
+                facial_rig = db.scalar(select(ProductionAssetFacialRigProfile).where(
+                    ProductionAssetFacialRigProfile.asset_id == source_asset.id,
+                ).order_by(ProductionAssetFacialRigProfile.revision.desc()).limit(1))
+                if facial_rig is not None:
+                    db.add(ProductionAssetFacialRigProfile(
+                        asset_id=asset_clone.id, revision=1, rig_signature=facial_rig.rig_signature,
+                        profile_json=facial_rig.profile_json, updated_by_user_id=user.id,
+                    ))
+
+        db.commit()
+        db.refresh(character)
+        return CharacterRead.model_validate(character, from_attributes=True)
+    except Exception:
+        db.rollback()
+        for path in copied_paths:
+            try:
+                path.unlink(missing_ok=True)
+            except OSError:
+                pass
+        raise
 
 
 @router.patch("/characters/{character_id}", response_model=CharacterRead)
