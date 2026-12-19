@@ -52,7 +52,7 @@ export default function SceneTakePerformanceReview({ projectId, sceneRunId, cast
       <select value={selectedId} onChange={event => setSelectedId(event.target.value)}>
         {compositions.map(item => {
           const character = castMembers.find(member => member.id === item.cast_member_instance_id);
-          return <option key={item.id} value={item.id}>{character?.character_name_snapshot || character?.character_name || "Character"} · {item.label} · r{item.revision}</option>;
+          return <option key={item.id} value={item.id}>{[character?.character_name_snapshot || character?.character_name || "Character", character?.role_label_snapshot].filter(Boolean).join(" · ")} · {item.label} · r{item.revision}</option>;
         })}
       </select>
     </label>
