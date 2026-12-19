@@ -6,12 +6,11 @@ from sqlalchemy import select
 from app.database import SessionLocal
 from app.main import app
 from app.models import (
-    Actor, CastingAssignment, Project, ProjectCharacter, SceneCharacterAssignment,
-    Storyboard, StoryboardScene,
+    Project, ProjectCharacter, SceneCharacterAssignment, Storyboard, StoryboardScene,
 )
 
 
-def _scene_with_casting(title: str):
+def _scene_with_character(title: str):
     client = TestClient(app)
     project_response = client.post("/api/projects", json={"title": title, "format": "movie", "category": "fiction"})
     assert project_response.status_code == 201
@@ -21,7 +20,8 @@ def _scene_with_casting(title: str):
         project.current_phase = "storyboard"
         character = ProjectCharacter(
             project_id=project_id, name="Mara", description="", visual_description="",
-            personality_notes="", status="active", created_by_user_id=project.owner_user_id,
+            personality_notes="", controller_type="ai_agent", control_mode="autonomous",
+            control_settings={"voice": "warm"}, status="active", created_by_user_id=project.owner_user_id,
         )
         db.add(character)
         db.flush()
@@ -54,25 +54,14 @@ def _scene_with_casting(title: str):
             scene_id=scene.id, character_id=character.id, role_label="Lead",
             notes="", assigned_by_user_id=project.owner_user_id,
         ))
-        actor = Actor(owner_user_id=project.owner_user_id, display_name="Stage Actor")
-        db.add(actor)
-        db.flush()
-        casting = CastingAssignment(
-            project_id=project_id, actor_id=actor.id, character_id=character.id,
-            role_label="Lead", controller_type="ai_agent", controller_user_id=None,
-            control_mode="autonomous", control_settings={"voice": "warm"},
-            assigned_by_user_id=project.owner_user_id,
-        )
-        db.add(casting)
         db.commit()
         scene_id = scene.id
         character_id = character.id
-        actor_id = actor.id
-    return client, str(project_id), str(scene_id), str(character_id), str(actor_id)
+    return client, str(project_id), str(scene_id), str(character_id)
 
 
 def test_scene_run_snapshots_only_scene_cast_and_source() -> None:
-    client, project_id, scene_id, character_id, actor_id = _scene_with_casting("Scene runtime test")
+    client, project_id, scene_id, character_id = _scene_with_character("Scene runtime test")
     response = client.post(f"/api/projects/{project_id}/scene-runs", json={"scene_id": scene_id})
     assert response.status_code == 201, response.text
     run = response.json()
@@ -81,9 +70,10 @@ def test_scene_run_snapshots_only_scene_cast_and_source() -> None:
     assert run["scene_title"] == "Opening"
     assert len(run["cast_members"]) == 1
     member = run["cast_members"][0]
-    assert member["actor_id"] == actor_id
+    assert member["actor_id"] is None
+    assert member["casting_assignment_id"] is None
     assert member["character_id"] == character_id
-    assert member["actor_name_snapshot"] == "Stage Actor"
+    assert member["character_name_snapshot"] == "Mara"
     assert member["controller_type"] == "ai_agent"
     assert member["control_settings"] == {"voice": "warm"}
     assert run["uncast_character_ids"] == []
@@ -91,7 +81,7 @@ def test_scene_run_snapshots_only_scene_cast_and_source() -> None:
 
 def test_scene_run_rejects_scene_from_another_project() -> None:
     client, project_id, _, _, _ = _scene_with_casting("Scene runtime boundary A")
-    _, _, foreign_scene_id, _, _ = _scene_with_casting("Scene runtime boundary B")
+    _, _, foreign_scene_id, _ = _scene_with_character("Scene runtime boundary B")
     response = client.post(f"/api/projects/{project_id}/scene-runs", json={"scene_id": foreign_scene_id})
     assert response.status_code == 404
 
