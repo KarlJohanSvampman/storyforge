@@ -11,7 +11,7 @@ from .models import (
     CharacterReferenceAsset, CharacterVisualProfileReference, CharacterVisualProfileRevision,
     NarrativeApprovalDecision, NarrativeDraftVersion, ProductionAsset, ProductionAssetBinding,
     ProductionAssetFacialRigProfile, ProductionAssetRigProfile, Project, ProjectCharacter,
-    ProjectLocation, ProjectPhaseTransition, SceneCharacterAssignment, ScenePassageReference,
+    ProjectLocation, ProjectMembership, ProjectPhaseTransition, SceneCharacterAssignment, ScenePassageReference,
     SceneScriptElement, SceneScriptVersion, Storyboard, StoryboardEpisode, StoryboardSeason,
     StoryboardScene, User,
 )
@@ -298,9 +298,23 @@ def initialize_storyboard(project_id: uuid.UUID, db: DbSession, user: CurrentUse
 def create_character(project_id: uuid.UUID, payload: CharacterCreate, db: DbSession, user: CurrentUser):
     _require_project(db, project_id, user.id, write=True)
     _storyboard_or_404(db, project_id)
+    controller_user_id = payload.controller_user_id
+    if payload.controller_type == "user":
+        controller_user_id = controller_user_id or user.id
+        active_member = db.scalar(select(ProjectMembership.id).where(
+            ProjectMembership.project_id == project_id,
+            ProjectMembership.user_id == controller_user_id,
+            ProjectMembership.status == "active",
+        ))
+        if not active_member:
+            raise HTTPException(status_code=422, detail="The selected character controller must be an active project member.")
+    elif controller_user_id is not None:
+        raise HTTPException(status_code=422, detail="controller_user_id is only valid for user-controlled characters.")
     character = ProjectCharacter(
         project_id=project_id, name=payload.name, description=payload.description,
         visual_description=payload.visual_description, personality_notes=payload.personality_notes,
+        controller_type=payload.controller_type, controller_user_id=controller_user_id,
+        control_mode=payload.control_mode, control_settings=payload.control_settings,
         created_by_user_id=user.id,
     )
     db.add(character)
@@ -498,9 +512,28 @@ def update_character(project_id: uuid.UUID, character_id: uuid.UUID, payload: Ch
     ))
     if character is None:
         raise HTTPException(status_code=404, detail="Character not found.")
-    for key, value in payload.model_dump(exclude_unset=True).items():
+    values = payload.model_dump(exclude_unset=True)
+    controller_type = values.get("controller_type", character.controller_type)
+    controller_user_id = values.get("controller_user_id", character.controller_user_id)
+    if controller_type == "user":
+        controller_user_id = controller_user_id or user.id
+        active_member = db.scalar(select(ProjectMembership.id).where(
+            ProjectMembership.project_id == project_id,
+            ProjectMembership.user_id == controller_user_id,
+            ProjectMembership.status == "active",
+        ))
+        if not active_member:
+            raise HTTPException(status_code=422, detail="The selected character controller must be an active project member.")
+    else:
+        if values.get("controller_user_id") is not None:
+            raise HTTPException(status_code=422, detail="controller_user_id is only valid for user-controlled characters.")
+        controller_user_id = None
+    for key, value in values.items():
+        if key == "controller_user_id":
+            continue
         if value is not None:
             setattr(character, key, value)
+    character.controller_user_id = controller_user_id
     db.commit()
     db.refresh(character)
     return CharacterRead.model_validate(character, from_attributes=True)
