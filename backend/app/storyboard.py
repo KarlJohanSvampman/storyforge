@@ -337,7 +337,8 @@ def _copy_character_asset_file(root: Path, source_key: str, target_key: str, cop
 
 @router.post("/characters/import", response_model=CharacterRead, status_code=status.HTTP_201_CREATED)
 def import_character(project_id: uuid.UUID, payload: CharacterImportCreate, db: DbSession, user: CurrentUser):
-    target_project = _require_project(db, project_id, user.id, write=True)
+    _require_project(db, project_id, user.id, write=True)
+    _storyboard_or_404(db, project_id)
     if payload.source_project_id == project_id:
         raise HTTPException(status_code=422, detail="Choose a character from a different project to import.")
     _project_or_404(db, payload.source_project_id)
