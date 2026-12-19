@@ -1,13 +1,10 @@
 import uuid
 
 from fastapi.testclient import TestClient
-from sqlalchemy import select
 
 from app.database import SessionLocal
 from app.main import app
-from app.models import (
-    Project, ProjectCharacter, SceneCharacterAssignment, Storyboard, StoryboardScene,
-)
+from app.models import Project, ProjectCharacter, SceneCharacterAssignment, Storyboard, StoryboardScene
 
 
 def _scene_with_character(title: str):
@@ -60,8 +57,8 @@ def _scene_with_character(title: str):
     return client, str(project_id), str(scene_id), str(character_id)
 
 
-def test_scene_run_snapshots_only_scene_cast_and_source() -> None:
-    client, project_id, scene_id, character_id = _scene_with_character("Scene runtime test")
+def test_scene_run_instantiates_each_scene_character_without_actor_casting() -> None:
+    client, project_id, scene_id, character_id = _scene_with_character("Character runtime test")
     response = client.post(f"/api/projects/{project_id}/scene-runs", json={"scene_id": scene_id})
     assert response.status_code == 201, response.text
     run = response.json()
@@ -70,31 +67,16 @@ def test_scene_run_snapshots_only_scene_cast_and_source() -> None:
     assert run["scene_title"] == "Opening"
     assert len(run["cast_members"]) == 1
     member = run["cast_members"][0]
-    assert member["actor_id"] is None
-    assert member["casting_assignment_id"] is None
     assert member["character_id"] == character_id
     assert member["character_name_snapshot"] == "Mara"
     assert member["controller_type"] == "ai_agent"
+    assert member["control_mode"] == "autonomous"
     assert member["control_settings"] == {"voice": "warm"}
     assert run["uncast_character_ids"] == []
 
 
 def test_scene_run_rejects_scene_from_another_project() -> None:
-    client, project_id, _, _, _ = _scene_with_casting("Scene runtime boundary A")
-    _, _, foreign_scene_id, _ = _scene_with_character("Scene runtime boundary B")
+    client, project_id, _, _ = _scene_with_character("Character runtime boundary A")
+    _, _, foreign_scene_id, _ = _scene_with_character("Character runtime boundary B")
     response = client.post(f"/api/projects/{project_id}/scene-runs", json={"scene_id": foreign_scene_id})
     assert response.status_code == 404
-
-
-def test_scene_run_reports_unmatched_casting_without_failing() -> None:
-    client, project_id, scene_id, _, _ = _scene_with_casting("Scene runtime uncast")
-    with SessionLocal() as db:
-        scene = db.get(StoryboardScene, uuid.UUID(scene_id))
-        character = db.scalar(select(ProjectCharacter).where(ProjectCharacter.name == "Mara", ProjectCharacter.project_id == uuid.UUID(project_id)))
-        db.execute(
-            __import__("sqlalchemy").delete(CastingAssignment).where(CastingAssignment.character_id == character.id)
-        )
-        db.commit()
-    response = client.post(f"/api/projects/{project_id}/scene-runs", json={"scene_id": scene_id})
-    assert response.status_code == 201
-    assert len(response.json()["uncast_character_ids"]) == 1
