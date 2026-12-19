@@ -2647,7 +2647,7 @@ function WorkspaceApp() {
                                 <article className="storyboard-asset" key={character.id}>
                                   <div className="storyboard-asset-heading"><strong>{character.name}</strong><span>ACTIVE</span></div>
                                   {character.source_project_id && <small className="imported-character-note">Imported from {projects.find(project => project.id === character.source_project_id)?.title || "another project"}</small>}
-                                  {character.description && <p>{character.description}</p>
+                                  {character.description && <p>{character.description}</p>}
                                   {character.visual_description && <small>Visual: {character.visual_description}</small>}
                                   {character.personality_notes && <small>Personality: {character.personality_notes}</small>}
                                   {canEditStoryboard && (
