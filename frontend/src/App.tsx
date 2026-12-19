@@ -9,6 +9,7 @@ import CreatorProfileSettings from "./CreatorProfileSettings";
 import ProjectShowcaseSettings from "./ProjectShowcaseSettings";
 import PublicProjectProfile from "./PublicProjectProfile";
 import ProductionStudio from "./ProductionStudio";
+import GuidedTour from "./GuidedTour";
 import EnvironmentLayoutEditor from "./EnvironmentLayoutEditor";
 import {
   ArrowLeft, ArrowUpRight, BookOpen, CheckCircle2, Clapperboard, Compass,
@@ -1715,7 +1716,7 @@ function WorkspaceApp() {
           <span className="brand-name">storyforge<span>.</span></span>
         </a>
         <div className="workspace-label">YOUR WORKSPACE</div>
-        <nav className="side-nav" aria-label="Main navigation">
+        <nav className="side-nav" aria-label="Main navigation" data-tour="workspace-nav">
           <button className={view === "overview" ? "nav-item selected" : "nav-item"} onClick={() => setView("overview")}><Compass size={17} /> Overview</button>
           <button className={view !== "overview" ? "nav-item selected" : "nav-item"} onClick={showProjects}><BookOpen size={17} /> My projects <span className="nav-count">{projects.length}</span></button>
           <a className="nav-item" href="/discover"><Users size={17} /> Public gallery <ArrowUpRight size={14} /></a>
@@ -1736,7 +1737,7 @@ function WorkspaceApp() {
       <section className="main-panel">
         <header className="topbar">
           <div className="breadcrumb">Workspace <span>/</span> {view === "overview" ? "Overview" : view === "detail" ? selectedProject?.title || "Project" : "My projects"}</div>
-          <div className="topbar-right"><span className="beta-pill">EARLY ACCESS</span><div className="avatar small">{(currentUser?.display_name || "S").charAt(0)}</div></div>
+          <div className="topbar-right"><span className="beta-pill">EARLY ACCESS</span><GuidedTour context={view === "overview" ? "overview" : view === "projects" ? "projects" : `project:${projectTab}`} /><div className="avatar small">{(currentUser?.display_name || "S").charAt(0)}</div></div>
         </header>
 
         <div className="content">
@@ -1746,12 +1747,12 @@ function WorkspaceApp() {
                 <div className="eyebrow"><span className="eyebrow-line" /> THE CREATIVE COLLECTIVE</div>
                 <h1>Every great story<br /><em>starts together.</em></h1>
                 <p className="welcome-copy">A space to bring ideas together, build worlds with others, and turn shared stories into something worth watching.</p>
-                <div className="welcome-actions">
+                <div className="welcome-actions" data-tour="welcome-actions">
                   <button className="primary-button" type="button" onClick={() => { setView("projects"); setShowCreate(true); }}><Plus size={17} /> Create a project</button>
                   <button className="text-link button-link" type="button" onClick={() => document.getElementById("journey")?.scrollIntoView({ behavior: "smooth" })}>Explore the process <ArrowUpRight size={15} /></button>
                 </div>
               </section>
-              <section className="journey-section" id="journey">
+              <section className="journey-section" id="journey" data-tour="creative-journey">
                 <div className="section-heading">
                   <div><div className="section-kicker">HOW IT WORKS</div><h2>From first thought to final frame.</h2></div>
                   <span className="step-count">A creative journey <span>·</span> 4 stages</span>
@@ -1780,7 +1781,7 @@ function WorkspaceApp() {
           )}
 
           {view === "projects" && (
-            <section className="workspace-view">
+            <section className="workspace-view" data-tour="projects-content">
               <div className="view-heading">
                 <div><div className="section-kicker">YOUR CREATIVE WORKSPACE</div><h1>My <em>projects.</em></h1><p>Stories you're creating, developing and bringing to life.</p></div>
                 <button className="primary-button" onClick={() => { setShowCreate(!showCreate); setError(""); }}><Plus size={17} /> New project</button>
@@ -1822,7 +1823,7 @@ function WorkspaceApp() {
               <button className="back-button" onClick={showProjects}><ArrowLeft size={15} /> All projects</button>
               {error && <div className="error-banner">{error}</div>}
               {projectTab === "Overview" && <>
-              <div className="detail-hero">
+              <div className="detail-hero" data-tour="project-overview">
                 <div className="eyebrow"><span className="eyebrow-line" /> PROJECT WORKSPACE</div>
                 <div className="detail-meta"><span>{selectedProject.format === "tv_series" ? "TV series" : "Movie"}</span><span>{selectedProject.category === "documentary" ? "Documentary" : "Fiction"}</span><span>{selectedProject.genre || "No genre / subject"}</span><span>{selectedProject.visibility}</span><span>Created {new Date(selectedProject.created_at).toLocaleDateString()}</span></div>
                 <h1>{selectedProject.title}</h1>
@@ -1850,7 +1851,7 @@ function WorkspaceApp() {
               </div>
 
               </>}
-              <nav className="project-primary-tabs" aria-label="Project workspace">
+              <nav className="project-primary-tabs" aria-label="Project workspace" data-tour="project-tabs">
                 {([
                   ["Overview", true],
                   ["Story", true],
@@ -2457,7 +2458,7 @@ function WorkspaceApp() {
               </>}
 
               {projectTab === "Storyboard" && <>
-              <nav className="project-secondary-tabs" aria-label="Pre-production sections">
+              <nav className="project-secondary-tabs" aria-label="Pre-production sections" data-tour="preproduction-tabs">
                 {(["Scenes", "Characters", "Environments", ...(selectedProject.format === "tv_series" ? ["Series structure"] : [])] as const).map(section => (
                   <button key={section} type="button" role="tab" aria-selected={preproductionSection === section}
                     className={preproductionSection === section ? "active" : ""}
@@ -2465,7 +2466,7 @@ function WorkspaceApp() {
                 ))}
               </nav>
               {(selectedProject.current_phase === "storyboard" || storyboard !== null) && (
-                <section className="storyboard-section">
+                <section className="storyboard-section" data-tour="preproduction-workspace">
                   <div className="section-heading contribution-heading">
                     <div><div className="section-kicker">M1 · STORYBOARD & CREATIVE ASSETS</div><h2>{selectedProject.format === "tv_series" ? "Build the series, episode by episode." : selectedProject.category === "documentary" ? "Shape the documentary, scene by scene." : "Build the film, scene by scene."}</h2></div>
                     <span className="step-count">{storyboard ? `${storyboard.scenes.length} scenes` : "Ready to initialize"}</span>
@@ -2973,15 +2974,15 @@ function WorkspaceApp() {
               )}
 
               {projectTab === "Release" && <>
-              <ProjectCredits projectId={selectedProject.id} />
-              {storyboard && selectedProject.current_phase === "production" && <ProjectPublication projectId={selectedProject.id} storyboardId={storyboard.id} canPublish={myMembership?.role === "owner"} />}
-              <ProjectShowcaseSettings projectId={selectedProject.id} canManage={myMembership?.role === "owner"} />
+              <div data-tour="release-workspace"><ProjectCredits projectId={selectedProject.id} />
+              {storyboard && selectedProject.current_phase === "production" && <ProjectPublication projectId={selectedProject.id} storyboardId={storyboard.id} canPublish={myMembership?.role === "owner"} />}</div>
+              <div data-tour="profile-workspace"><ProjectShowcaseSettings projectId={selectedProject.id} canManage={myMembership?.role === "owner"} /></div>
 
               </>}
 
               {projectTab === "Story" && (
                 <>
-              <section className="contributions-section">
+              <section className="contributions-section" data-tour="story-workspace">
                 <div className="section-heading contribution-heading">
                   <div><div className="section-kicker">THE STORY TAKES SHAPE</div><h2>Contributions <span className="contribution-count">{contributions.length}</span></h2></div>
                   <span className="step-count">Independent ideas, preserved by author</span>
