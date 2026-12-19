@@ -793,7 +793,7 @@ class DocumentaryClaimUsage(Base):
 
 
 class Actor(Base):
-    """Persistent performer profile owned by a user, independent of any production."""
+    """Legacy performer profile retained for existing data; new projects use ProjectCharacter directly."""
     __tablename__ = "actors"
     __table_args__ = (CheckConstraint("status IN ('active', 'archived')", name="ck_actors_status"),)
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
@@ -826,7 +826,7 @@ class ProjectPerformanceSettings(Base):
 
 
 class CastingAssignment(Base):
-    """Production-scoped link between one persistent Actor and one story Character."""
+    """Legacy casting link retained for existing data; new scene runs instantiate ProjectCharacter directly."""
     __tablename__ = "casting_assignments"
     __table_args__ = (
         CheckConstraint("status IN ('active', 'ended', 'replaced')", name="ck_casting_assignments_status"),
@@ -874,7 +874,7 @@ class SceneRun(Base):
 
 
 class CastMemberInstance(Base):
-    """Immutable cast/character snapshot instantiated inside one SceneRun."""
+    """Immutable character-and-role snapshot instantiated inside one SceneRun."""
     __tablename__ = "cast_member_instances"
     __table_args__ = (
         UniqueConstraint("scene_run_id", "character_id", name="uq_cast_member_instances_run_character"),
