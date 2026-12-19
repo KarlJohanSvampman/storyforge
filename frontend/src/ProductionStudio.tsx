@@ -555,20 +555,20 @@ export default function ProductionStudio({ projectId, phase, scenes, members, cu
     {error && <div className="casting-alert error">{error}</div>}
     {notice && <div className="casting-alert success">{notice}</div>}
 
-    <div className="studio-subtabs" role="tablist" aria-label={mode === "post" ? "Post-production workspace" : "Studio workspace"}>
+    <div className="studio-subtabs" data-tour="studio-tabs" role="tablist" aria-label={mode === "post" ? "Post-production workspace" : "Studio workspace"}>
       {(mode === "post" ? ["Edit"] as const : ["Set", "Performance", "AI generation"] as const).map(tab => (
         <button key={tab} type="button" role="tab" aria-selected={studioTab === tab}
           className={studioTab === tab ? "studio-subtab active" : "studio-subtab"}
           onClick={() => setStudioTab(tab)}>{tab === "Set" ? "Stage" : tab === "Performance" ? "Capture" : "Generate shots"}</button>
       ))}
     </div>
-    {mode === "studio" && <p className="studio-workflow-guidance">
+    {mode === "studio" && <p className="studio-workflow-guidance" data-tour="studio-guidance">
       {studioTab === "Set" && "Build the scene: choose a storyboard scene, arrange the set and place the cast before filming."}
       {studioTab === "Performance" && "Bring the scene to life: test body and facial tracking, record performances and review takes."}
       {studioTab === "AI generation" && "Create replacement or supplementary shots from your scene, cast and approved visual references. Generated footage stays in review until accepted."}
     </p>}
     {(studioTab === "Performance" || studioTab === "AI generation") && (
-      <div className="production-panel production-scene-context">
+      <div className="production-panel production-scene-context" data-tour="studio-workspace">
         <label className="production-select-label">
           Current scene
           <select value={selectedRunId} onChange={event => setSelectedRunId(event.target.value)}>
@@ -580,7 +580,7 @@ export default function ProductionStudio({ projectId, phase, scenes, members, cu
       </div>
     )}
     {studioTab === "Set" && <>
-    <div className="production-set-toolbar">
+    <div className="production-set-toolbar" data-tour="studio-workspace">
       <label className="production-select-label">
         Current scene
         <select value={selectedRunId} onChange={event => setSelectedRunId(event.target.value)}>
