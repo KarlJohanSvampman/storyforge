@@ -95,18 +95,18 @@ def activate_production(project_id: uuid.UUID, payload: ProductionPhaseActivate,
     scenes = db.scalars(select(StoryboardScene).where(StoryboardScene.storyboard_id == storyboard.id)).all()
     if not scenes:
         raise HTTPException(status_code=409, detail="Add at least one scene before entering production.")
-    participants = db.execute(select(ProjectCharacter.id, ProjectCharacter.name).join(
+    archived_characters = db.scalars(select(ProjectCharacter.name).join(
         SceneCharacterAssignment, SceneCharacterAssignment.character_id == ProjectCharacter.id,
     ).where(
         SceneCharacterAssignment.scene_id.in_([scene.id for scene in scenes]),
-        ProjectCharacter.status == "active",
+        ProjectCharacter.status != "active",
     )).all()
-    cast_ids = set(db.scalars(select(CastingAssignment.character_id).where(
-        CastingAssignment.project_id == project_id, CastingAssignment.status == "active",
-    )).all())
-    missing = sorted({name for character_id, name in participants if character_id not in cast_ids})
-    if missing:
-        raise HTTPException(status_code=409, detail="Cast all active characters used by the storyboard before entering production: " + ", ".join(missing))
+    if archived_characters:
+        raise HTTPException(
+            status_code=409,
+            detail="Restore or remove archived characters used by the storyboard before entering production: "
+            + ", ".join(sorted(set(archived_characters))),
+        )
     previous = project.current_phase
     project.current_phase = "production"
     db.add(ProjectPhaseTransition(
