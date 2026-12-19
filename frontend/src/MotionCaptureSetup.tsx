@@ -575,7 +575,7 @@ export default function MotionCaptureSetup({ projectId, sceneRunId, castMembers,
     zoneGroupRef.current?.rotation.set(0, yaw, 0);
     setCalibrated(true);
     setError("");
-    setStatus("Actor zone calibrated · move within the marked square");
+    setStatus("Character zone calibrated · move within the marked square");
   }
 
   function selectCastMember(id: string) {
@@ -698,7 +698,7 @@ export default function MotionCaptureSetup({ projectId, sceneRunId, castMembers,
       </div>
       <div className="motion-capture-zone">
         <div className="motion-capture-zone-heading"><strong>Character floor zone · top view</strong><span>{physicalWidth.toFixed(1)} × {physicalDepth.toFixed(1)} m</span></div>
-        <div className="motion-capture-zone-map" aria-label="Top-down actor capture zone">
+        <div className="motion-capture-zone-map" aria-label="Top-down character capture zone">
           <span className="zone-axis zone-axis-x">X</span><span className="zone-axis zone-axis-z">Z</span>
           <span className="zone-centre" />
           {head && <span className="zone-marker zone-head" style={{ left: `${percent(head.x, virtualWidth)}%`, top: `${percent(head.z, virtualDepth)}%` }} title="Head position" />}
