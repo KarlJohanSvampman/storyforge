@@ -45,7 +45,7 @@ function readDuration(blob: Blob): Promise<number> {
   });
 }
 
-export default function VoiceBooth({ projectId, editable, actorLabel, onSaved }: Props) {
+export default function VoiceBooth({ projectId, editable, characterLabel, onSaved }: Props) {
   const recorderRef = useRef<MediaRecorder | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const chunksRef = useRef<Blob[]>([]);
@@ -149,7 +149,7 @@ export default function VoiceBooth({ projectId, editable, actorLabel, onSaved }:
       const file = new File([blob], "voice-take-" + Date.now() + "." + extension, { type: mime });
       const form = new FormData();
       form.append("file", file);
-      form.append("title", title.trim() || actorLabel + " · Dialogue take");
+      form.append("title", title.trim() || characterLabel + " · Dialogue take");
       form.append("duration_ms", String(durationMs));
       const response = await fetch("/api/projects/" + projectId + "/production/media", { method: "POST", body: form });
       const data = await response.json().catch(() => null);
@@ -168,10 +168,10 @@ export default function VoiceBooth({ projectId, editable, actorLabel, onSaved }:
 
   return <section className="voice-booth">
     <div className="voice-booth-heading">
-      <div><span className="section-kicker">VOICE BOOTH</span><strong>Record dialogue for {actorLabel || "the selected actor"}</strong></div>
+      <div><span className="section-kicker">VOICE BOOTH</span><strong>Record dialogue for {characterLabel || "the selected character"}</strong></div>
       <Mic size={17}/>
     </div>
-    <p className="muted-note">Record directly in the browser. The saved audio becomes a project asset that can be aligned with the actor's body and facial performance.</p>
+    <p className="muted-note">Record directly in the browser. The saved audio becomes a project asset that can be aligned with the character's body and facial performance.</p>
     <div className="voice-booth-controls">
       {!recording
         ? <button type="button" className="secondary-button" disabled={!editable || busy} onClick={() => void startRecording()}><Mic size={13}/> Record</button>
@@ -179,7 +179,7 @@ export default function VoiceBooth({ projectId, editable, actorLabel, onSaved }:
       <span className={recording ? "voice-booth-live" : ""}>{recording ? "● Recording" : blob ? "Recording ready" : "Microphone idle"} · {(elapsedMs / 1000).toFixed(1)} s</span>
     </div>
     {blob && <div className="voice-booth-review">
-      <label>Recording title<input value={title} maxLength={240} placeholder={actorLabel + " · Dialogue take"} onChange={event => setTitle(event.target.value)}/></label>
+      <label>Recording title<input value={title} maxLength={240} placeholder={characterLabel + " · Dialogue take"} onChange={event => setTitle(event.target.value)}/></label>
       <audio controls src={previewUrl}/>
       <div className="voice-booth-actions">
         <button type="button" className="primary-button" disabled={!editable || busy} onClick={() => void saveRecording()}><Save size={13}/>{busy ? "Saving…" : "Save to project"}</button>
