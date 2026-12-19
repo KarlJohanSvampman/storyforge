@@ -74,7 +74,7 @@ export default function PerformanceComposer({projectId,sceneRunId,castMembers,pr
   <div className="casting-panel-heading"><div><div className="section-kicker">M2.3.15 · PERFORMANCE COMPOSER</div><h3>Synchronize body, face & voice</h3></div><AudioLines size={18}/></div>
   <p className="muted-note">Choose a character and their finalized body and face takes. Add voice or dialogue only when needed; timing controls stay out of the way until you want to fine-tune synchronization.</p>
   <div className="performance-composer-grid performance-composer-primary">
-   <label>Character<select value={castId} onChange={e=>{onSelectedCastMemberChange?.(e.target.value);setEditing(null)}}>{castMembers.map(c=><option key={c.id} value={c.id}>{c.character_name_snapshot||c.character_name||"Character"}</option>)}</select></label>
+   <label>Character<select value={castId} onChange={e=>{onSelectedCastMemberChange?.(e.target.value);setEditing(null)}}>{castMembers.map(c=><option key={c.id} value={c.id}>{c.character_name_snapshot||c.character_name||"Character"}{c.role_label_snapshot ? ` · ${c.role_label_snapshot}` : ""}</option>)}</select></label>
    <label>Body take<select value={bodyId} onChange={e=>setBodyId(e.target.value)}><option value="">Choose finalized body take…</option>{bodies.map(t=><option key={t.id} value={t.id}>{t.title} · {ms(t.duration_ms)}</option>)}</select></label>
    <label>Facial take<select value={faceId} onChange={e=>setFaceId(e.target.value)}><option value="">Choose finalized facial take…</option>{faces.map(t=><option key={t.id} value={t.id}>{t.title} · {ms(t.duration_ms)}</option>)}</select></label>
   </div>
