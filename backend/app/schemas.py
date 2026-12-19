@@ -1319,6 +1319,7 @@ class CastMemberInstanceRead(BaseModel):
     id: uuid.UUID
     character_id: uuid.UUID
     character_name_snapshot: str
+    role_label_snapshot: str
     controller_type: ControllerType
     controller_user_id: uuid.UUID | None
     control_mode: ControlMode
