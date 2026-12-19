@@ -22,7 +22,7 @@ type Member = { id: string; user_id: string | null; display_name: string | null;
 type ControllerType = "user" | "ai_agent" | "script_engine" | "system";
 type ControlMode = "direct" | "command" | "assisted" | "autonomous" | "scripted";
 type CastMember = {
-  id: string; character_name_snapshot: string;
+  id: string; character_name_snapshot: string; role_label_snapshot: string;
   character_id?: string;
   controller_type: ControllerType; controller_user_id: string | null; control_mode: ControlMode;
   authority_epoch: number; instance_status: string;
