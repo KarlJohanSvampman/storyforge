@@ -723,7 +723,7 @@ export default function ProductionStudio({ projectId, phase, scenes, members, cu
         const directorOverride = members.some(member => member.user_id === currentUserId && (member.role === "owner" || member.role === "editor"));
         const canPossess = selectedRun.status === "running" && !!currentUserId && (assignedHuman || directorOverride);
         return <article className="runtime-cast-row" key={instance.id}>
-          <div className="runtime-cast-identity"><strong>{instance.character_name_snapshot}</strong><small>Authority epoch {instance.authority_epoch}</small></div>
+          <div className="runtime-cast-identity"><strong>{instance.character_name_snapshot}</strong><small>{instance.role_label_snapshot} · Authority epoch {instance.authority_epoch}</small></div>
           <div className="runtime-controller-fields">
             <label>Controller<select disabled={!writable || ["completed","aborted"].includes(selectedRun.status)} value={draft.controller_type} onChange={event => setControllerDrafts(current => ({ ...current, [instance.id]: { ...draft, controller_type: event.target.value as ControllerType } }))}>
               {Object.entries(controllerLabels).map(([value,label]) => <option key={value} value={value}>{label}</option>)}
