@@ -24,7 +24,7 @@ type TrackingState = {
   tracking: boolean;
 };
 type Calibration = { origin: Vec3; yaw: number };
-type CaptureCastMember = { id: string; character_id?: string; character_name_snapshot: string; actor_name_snapshot: string };
+type CaptureCastMember = { id: string; character_id?: string; character_name_snapshot: string; role_label_snapshot?: string };
 type MappedPoint = { x: number; y: number; z: number };
 type CaptureSample = { timestamp_ms: number; head: Vec3 | null; head_orientation: Quaternion | null; left_wrist: Vec3 | null; right_wrist: Vec3 | null; skeleton?: CanonicalSkeleton };
 type CaptureTake = { id: string; take_number: number; title: string; status: string; duration_ms: number | null; sample_count: number };
@@ -264,7 +264,7 @@ export default function MotionCaptureSetup({ projectId, sceneRunId, castMembers,
   }
   async function beginCapture() {
     if (!sessionRef.current || !tracking.tracking || !calibrated || !activeCastMemberId) {
-      setError("Connect Quest, select an actor and calibrate the capture zone before Action.");
+      setError("Connect Quest, select a character and calibrate the capture zone before Action.");
       return;
     }
     setError("");
@@ -575,7 +575,7 @@ export default function MotionCaptureSetup({ projectId, sceneRunId, castMembers,
     zoneGroupRef.current?.rotation.set(0, yaw, 0);
     setCalibrated(true);
     setError("");
-    setStatus("Actor zone calibrated · move within the marked square");
+    setStatus("Character zone calibrated · move within the marked square");
   }
 
   function selectCastMember(id: string) {
@@ -625,7 +625,7 @@ export default function MotionCaptureSetup({ projectId, sceneRunId, castMembers,
 
   return <section className="production-panel motion-capture-panel">
     <div className="casting-panel-heading">
-      <div><div className="section-kicker">M2.3 · ROOM-SCALE CAPTURE</div><h3>Actor capture setup</h3></div>
+      <div><div className="section-kicker">M2.3 · ROOM-SCALE CAPTURE</div><h3>Character capture setup</h3></div>
       <span className={`production-status ${tracking.tracking ? "running" : "prepared"}`}>{tracking.tracking ? "tracking" : "standby"}</span>
     </div>
     <p className="muted-note">Scene run {sceneRunId.slice(0, 8)} · Connect a Quest headset to inspect room-scale head and hand tracking before recording a body take.</p>
@@ -637,8 +637,8 @@ export default function MotionCaptureSetup({ projectId, sceneRunId, castMembers,
         <span className="muted-note">{supported === null ? "Checking WebXR support…" : supported ? status : "Immersive WebXR is not available here."}</span>
       </div>
       {error && <div className="casting-alert error">{error}</div>}
-      <label className="motion-capture-actor-select">Actor / character<select value={activeCastMemberId} onChange={event => selectCastMember(event.target.value)}><option value="">Choose a cast member…</option>{castMembers.map(member => <option key={member.id} value={member.id}>{member.character_name_snapshot} · {member.actor_name_snapshot}</option>)}</select></label>
-      <div className="motion-capture-calibration-actions"><button type="button" className="secondary-button" onClick={calibrate} disabled={!tracking.head || !activeCastMemberId}>Calibrate zone from current position</button><button type="button" className="quiet-button" onClick={() => { calibrationRef.current = null; if (activeCastMemberId) delete calibrationsByCastMemberRef.current[activeCastMemberId]; setCalibrated(false); zoneGroupRef.current?.position.set(0, 0, 0); zoneGroupRef.current?.rotation.set(0, 0, 0); }}>Reset calibration</button><span className="muted-note">{calibrated ? "Calibrated to actor-facing direction" : "Calibration required before measuring boundaries"}</span></div>
+      <label className="motion-capture-actor-select">Character<select value={activeCastMemberId} onChange={event => selectCastMember(event.target.value)}><option value="">Choose a character…</option>{castMembers.map(member => <option key={member.id} value={member.id}>{member.character_name_snapshot}{member.role_label_snapshot ? ` · ${member.role_label_snapshot}` : ""}</option>)}</select></label>
+      <div className="motion-capture-calibration-actions"><button type="button" className="secondary-button" onClick={calibrate} disabled={!tracking.head || !activeCastMemberId}>Calibrate zone from current position</button><button type="button" className="quiet-button" onClick={() => { calibrationRef.current = null; if (activeCastMemberId) delete calibrationsByCastMemberRef.current[activeCastMemberId]; setCalibrated(false); zoneGroupRef.current?.position.set(0, 0, 0); zoneGroupRef.current?.rotation.set(0, 0, 0); }}>Reset calibration</button><span className="muted-note">{calibrated ? "Calibrated to character-facing direction" : "Calibration required before measuring boundaries"}</span></div>
       <div className="motion-capture-dimensions">
         <label>Physical width (m)<input type="number" min="1" max="8" step="0.1" value={physicalWidth} onChange={event => setPhysicalWidth(Math.max(1, Math.min(8, Number(event.target.value) || 1)))} /></label>
         <label>Physical depth (m)<input type="number" min="1" max="8" step="0.1" value={physicalDepth} onChange={event => setPhysicalDepth(Math.max(1, Math.min(8, Number(event.target.value) || 1)))} /></label>
@@ -697,8 +697,8 @@ export default function MotionCaptureSetup({ projectId, sceneRunId, castMembers,
       </div>
       </div>
       <div className="motion-capture-zone">
-        <div className="motion-capture-zone-heading"><strong>Actor floor zone · top view</strong><span>{physicalWidth.toFixed(1)} × {physicalDepth.toFixed(1)} m</span></div>
-        <div className="motion-capture-zone-map" aria-label="Top-down actor capture zone">
+        <div className="motion-capture-zone-heading"><strong>Character floor zone · top view</strong><span>{physicalWidth.toFixed(1)} × {physicalDepth.toFixed(1)} m</span></div>
+        <div className="motion-capture-zone-map" aria-label="Top-down character capture zone">
           <span className="zone-axis zone-axis-x">X</span><span className="zone-axis zone-axis-z">Z</span>
           <span className="zone-centre" />
           {head && <span className="zone-marker zone-head" style={{ left: `${percent(head.x, virtualWidth)}%`, top: `${percent(head.z, virtualDepth)}%` }} title="Head position" />}
@@ -707,7 +707,7 @@ export default function MotionCaptureSetup({ projectId, sceneRunId, castMembers,
         </div>
         <div className="motion-capture-legend"><span>Head</span><span>Left wrist</span><span>Right wrist</span></div>
       </div>
-      {outOfBounds && <div className="casting-alert error">Actor has moved outside the configured virtual performance area.</div>}
+      {outOfBounds && <div className="casting-alert error">Character has moved outside the configured virtual performance area.</div>}
       <div className="motion-capture-readings">
         <div><small>Head tracking</small><strong>{tracking.head ? "Available" : "Waiting"}</strong></div>
         <div><small>Left hand</small><strong>{tracking.leftWrist ? "Available" : "Not tracked"}</strong></div>

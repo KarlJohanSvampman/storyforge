@@ -1,5 +1,5 @@
 import { FormEvent, useEffect, useState } from "react";
-import CastingWorkspace from "./CastingWorkspace";
+import CharacterVisualIdentityPanel from "./CharacterVisualIdentityPanel";
 import ProjectCredits from "./ProjectCredits";
 import ProjectPublication from "./ProjectPublication";
 import PublicRelease from "./PublicRelease";
@@ -99,6 +99,7 @@ type ApprovalOverview = {
 type ProjectCharacter = {
   id: string; project_id: string; name: string; description: string;
   visual_description: string; personality_notes: string; status: string;
+  source_project_id?: string | null; source_character_id?: string | null;
   created_by_user_id: string; created_at: string; updated_at: string;
 };
 type ProjectLocation = {
@@ -363,6 +364,11 @@ function WorkspaceApp() {
   const [characterPersonality, setCharacterPersonality] = useState("");
   const [characterEdits, setCharacterEdits] = useState<Record<string, CharacterEditDraft>>({});
   const [showArchivedCharacters, setShowArchivedCharacters] = useState(false);
+  const [showCharacterImport, setShowCharacterImport] = useState(false);
+  const [sourceProjectId, setSourceProjectId] = useState("");
+  const [sourceCharacters, setSourceCharacters] = useState<ProjectCharacter[]>([]);
+  const [sourceCharacterId, setSourceCharacterId] = useState("");
+  const [importingCharacter, setImportingCharacter] = useState(false);
   const [locationEdits, setLocationEdits] = useState<Record<string, LocationEditDraft>>({});
   const [showArchivedLocations, setShowArchivedLocations] = useState(false);
   const [locationName, setLocationName] = useState("");
@@ -818,6 +824,41 @@ function WorkspaceApp() {
       setError(err instanceof Error ? err.message : "Could not create character.");
     } finally {
       setLoading(false);
+    }
+  }
+
+  async function loadImportSource(projectId: string) {
+    setSourceProjectId(projectId);
+    setSourceCharacters([]);
+    setSourceCharacterId("");
+    if (!projectId) return;
+    try {
+      const sourceStoryboard = await api<Storyboard>(`/api/projects/${projectId}/storyboard`);
+      setSourceCharacters(sourceStoryboard.characters.filter(character => character.status === "active"));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not load characters from that project.");
+    }
+  }
+
+  async function importCharacter() {
+    if (!selectedProject || !sourceProjectId || !sourceCharacterId) return;
+    setImportingCharacter(true);
+    setError("");
+    try {
+      const imported = await api<ProjectCharacter>(`/api/projects/${selectedProject.id}/storyboard/characters/import`, {
+        method: "POST",
+        body: JSON.stringify({ source_project_id: sourceProjectId, source_character_id: sourceCharacterId }),
+      });
+      setStoryboard(current => current ? {
+        ...current,
+        characters: [...current.characters, imported].sort((a, b) => a.name.localeCompare(b.name)),
+      } : current);
+      setShowCharacterImport(false);
+      setSourceCharacterId("");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not import the character.");
+    } finally {
+      setImportingCharacter(false);
     }
   }
 
@@ -2461,7 +2502,7 @@ function WorkspaceApp() {
                 {(["Scenes", "Characters", "Environments", ...(selectedProject.format === "tv_series" ? ["Series structure"] : [])] as const).map(section => (
                   <button key={section} type="button" role="tab" aria-selected={preproductionSection === section}
                     className={preproductionSection === section ? "active" : ""}
-                    onClick={() => setPreproductionSection(section)}>{section}</button>
+                    onClick={() => setPreproductionSection(section as "Scenes" | "Characters" | "Environments" | "Series structure")}>{section}</button>
                 ))}
               </nav>
               {(selectedProject.current_phase === "storyboard" || storyboard !== null) && (
@@ -2561,6 +2602,36 @@ function WorkspaceApp() {
                           <div className="section-kicker">CHARACTER DIRECTORY</div>
                           <h3>Characters <span>{storyboard.characters.length}</span></h3>
                           {canEditStoryboard && (
+                            <div className="character-import-tools">
+                              <button type="button" className="secondary-button" onClick={() => setShowCharacterImport(current => !current)}>
+                                <Plus size={13} /> Import from another project
+                              </button>
+                              {showCharacterImport && (
+                                <div className="character-import-form">
+                                  <label>Source project
+                                    <select value={sourceProjectId} onChange={event => loadImportSource(event.target.value)}>
+                                      <option value="">Choose a project…</option>
+                                      {projects.filter(project => project.id !== selectedProject.id).map(project => (
+                                        <option key={project.id} value={project.id}>{project.title}</option>
+                                      ))}
+                                    </select>
+                                  </label>
+                                  <label>Character
+                                    <select value={sourceCharacterId} onChange={event => setSourceCharacterId(event.target.value)} disabled={!sourceProjectId || !sourceCharacters.length}>
+                                      <option value="">Choose a character…</option>
+                                      {sourceCharacters.map(character => <option key={character.id} value={character.id}>{character.name}</option>)}
+                                    </select>
+                                  </label>
+                                  <p className="muted-note">Import creates an independent copy in this project, including its visual references and available character model. Changes here will not alter the original.</p>
+                                  <div className="character-import-actions">
+                                    <button type="button" className="quiet-button" onClick={() => setShowCharacterImport(false)}>Cancel</button>
+                                    <button type="button" className="primary-button" disabled={importingCharacter || !sourceCharacterId} onClick={importCharacter}>{importingCharacter ? "Importing…" : "Import character"}</button>
+                                  </div>
+                                </div>
+                              )}
+                            </div>
+                          )}
+                          {canEditStoryboard && (
                             <form className="storyboard-mini-form" onSubmit={submitCharacter}>
                               <label>Name<input required maxLength={160} value={characterName} onChange={event => setCharacterName(event.target.value)} placeholder="Character name" /></label>
                               <label>Story description<textarea rows={2} maxLength={10000} value={characterDescription} onChange={event => setCharacterDescription(event.target.value)} placeholder="Who are they in the story?" /></label>
@@ -2575,6 +2646,7 @@ function WorkspaceApp() {
                               return (
                                 <article className="storyboard-asset" key={character.id}>
                                   <div className="storyboard-asset-heading"><strong>{character.name}</strong><span>ACTIVE</span></div>
+                                  {character.source_project_id && <small className="imported-character-note">Imported from {projects.find(project => project.id === character.source_project_id)?.title || "another project"}</small>}
                                   {character.description && <p>{character.description}</p>}
                                   {character.visual_description && <small>Visual: {character.visual_description}</small>}
                                   {character.personality_notes && <small>Personality: {character.personality_notes}</small>}
@@ -2628,6 +2700,7 @@ function WorkspaceApp() {
                               </details>
                             )}
                           </div>
+                          <CharacterVisualIdentityPanel projectId={selectedProject.id} characters={storyboard.characters} canManage={canEditStoryboard} />
                         </section>
 
                         <section id="preproduction-environments" hidden={preproductionSection !== "Environments"} className="storyboard-asset-panel">
@@ -2934,16 +3007,6 @@ function WorkspaceApp() {
               </>}
 
               {projectTab === "Studio" && <>
-              {storyboard && selectedProject.current_phase !== "development" && (
-                <CastingWorkspace
-                  projectId={selectedProject.id}
-                  phase={selectedProject.current_phase}
-                  characters={storyboard.characters}
-                  currentUserId={currentUser?.id || null}
-                  canManage={myMembership?.status === "active" && (myMembership.role === "owner" || myMembership.role === "editor")}
-                />
-              )}
-
               {storyboard && (selectedProject.current_phase === "storyboard" || selectedProject.current_phase === "production") && (
                 <ProductionStudio
                   projectId={selectedProject.id}

@@ -3,7 +3,7 @@ import { Camera, Download, Play, Square, Video } from "lucide-react";
 import { createFacialPerformanceSample, readFacialChannels, type BlendshapeCategory, type FacialChannelValues, type FacialPerformanceSample } from "./facialPerformance";
 import FaceRigPreview from "./FaceRigPreview";
 import type { SceneProductionAsset } from "./productionScene";
-type CastMember={id:string;character_id?:string;character_name_snapshot:string;actor_name_snapshot:string};
+type CastMember={id:string;character_id?:string;character_name_snapshot:string;role_label_snapshot?:string};
 type Tracker={detectForVideo(video:HTMLVideoElement,time:number):{faceBlendshapes?:Array<{categories:BlendshapeCategory[]}>;faceLandmarks?:unknown[]};close():void};
 type Vision={FilesetResolver:{forVisionTasks(path:string):Promise<unknown>};FaceLandmarker:{createFromOptions(fileset:unknown,options:Record<string,unknown>):Promise<Tracker>}};
 const VERSION="0.10.14", WASM=`https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${VERSION}/wasm`, MODEL="https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task";
@@ -44,11 +44,11 @@ export default function FaceCapturePanel({projectId,sceneRunId,castMembers,produ
  async function stop(){
   recordingRef.current=false;setRecording(false);const samples=samplesRef.current.slice();setCount(samples.length);if(!samples.length){setError("No facial samples recorded. Keep your face visible and try again.");return}
   const cast=castMembers.find(m=>m.id===castId),duration=samples[samples.length-1].timestamp_ms;
-  const payload={format:"storyforge.facial-performance",version:1,project_id:projectId,scene_run_id:sceneRunId,cast_member_instance_id:castId,character_name_snapshot:cast?.character_name_snapshot||null,actor_name_snapshot:cast?.actor_name_snapshot||null,capture_source:"mediapipe_face_landmarker_webcam",coordinate_space:"normalized_blendshape_intensity",channel_schema:"arkit_52",sample_rate_hz:15,neutral_calibrated:neutralRef.current!==null,performer_consent_confirmed:consent,duration_ms:duration,sample_count:samples.length,samples};
+  const payload={format:"storyforge.facial-performance",version:1,project_id:projectId,scene_run_id:sceneRunId,cast_member_instance_id:castId,character_name_snapshot:cast?.character_name_snapshot||null,capture_source:"mediapipe_face_landmarker_webcam",coordinate_space:"normalized_blendshape_intensity",channel_schema:"arkit_52",sample_rate_hz:15,neutral_calibrated:neutralRef.current!==null,performer_consent_confirmed:consent,duration_ms:duration,sample_count:samples.length,samples};
   setSaving(true);setError("");
   try{
    const root=`/api/projects/${projectId}/facial-takes`;
-   const create=await fetch(root,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({scene_run_id:sceneRunId,cast_member_instance_id:castId,title:`Facial take · ${new Date().toLocaleString()}`,capture_source:"mediapipe_face_landmarker_webcam",channel_schema:"arkit_52",neutral_calibrated:neutralRef.current!==null,performer_consent_confirmed:consent,performer_name_snapshot:cast?.actor_name_snapshot||null})});
+   const create=await fetch(root,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({scene_run_id:sceneRunId,cast_member_instance_id:castId,title:`Facial take · ${new Date().toLocaleString()}`,capture_source:"mediapipe_face_landmarker_webcam",channel_schema:"arkit_52",neutral_calibrated:neutralRef.current!==null,performer_consent_confirmed:consent,performer_name_snapshot:null})});
    if(!create.ok)throw new Error((await create.json().catch(()=>null))?.detail||`Could not create facial take (${create.status})`);
    const take=await create.json();
    for(let offset=0,index=0;offset<samples.length;offset+=60,index++){
@@ -68,7 +68,7 @@ export default function FaceCapturePanel({projectId,sceneRunId,castMembers,produ
   <div className="face-capture-toolbar"><button type="button" className={mode==="test"?"primary-button":"secondary-button"} onClick={()=>setMode("test")} disabled={recording||saving}>Live test</button><button type="button" className={mode==="capture"?"primary-button":"secondary-button"} onClick={()=>setMode("capture")} disabled={recording||saving}>Record take</button><span className="muted-note">{mode==="test"?"Realtime preview only · nothing is recorded or uploaded":"Capture a reusable facial performance take"}</span></div>
   <p className="muted-note">Use a webcam or external USB camera connected to this computer. Tracking runs locally in your browser; camera video is not uploaded or stored by this prototype.</p>
   <div className="face-capture-toolbar">
-   <label>Character rig (optional for live test)<select value={castId} onChange={e=>onSelectedCastMemberChange?.(e.target.value)}><option value="">Choose a cast member…</option>{castMembers.map(m=><option key={m.id} value={m.id}>{m.character_name_snapshot} · {m.actor_name_snapshot}</option>)}</select></label>
+   <label>Character (optional for live test)<select value={castId} onChange={e=>onSelectedCastMemberChange?.(e.target.value)}><option value="">Choose a character…</option>{castMembers.map(m=><option key={m.id} value={m.id}>{m.character_name_snapshot}{m.role_label_snapshot ? ` · ${m.role_label_snapshot}` : ""}</option>)}</select></label>
    <label>Camera<select value={deviceId} onChange={e=>setDeviceId(e.target.value)} disabled={active}><option value="">Default camera</option>{devices.map(d=><option key={d.deviceId} value={d.deviceId}>{d.label||`Camera ${d.deviceId.slice(0,6)}`}</option>)}</select></label>
   </div>
   <div className="face-capture-workspace"><div className="face-camera-frame"><video ref={videoRef} autoPlay muted playsInline/>{!detected&&<div className="face-camera-overlay"><Camera size={24}/><span>{active?"Looking for a face…":"Camera preview will appear here"}</span></div>}<span className={`face-tracking-badge ${detected?"active":""}`}>{detected?"FACE TRACKED":active?"SEARCHING":"OFFLINE"}</span></div>

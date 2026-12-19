@@ -11,9 +11,8 @@ import { applyFacialChannelsToMorphTargets, autoMapFacialTargets, type FacialRig
 export type SceneCastMember = {
   id: string;
   character_name?: string;
-  actor_name?: string;
   character_name_snapshot?: string;
-  actor_name_snapshot?: string;
+  role_label_snapshot?: string;
   character_id?: string;
 };
 export type SceneReplayEvent = {
@@ -98,7 +97,7 @@ export type ProductionStage = {
   sceneLabel: THREE.Sprite;
   fadePlane: THREE.Mesh;
   assetObjects: Map<string, THREE.Object3D>;
-  actorAssetObjects: Map<string, THREE.Object3D>;
+  characterAssetObjects: Map<string, THREE.Object3D>;
   performanceStates: Map<string, CapturedPerformanceState>;
   environmentLights: { hemisphere: THREE.HemisphereLight; key: THREE.DirectionalLight; fill: THREE.PointLight };
   width: number;
@@ -276,7 +275,7 @@ export function createProductionStage(width: number, height: number): Production
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   return { scene, camera, renderer, rigs: new Map(), titleSprite: title, sceneLabel, fadePlane: fade,
-    assetObjects: new Map(), actorAssetObjects: new Map(), performanceStates: new Map(),
+    assetObjects: new Map(), characterAssetObjects: new Map(), performanceStates: new Map(),
     environmentLights: { hemisphere, key, fill }, width, height };
 }
 
@@ -306,20 +305,20 @@ export async function loadProductionAssets(stage: ProductionStage, clips: SceneC
   }
 
   // Each cast instance gets its own skinned clone; sharing one GLTF skeleton
-  // between two actors would make their poses and transforms overwrite each other.
+  // between two characters would make their poses and transforms overwrite each other.
   for (const clip of clips) {
     for (const member of clip.cast_members || []) {
       const asset = (clip.production_assets || []).find(candidate =>
         candidate.target_type === "character" && candidate.target_id === member.character_id);
       if (!asset) continue;
       const key = `${member.id}:${asset.asset_id}`;
-      if (stage.actorAssetObjects.has(key)) continue;
+      if (stage.characterAssetObjects.has(key)) continue;
       const source = stage.assetObjects.get(asset.asset_id);
       if (!source) continue;
       const instance = cloneSkeleton(source);
       instance.visible = false;
       stage.scene.add(instance);
-      stage.actorAssetObjects.set(key, instance);
+      stage.characterAssetObjects.set(key, instance);
     }
   }
 }
@@ -349,7 +348,7 @@ export async function loadCapturedPerformances(stage: ProductionStage, clips: Sc
       if (!member) continue;
       const asset = (clip.production_assets || []).find(candidate =>
         candidate.target_type === "character" && candidate.target_id === member.character_id);
-      const model = asset ? stage.actorAssetObjects.get(`${member.id}:${asset.asset_id}`) : undefined;
+      const model = asset ? stage.characterAssetObjects.get(`${member.id}:${asset.asset_id}`) : undefined;
       if (!model) continue;
 
       const body: BodyPlaybackSample[] = [];
@@ -510,7 +509,7 @@ export function renderProductionClip(stage: ProductionStage, clip: SceneClip, lo
     stage.rigs.clear();
     members.forEach((member, index) => {
       const name = member.character_name || member.character_name_snapshot ||
-        member.actor_name || member.actor_name_snapshot || "Cast";
+        "Character";
       const rig = createCharacterRig(index, members.length, name);
       stage.scene.add(rig); stage.rigs.set(member.id, rig);
     });
@@ -542,7 +541,7 @@ export function renderProductionClip(stage: ProductionStage, clip: SceneClip, lo
   }
   const clipAssets = clip.production_assets || [];
   for (const object of stage.assetObjects.values()) object.visible = false;
-  for (const object of stage.actorAssetObjects.values()) object.visible = false;
+  for (const object of stage.characterAssetObjects.values()) object.visible = false;
   for (const member of members) {
     const model = clipAssets.find(asset => asset.target_type === "character" && asset.target_id === member.character_id);
     const rig = stage.rigs.get(member.id);
@@ -551,7 +550,7 @@ export function renderProductionClip(stage: ProductionStage, clip: SceneClip, lo
       if (object instanceof THREE.Mesh && object.userData.isProceduralCharacterPart) object.visible = !model;
     });
     if (model) {
-      const object = stage.actorAssetObjects.get(`${member.id}:${model.asset_id}`) || stage.assetObjects.get(model.asset_id);
+      const object = stage.characterAssetObjects.get(`${member.id}:${model.asset_id}`) || stage.assetObjects.get(model.asset_id);
       if (object) {
         applyAssetTransform(object, model.transform);
         object.position.add(rig.position);

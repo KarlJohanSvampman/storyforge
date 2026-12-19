@@ -22,7 +22,7 @@ type Member = { id: string; user_id: string | null; display_name: string | null;
 type ControllerType = "user" | "ai_agent" | "script_engine" | "system";
 type ControlMode = "direct" | "command" | "assisted" | "autonomous" | "scripted";
 type CastMember = {
-  id: string; actor_name_snapshot: string; character_name_snapshot: string; role_label_snapshot: string;
+  id: string; character_name_snapshot: string; role_label_snapshot: string;
   character_id?: string;
   controller_type: ControllerType; controller_user_id: string | null; control_mode: ControlMode;
   authority_epoch: number; instance_status: string;
@@ -71,7 +71,7 @@ export default function ProductionStudio({ projectId, phase, scenes, members, cu
   const [renderedVideoSources, setRenderedVideoSources] = useState<RenderedVideoSource[]>([]);
   const [selectedRunId, setSelectedRunId] = useState("");
   const [studioTab, setStudioTab] = useState<"Set" | "Performance" | "AI generation" | "Edit">(mode === "post" ? "Edit" : "Set");
-  const [performanceActorId, setPerformanceActorId] = useState("");
+  const [performanceCharacterId, setPerformanceCharacterId] = useState("");
   const [selectedTakeId, setSelectedTakeId] = useState("");
   const [selectedSequenceId, setSelectedSequenceId] = useState("");
   const [sceneId, setSceneId] = useState("");
@@ -159,8 +159,8 @@ export default function ProductionStudio({ projectId, phase, scenes, members, cu
   }, [projectId]);
 
   const selectedRun = runs.find(item => item.id === selectedRunId) || null;
-  const performanceActor = selectedRun?.cast_members.find(member => member.id === performanceActorId) || selectedRun?.cast_members[0] || null;
-  useEffect(() => { setPerformanceActorId(current => selectedRun?.cast_members.some(member => member.id === current) ? current : selectedRun?.cast_members[0]?.id || ""); }, [selectedRunId, selectedRun?.cast_members]);
+  const performanceCharacter = selectedRun?.cast_members.find(member => member.id === performanceCharacterId) || selectedRun?.cast_members[0] || null;
+  useEffect(() => { setPerformanceCharacterId(current => selectedRun?.cast_members.some(member => member.id === current) ? current : selectedRun?.cast_members[0]?.id || ""); }, [selectedRunId, selectedRun?.cast_members]);
   const selectedTake = takes.find(item => item.id === selectedTakeId) || null;
   const takeRun = selectedTake ? runs.find(item => item.id === selectedTake.scene_run_id) || null : null;
   const replayEventTypes = [...new Set(replayData?.events.map(event => event.event_type) ?? [])].sort();
@@ -171,8 +171,8 @@ export default function ProductionStudio({ projectId, phase, scenes, members, cu
   const currentReplayEvent = visibleReplayEvents.reduce<TakeEvent | null>((current, event) =>
     event.timestamp_ms <= playheadMs && (!current || event.timestamp_ms > current.timestamp_ms ||
       (event.timestamp_ms === current.timestamp_ms && event.sequence_number > current.sequence_number)) ? event : current, null) || null;
-  const replayEventActor = currentReplayEvent?.cast_member_instance_id
-    ? takeRun?.cast_members.find(member => member.id === currentReplayEvent.cast_member_instance_id)?.character_name_snapshot || "Unknown actor"
+  const replayEventCharacter = currentReplayEvent?.cast_member_instance_id
+    ? takeRun?.cast_members.find(member => member.id === currentReplayEvent.cast_member_instance_id)?.character_name_snapshot || "Unknown character"
     : "Scene-level event";
   const selectedSequence = sequences.find(item => item.id === selectedSequenceId) || null;
   const writable = canManage && phase === "production";
@@ -336,7 +336,7 @@ export default function ProductionStudio({ projectId, phase, scenes, members, cu
       const created = await api<Take>(`${root(projectId)}/scene-runs/${selectedRun.id}/takes`, {
         method: "POST", body: JSON.stringify({
           title: takeTitle, camera_snapshot: { preset: cameraPreset },
-          state_snapshot: { cast_members: selectedRun.cast_members.map(item => ({ instance_id: item.id, actor: item.actor_name_snapshot, character: item.character_name_snapshot })) },
+          state_snapshot: { characters: selectedRun.cast_members.map(item => ({ instance_id: item.id, name: item.character_name_snapshot })) },
         }),
       });
       await refresh(); setSelectedTakeId(created.id);
@@ -641,14 +641,14 @@ export default function ProductionStudio({ projectId, phase, scenes, members, cu
       <details className="production-tool-disclosure production-capture-tools">
         <summary><strong>Capture tools</strong><span>Record body and facial performances, or test tracking before a take.</span></summary>
         <div className="production-capture-tools-grid">
-          <section><div className="section-kicker">BODY PERFORMANCE</div><MotionCaptureSetup projectId={projectId} sceneRunId={selectedRun.id} castMembers={selectedRun.cast_members} productionAssets={productionAssets} selectedCastMemberId={performanceActor?.id || ""} onSelectedCastMemberChange={setPerformanceActorId} /></section>
-          <section><div className="section-kicker">LIVE BODY TEST · NO RECORDING</div><BodyMotionTestPanel castMembers={selectedRun.cast_members} productionAssets={productionAssets} selectedCastMemberId={performanceActor?.id || ""} onSelectedCastMemberChange={setPerformanceActorId} /></section>
-          <section><div className="section-kicker">FACIAL PERFORMANCE</div><FaceCapturePanel projectId={projectId} sceneRunId={selectedRun.id} castMembers={selectedRun.cast_members} productionAssets={productionAssets} selectedCastMemberId={performanceActor?.id || ""} onSelectedCastMemberChange={setPerformanceActorId} /></section>
+          <section><div className="section-kicker">BODY PERFORMANCE</div><MotionCaptureSetup projectId={projectId} sceneRunId={selectedRun.id} castMembers={selectedRun.cast_members} productionAssets={productionAssets} selectedCastMemberId={performanceCharacter?.id || ""} onSelectedCastMemberChange={setPerformanceCharacterId} /></section>
+          <section><div className="section-kicker">LIVE BODY TEST · NO RECORDING</div><BodyMotionTestPanel castMembers={selectedRun.cast_members} productionAssets={productionAssets} selectedCastMemberId={performanceCharacter?.id || ""} onSelectedCastMemberChange={setPerformanceCharacterId} /></section>
+          <section><div className="section-kicker">FACIAL PERFORMANCE</div><FaceCapturePanel projectId={projectId} sceneRunId={selectedRun.id} castMembers={selectedRun.cast_members} productionAssets={productionAssets} selectedCastMemberId={performanceCharacter?.id || ""} onSelectedCastMemberChange={setPerformanceCharacterId} /></section>
         </div>
       </details>
       <section className="production-performance-compose">
-        <div className="production-step-heading"><span>01</span><div><strong>Compose actor performance</strong><small>Choose finalized body and face takes, link voice or dialogue, then synchronize them on the scene timeline.</small></div></div>
-        <PerformanceComposer projectId={projectId} sceneRunId={selectedRun.id} castMembers={selectedRun.cast_members} productionAssets={productionAssets} editable={writable} selectedCastMemberId={performanceActor?.id || ""} onSelectedCastMemberChange={setPerformanceActorId} />
+        <div className="production-step-heading"><span>01</span><div><strong>Compose character performance</strong><small>Choose finalized body and face takes, link voice or dialogue, then synchronize them on the scene timeline.</small></div></div>
+        <PerformanceComposer projectId={projectId} sceneRunId={selectedRun.id} castMembers={selectedRun.cast_members} productionAssets={productionAssets} editable={writable} selectedCastMemberId={performanceCharacter?.id || ""} onSelectedCastMemberChange={setPerformanceCharacterId} />
       </section>
     </div>}
 
@@ -714,7 +714,7 @@ export default function ProductionStudio({ projectId, phase, scenes, members, cu
         {selectedRun.status === "prepared" && writable && <button type="button" className="primary-button" disabled={busy} onClick={savePeopleMarkers}>Save scene markers</button>}
       </section>
       </details>
-      <details className="production-tool-disclosure"><summary><strong>Cast & controller assignments</strong><span>{selectedRun.cast_members.length} cast {selectedRun.cast_members.length === 1 ? "member" : "members"} · configure who controls each role.</span></summary>
+      <details className="production-tool-disclosure"><summary><strong>Characters in this scene</strong><span>{selectedRun.cast_members.length} {selectedRun.cast_members.length === 1 ? "character" : "characters"} · configure how each character is controlled.</span></summary>
       {selectedRun.cast_members.length === 0 && <p className="muted-note">This scene has no character instances.</p>}
       {selectedRun.cast_members.map(instance => {
         const draft = controllerDrafts[instance.id] || { controller_type: instance.controller_type, controller_user_id: instance.controller_user_id || currentUserId || "", control_mode: instance.control_mode };
@@ -723,7 +723,7 @@ export default function ProductionStudio({ projectId, phase, scenes, members, cu
         const directorOverride = members.some(member => member.user_id === currentUserId && (member.role === "owner" || member.role === "editor"));
         const canPossess = selectedRun.status === "running" && !!currentUserId && (assignedHuman || directorOverride);
         return <article className="runtime-cast-row" key={instance.id}>
-          <div className="runtime-cast-identity"><strong>{instance.character_name_snapshot}</strong><span>{instance.actor_name_snapshot} · {instance.role_label_snapshot}</span><small>Authority epoch {instance.authority_epoch}</small></div>
+          <div className="runtime-cast-identity"><strong>{instance.character_name_snapshot}</strong><small>{instance.role_label_snapshot} · Authority epoch {instance.authority_epoch}</small></div>
           <div className="runtime-controller-fields">
             <label>Controller<select disabled={!writable || ["completed","aborted"].includes(selectedRun.status)} value={draft.controller_type} onChange={event => setControllerDrafts(current => ({ ...current, [instance.id]: { ...draft, controller_type: event.target.value as ControllerType } }))}>
               {Object.entries(controllerLabels).map(([value,label]) => <option key={value} value={value}>{label}</option>)}
@@ -813,7 +813,7 @@ export default function ProductionStudio({ projectId, phase, scenes, members, cu
               <div className="replay-event-strip">{visibleReplayEvents.map(event => <button key={event.id} type="button" className={event.id === currentReplayEvent?.id ? "active" : playheadMs > event.timestamp_ms ? "passed" : ""} aria-pressed={event.id === currentReplayEvent?.id} onClick={() => { setIsPlaying(false); setPlayheadMs(event.timestamp_ms); }}><small>{event.timestamp_ms} ms</small><strong>{event.event_type.replace(/_/g, " ")}</strong></button>)}</div>
               <section className="replay-event-inspector" aria-live="polite">
                 {currentReplayEvent ? <>
-                  <div className="replay-event-inspector-heading"><div><span className="section-kicker">EVENT AT PLAYHEAD</span><strong>{currentReplayEvent.event_type.replace(/_/g, " ")}</strong><small>{currentReplayEvent.timestamp_ms} ms · {replayEventActor}</small></div><span>#{currentReplayEvent.sequence_number}</span></div>
+                  <div className="replay-event-inspector-heading"><div><span className="section-kicker">EVENT AT PLAYHEAD</span><strong>{currentReplayEvent.event_type.replace(/_/g, " ")}</strong><small>{currentReplayEvent.timestamp_ms} ms · {replayEventCharacter}</small></div><span>#{currentReplayEvent.sequence_number}</span></div>
                   <pre>{JSON.stringify(currentReplayEvent.payload, null, 2)}</pre>
                 </> : <p className="muted-note">{replayEventFilter === "all" ? "Move the playhead or select an event to inspect what was recorded at that moment." : "No matching event at this playhead. Move to the next matching event or choose another event filter."}</p>}
               </section>
@@ -860,7 +860,7 @@ export default function ProductionStudio({ projectId, phase, scenes, members, cu
           <div className="take-event-list">{selectedTake.events.map(item => <div key={item.id}><small>{item.timestamp_ms} ms · #{item.sequence_number}</small><strong>{item.event_type}</strong><code>{JSON.stringify(item.payload)}</code></div>)}</div>
           </details>
         </>}
-        {!selectedTake && <p className="muted-note">Start a scene run, then start a take. Append ordered events and finalize it before selecting it for editing.</p>}
+        {!selectedTake && <p className="muted-note">Start a scene run, then record a take for a character. Append ordered events and finalize the take before selecting it for editing.</p>}
       </section>
 
     </div>}
