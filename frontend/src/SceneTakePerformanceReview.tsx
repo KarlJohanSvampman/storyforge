@@ -51,8 +51,8 @@ export default function SceneTakePerformanceReview({ projectId, sceneRunId, cast
     <label className="production-select-label">Saved composition
       <select value={selectedId} onChange={event => setSelectedId(event.target.value)}>
         {compositions.map(item => {
-          const actor = castMembers.find(member => member.id === item.cast_member_instance_id);
-          return <option key={item.id} value={item.id}>{actor?.character_name_snapshot || actor?.character_name || "Actor"} · {item.label} · r{item.revision}</option>;
+          const character = castMembers.find(member => member.id === item.cast_member_instance_id);
+          return <option key={item.id} value={item.id}>{character?.character_name_snapshot || character?.character_name || "Character"} · {item.label} · r{item.revision}</option>;
         })}
       </select>
     </label>
