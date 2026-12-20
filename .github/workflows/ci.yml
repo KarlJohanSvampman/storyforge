@@ -81,7 +81,7 @@ jobs:
         run: python -m unittest discover -s tests -v
 
   frontend:
-    name: Frontend TypeScript build
+    name: Frontend build and browser tests
     runs-on: ubuntu-24.04
     steps:
       - name: Check out repository
@@ -95,6 +95,14 @@ jobs:
       - name: Install frontend dependencies
         working-directory: frontend
         run: npm install
+
+      - name: Install Chromium for Playwright
+        working-directory: frontend
+        run: npx playwright install --with-deps chromium
+
+      - name: Run PC workspace browser tests
+        working-directory: frontend
+        run: npm run test:e2e
 
       - name: Run deterministic humanoid motion tests
         working-directory: frontend
