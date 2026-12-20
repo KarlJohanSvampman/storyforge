@@ -70,3 +70,72 @@ test("project navigation opens the new-project form", async ({ page }) => {
   await expect(page.getByLabel("Production format")).toBeVisible();
   await expect(page.getByLabel("Content category")).toBeVisible();
 });
+
+
+test("a new project can be created and opened in its Story workspace", async ({ page }) => {
+  await page.unroute("**/api/**");
+
+  const project = {
+    id: "created-project",
+    title: "A Test Story",
+    description: "A browser-tested project.",
+    logline: "A story created through the workspace.",
+    genre: "Drama",
+    format: "movie",
+    category: "fiction",
+    visibility: "private",
+    current_phase: "development",
+    owner_user_id: "e2e-user",
+    created_at: "2026-12-20T12:00:00Z",
+    updated_at: "2026-12-20T12:00:00Z",
+    member_count: 1,
+  };
+
+  await page.route("**/api/**", async route => {
+    const url = new URL(route.request().url());
+    const method = route.request().method();
+    const pathname = url.pathname;
+
+    if (pathname === "/api/health") {
+      await route.fulfill({ json: { status: "ok", service: "storyforge-api", version: "e2e" } });
+    } else if (pathname === "/api/me") {
+      await route.fulfill({ json: { id: "e2e-user", display_name: "Browser Tester", email: "browser-tester@storyforge.local" } });
+    } else if (pathname === "/api/projects" && method === "POST") {
+      await route.fulfill({ status: 201, json: project });
+    } else if (pathname === "/api/projects" && method === "GET") {
+      await route.fulfill({ json: [project] });
+    } else if (pathname === "/api/projects/created-project" && method === "GET") {
+      await route.fulfill({ json: { ...project, members: [{
+        id: "owner-membership", user_id: "e2e-user", display_name: "Browser Tester",
+        email: "browser-tester@storyforge.local", invited_email: null,
+        role: "owner", status: "active", created_at: project.created_at,
+      }] } });
+    } else if (pathname === "/api/projects/created-project/contributions") {
+      await route.fulfill({ json: [] });
+    } else if (pathname === "/api/projects/created-project/draft") {
+      await route.fulfill({ json: null });
+    } else if (pathname === "/api/projects/created-project/approval") {
+      await route.fulfill({ json: {
+        project_id: project.id, current_phase: "development",
+        rule: { mode: "owner_only", configured: true, updated_by_user_id: "e2e-user", updated_at: project.created_at },
+        versions: [], phase_history: [],
+      } });
+    } else if (pathname === "/api/projects/created-project/storyboard") {
+      await route.fulfill({ json: null });
+    } else {
+      await route.fulfill({ status: 404, json: { detail: `Unexpected API request: ${method} ${pathname}` } });
+    }
+  });
+
+  await page.goto("/");
+  await page.getByRole("button", { name: /My projects/ }).click();
+  await page.getByRole("button", { name: "New project" }).click();
+  await page.getByLabel("Project title").fill(project.title);
+  await page.getByLabel("Logline").fill(project.logline);
+  await page.getByLabel("Genre / subject").fill(project.genre);
+  await page.getByRole("button", { name: "Create project" }).click();
+
+  await expect(page.locator('[data-tour="story-workspace"]')).toBeVisible();
+  await expect(page.getByRole("heading", { name: /Share a story contribution/ })).toBeVisible();
+  await expect(page.getByText(project.title, { exact: true })).toBeVisible();
+});
