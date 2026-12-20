@@ -139,3 +139,109 @@ test("a new project can be created and opened in its Story workspace", async ({ 
   await expect(page.getByRole("heading", { name: /Share a story contribution/ })).toBeVisible();
   await expect(page.getByText(project.title, { exact: true })).toBeVisible();
 });
+
+
+test("a contributor can submit an idea and preserve revisions in the Story workspace", async ({ page }) => {
+  await page.unroute("**/api/**");
+
+  const project = {
+    id: "story-project", title: "The Long Road", description: "A test project.",
+    logline: "A journey through change.", genre: "Drama", format: "movie",
+    category: "fiction", visibility: "private", current_phase: "development",
+    owner_user_id: "e2e-user", created_at: "2026-12-21T00:00:00Z",
+    updated_at: "2026-12-21T00:00:00Z", member_count: 1,
+  };
+  const membership = {
+    id: "owner-membership", user_id: "e2e-user", display_name: "Browser Tester",
+    email: "browser-tester@storyforge.local", invited_email: null,
+    role: "owner", status: "active", created_at: project.created_at,
+  };
+  const revisions = [];
+  let contribution = null;
+
+  const contributionSnapshot = () => ({
+    ...contribution,
+    current_revision_number: revisions.length,
+    current_revision_id: revisions.at(-1).id,
+    current_body: revisions.at(-1).body,
+    updated_at: revisions.at(-1).created_at,
+  });
+  const detailSnapshot = () => ({
+    ...contributionSnapshot(),
+    revisions: revisions.map(item => ({ ...item })),
+  });
+
+  await page.route("**/api/**", async route => {
+    const url = new URL(route.request().url());
+    const method = route.request().method();
+    const pathname = url.pathname;
+    const json = (body, status = 200) => route.fulfill({ status, json: body });
+
+    if (pathname === "/api/health") return json({ status: "ok", service: "storyforge-api", version: "e2e" });
+    if (pathname === "/api/me") return json({ id: "e2e-user", display_name: "Browser Tester", email: "browser-tester@storyforge.local" });
+    if (pathname === "/api/projects" && method === "GET") return json([project]);
+    if (pathname === "/api/projects/story-project" && method === "GET") return json({ ...project, members: [membership] });
+    if (pathname === "/api/projects/story-project/contributions" && method === "GET") {
+      return json(contribution ? [contributionSnapshot()] : []);
+    }
+    if (pathname === "/api/projects/story-project/contributions" && method === "POST") {
+      const body = route.request().postDataJSON();
+      contribution = {
+        id: "contribution-1", project_id: project.id, author_user_id: "e2e-user",
+        author_display_name: "Browser Tester", title: body.title, status: "active",
+        created_at: project.created_at,
+      };
+      revisions.push({
+        id: "revision-1", revision_number: 1, title: body.title, body: body.body,
+        author_user_id: "e2e-user", author_display_name: "Browser Tester",
+        created_at: project.created_at,
+      });
+      return json(contributionSnapshot(), 201);
+    }
+    if (pathname === "/api/projects/story-project/contributions/contribution-1" && method === "GET") {
+      return json(detailSnapshot());
+    }
+    if (pathname === "/api/projects/story-project/contributions/contribution-1" && method === "PATCH") {
+      const body = route.request().postDataJSON();
+      revisions.push({
+        id: `revision-${revisions.length + 1}`, revision_number: revisions.length + 1,
+        title: body.title, body: body.body, author_user_id: "e2e-user",
+        author_display_name: "Browser Tester", created_at: "2026-12-21T00:05:00Z",
+      });
+      contribution.title = body.title;
+      return json(contributionSnapshot());
+    }
+    if (pathname === "/api/projects/story-project/draft") return json(null);
+    if (pathname === "/api/projects/story-project/approval") return json({
+      project_id: project.id, current_phase: "development",
+      rule: { mode: "owner_only", configured: true, updated_by_user_id: "e2e-user", updated_at: project.created_at },
+      versions: [], phase_history: [],
+    });
+    if (pathname === "/api/projects/story-project/storyboard") return json(null);
+    if (pathname === "/api/projects/story-project/contributions/contribution-1/comments") return json([]);
+    if (pathname === "/api/projects/story-project/contributions/contribution-1/suggestions") return json([]);
+    return json({ detail: `Unexpected API request: ${method} ${pathname}` }, 404);
+  });
+
+  await page.goto("/");
+  await page.getByRole("button", { name: /My projects/ }).click();
+  await page.getByRole("button", { name: "The Long Road" }).click();
+
+  await page.getByLabel("Contribution title").fill("A difficult homecoming");
+  await page.getByLabel("Your contribution").fill("The protagonist returns to a town that no longer recognizes them.");
+  await page.getByRole("button", { name: "Submit contribution" }).click();
+
+  const contributionCard = page.getByRole("button", { name: /A difficult homecoming/ });
+  await expect(contributionCard).toBeVisible();
+  await contributionCard.click();
+  await expect(page.getByText("The protagonist returns to a town that no longer recognizes them.")).toBeVisible();
+
+  await page.getByRole("button", { name: /Create a revision/ }).click();
+  await page.getByLabel("Contribution title").fill("A difficult homecoming — revised");
+  await page.getByLabel("Your contribution").fill("The protagonist returns, but their childhood home has been replaced by a railway station.");
+  await page.getByRole("button", { name: "Save new revision" }).click();
+
+  await expect(page.getByText("Revision 1 · A difficult homecoming")).toBeVisible();
+  await expect(page.getByText("Revision 2 · A difficult homecoming — revised")).toBeVisible();
+  await expect(page.getByText("The protagonist returns, but their childhood home has been replaced by a railway station.")).toBeVisible();
+});
