@@ -72,6 +72,14 @@ The workflow must:
   {{storyforge.reference:RESOURCE_UUID}} for each reference image slot
   the workflow uses. The UUID is replaced with the exact image uploaded from
   the immutable StoryForge package.
+- Optional video-reference image slots can use
+  {{storyforge.video_frame:VIDEO_RESOURCE_UUID:0}},
+  {{storyforge.video_frame:VIDEO_RESOURCE_UUID:1}} and
+  {{storyforge.video_frame:VIDEO_RESOURCE_UUID:2}}. The worker extracts
+  stills at 10%, 50% and 90% of the pinned source video and uploads them as
+  images. Connect these to separate image-conditioning inputs when the model
+  workflow supports multiple reference images. This supplies visual anchors,
+  not native temporal video conditioning.
 - Map {{storyforge.width}}, {{storyforge.height}}, {{storyforge.frames}},
   {{storyforge.seed}} and {{storyforge.fps}} to the workflow width, height,
   frame-count, seed and output-frame-rate inputs.
