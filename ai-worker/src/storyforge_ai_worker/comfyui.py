@@ -109,19 +109,19 @@ def validate_workflow_template(workflow: Any, available_reference_ids: set[str] 
                 reference_ids.add(video_match.group(1))
                 continue
             raise ValueError(f"Unsupported or malformed StoryForge workflow placeholder: {token}")
+    requested_videos = {
+        match.group(1)
+        for value in values
+        for match in re.finditer(r"{{storyforge\.video_frame:([^{}:]+):(0|1|2)}}", value)
+    }
     if available_reference_ids is not None:
-        missing = sorted(reference_ids - available_reference_ids - (available_video_ids or set()))
+        missing = sorted(reference_ids - requested_videos - available_reference_ids)
         if missing:
             raise ValueError(
                 "ComfyUI workflow references are not present in the immutable shot package: "
                 + ", ".join(missing)
             )
     if available_video_ids is not None:
-        requested_videos = {
-            match.group(1)
-            for value in values
-            for match in re.finditer(r"{{storyforge\.video_frame:([^{}:]+):(0|1|2)}}", value)
-        }
         missing_videos = sorted(requested_videos - available_video_ids)
         if missing_videos:
             raise ValueError(
