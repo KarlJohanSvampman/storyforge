@@ -45,9 +45,11 @@ fabricated by this adapter.
 - This is a **Wan 2.2 Fun Control pose-control adapter**, not a generic Wan
   TI2V input. It requires a workflow/model that exposes a pose control-video
   input and the matching Wan 2.2 Fun Control model components.
-- It does not convert facial ARKit blendshape channels into facial motion.
-  Facial samples remain available through StoryForge's separate face
-  conditioning envelope for a future facial-rig/model adapter.
+- The companion **StoryForge Facial Expression Sequence** node converts the
+  52 normalized ARKit-style channels into an animated 2D expression-guide
+  IMAGE batch. Connect it only to a workflow that explicitly supports a
+  facial guide/control-video input. It is not a morph-target rig and does not
+  make Wan Fun Control or TI2V accept ARKit channels natively.
 - The adapter visualizes StoryForge's canonical skeleton. It does not run
   pose estimation, infer hidden limbs, or claim the rendered control sequence
   is identical to an optical motion-capture rig.
@@ -61,3 +63,33 @@ fabricated by this adapter.
 The renderer enforces a 10-second, 241-frame and 32-million-pixel batch budget
 to avoid unexpectedly large GPU/host allocations. Shorten the shot or lower
 resolution if the limit is reached.
+
+
+## Facial expression guide adapter
+
+The **StoryForge Facial Expression Sequence** node consumes the separate
+face envelope:
+
+~~~text
+{{storyforge.performance:COMPOSITION_UUID:face}}
+~~~
+
+Wire this placeholder to its conditioning_json input. Set scene_start_ms to
+the shot's position on the scene timeline and duration_ms/FPS to the shot
+settings. The node interpolates all 52 normalized channels, applies the
+facial performance offset, and produces a stable-layout RGB facial expression
+guide sequence. Eyelid aperture/gaze, brow position, mouth shape/opening and
+cheek/nose cues are represented independently. Missing channels are neutral;
+values are clamped to the normalized 0–1 range.
+
+This output is an animated visual control guide, **not** a photorealistic face,
+a 3D morph-target animation, or a native ARKit tensor. It can be connected to
+a model workflow only if that workflow has a compatible facial guide/control
+input. The current Wan 2.2 TI2V-5B and Fun Control workflows are not claimed to
+consume this signal. For exact character-specific facial deformation, a
+separate adapter must load the character's facial rig profile and drive its
+morph targets; this node does not do that.
+
+The facial node enforces the same 10-second, 241-frame and 32-million-pixel
+batch budget. Review the guide sequence and generated result for timing,
+expression shape and identity before approving a shot.
