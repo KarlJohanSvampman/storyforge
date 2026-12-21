@@ -106,7 +106,7 @@ def validate_workflow_template(workflow: Any, available_reference_ids: set[str] 
                 reference_ids.add(match.group(1))
                 continue
             video_match = re.fullmatch(r"{{storyforge\.video_frame:([^{}:]+):(0|1|2)}}", token)
-            performance_match = re.fullmatch(r"{{storyforge\.performance:([^{}:]+):(body|face)}}", token)
+            performance_match = re.fullmatch(r"{{storyforge\.performance:([^{}:]+):(body|face|face_morphs)}}", token)
             if performance_match:
                 continue
             if video_match:
@@ -138,6 +138,10 @@ def validate_workflow_template(workflow: Any, available_reference_ids: set[str] 
 
 def _performance_slots(request: dict) -> dict[str, set[str]]:
     slots: dict[str, set[str]] = {}
+    characters_by_cast = {
+        str((item.get("cast_member_instance") or {}).get("id") or ""): item
+        for item in request.get("characters") or []
+    }
     for performance in request.get("performances") or []:
         composition_id = str(performance.get("composition_id") or "")
         if not composition_id:
@@ -147,6 +151,10 @@ def _performance_slots(request: dict) -> dict[str, set[str]]:
             channels.add("body")
         if (performance.get("facial") or {}).get("capture_chunks"):
             channels.add("face")
+            character = characters_by_cast.get(str(performance.get("cast_member_instance_id") or "")) or {}
+            asset = character.get("production_asset") or {}
+            if (asset.get("facial_rig_profile") or {}).get("profile"):
+                channels.add("face_morphs")
         if channels:
             slots[composition_id] = channels
     return slots
@@ -156,6 +164,10 @@ def _build_performance_conditioning(request: dict, media_files: dict[str, Path])
     """Decode pinned gzip capture chunks into provider-neutral JSON workflow inputs."""
     replacements: dict[str, str] = {}
     total_bytes = 0
+    characters_by_cast = {
+        str((item.get("cast_member_instance") or {}).get("id") or ""): item
+        for item in request.get("characters") or []
+    }
 
     def samples_for(take: dict, label: str) -> list[dict]:
         nonlocal total_bytes
@@ -213,6 +225,24 @@ def _build_performance_conditioning(request: dict, media_files: dict[str, Path])
             }
             replacements[f"{{{{storyforge.performance:{composition_id}:face}}}}"] = json.dumps(
                 envelope, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
+            character = characters_by_cast.get(str(performance.get("cast_member_instance_id") or "")) or {}
+            asset = character.get("production_asset") or {}
+            rig_record = asset.get("facial_rig_profile") or {}
+            rig_profile = rig_record.get("profile")
+            if rig_profile:
+                rig_envelope = {
+                    **envelope,
+                    "facial_rig": {
+                        "asset_id": asset.get("id"),
+                        "asset_version": asset.get("version"),
+                        "asset_sha256": asset.get("sha256"),
+                        "rig_signature": rig_record.get("rig_signature"),
+                        "profile_revision": rig_record.get("revision"),
+                        "profile": rig_profile,
+                    },
+                }
+                replacements[f"{{{{storyforge.performance:{composition_id}:face_morphs}}}}"] = json.dumps(
+                    rig_envelope, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
     return replacements
 
 def _render_parameters(generation_request: dict, defaults: dict | None = None) -> dict[str, int]:
@@ -325,7 +355,7 @@ class ComfyUIShotProvider:
     Workflow input placeholders:
       {{storyforge.prompt_text}}
       {{storyforge.negative_prompt}}
-      {{storyforge.reference:<resource UUID>}}\n      {{storyforge.video_frame:<resource UUID>:0|1|2}}\n      {{storyforge.performance:<composition UUID>:body|face}}
+      {{storyforge.reference:<resource UUID>}}\n      {{storyforge.video_frame:<resource UUID>:0|1|2}}\n      {{storyforge.performance:<composition UUID>:body|face|face_morphs}}
     """
 
     name = "ComfyUI"
