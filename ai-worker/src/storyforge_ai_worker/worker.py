@@ -15,6 +15,7 @@ from urllib.parse import urljoin, urlparse
 import requests
 
 from .comfyui import ComfyUIShotProvider
+from .metrics import GenerationMetrics
 
 LOG = logging.getLogger("storyforge_ai_worker")
 TERMINAL_STATES = {"cancelled", "failed", "review", "approved", "rejected"}
@@ -271,11 +272,40 @@ class StoryForgeAIWorker:
                 for record in _walk_resources(manifest)
                 if record["id"] in media_files and _is_image(record)
             }
-            output = self.provider.render(
-                _without_signed_urls(package["generation_request"]), image_files, job_dir / "output",
-                cancelled=lambda: self._cancelled(job_id),
-                progress=report_progress,
+            generation_request = _without_signed_urls(package["generation_request"])
+            shot = generation_request.get("shot") or {}
+            constraints = shot.get("generation_constraints") or {}
+            metrics_path = os.environ.get(
+                "STORYFORGE_AI_WORKER_METRICS_FILE",
+                str(self.work_dir / "metrics" / "generation-metrics.jsonl"),
             )
+            metric_metadata = {
+                "worker_id": self.worker_id,
+                "provider": getattr(self.provider, "name", "unknown"),
+                "profile_id": constraints.get("profile_id"),
+                "requested_model": (generation_request.get("generation") or {}).get("model"),
+                "shot_key": shot.get("key"),
+                "width": constraints.get("width"),
+                "height": constraints.get("height"),
+                "frame_count": constraints.get("frame_count"),
+                "frame_rate": constraints.get("frame_rate"),
+                "reference_image_count": len(image_files),
+                "job_id": job_id,
+            }
+            with GenerationMetrics(metrics_path, metric_metadata) as metrics:
+                output = self.provider.render(
+                    generation_request, image_files, job_dir / "output",
+                    cancelled=lambda: self._cancelled(job_id),
+                    progress=report_progress,
+                )
+                metrics.set_output({
+                    "provider_name": output.get("provider_name"),
+                    "model_name": output.get("model_name"),
+                    "duration_ms": output.get("duration_ms"),
+                    "width": output.get("width"),
+                    "height": output.get("height"),
+                    "file_size_bytes": Path(output["path"]).stat().st_size if output.get("path") else None,
+                })
             remote_job_id = output.get("remote_job_id")
             if self._cancelled(job_id):
                 self._update(job_id, "cancelled", 94, remote_job_id=remote_job_id,
