@@ -90,10 +90,18 @@ ordinary generation and use Fun Control only on a sufficiently capable worker
 after benchmarking. Installation and workflow wiring are documented in the
 custom-node README and deployment guide.
 
-Facial blendshape envelopes are still delivered to compatible workflow string
-inputs, but this node does not convert them into facial control signals.
-A separate facial-rig/model adapter is required. Review generated shots for
-motion fidelity; providing a pose sequence does not guarantee exact retargeting.
+The same custom-node package now includes **StoryForge Facial Expression
+Sequence**. It converts the 52-channel normalized facial envelope into a
+timestamped 2D expression-guide IMAGE batch, applying the facial scene offset
+and shot start time. Connect it to a workflow's explicit facial guide/control
+input using {{storyforge.performance:COMPOSITION_UUID:face}}.
+
+This is a visual control-guide sequence, not a 3D morph-target rig or native
+ARKit conditioning for Wan TI2V/Fun Control. Those model workflows are not
+claimed to consume it directly. Exact character-specific morph-target
+deformation remains a separate adapter. Review generated shots for expression
+shape, timing and identity; supplying guide frames does not guarantee faithful
+retargeting.
 
 Only image references are uploaded to ComfyUI's image endpoint. Video, audio
 and performance resources are not silently reinterpreted as still images.
