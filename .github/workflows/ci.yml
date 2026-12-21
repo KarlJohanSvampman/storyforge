@@ -79,7 +79,7 @@ jobs:
           PYTHONPATH: src
         run: python -m unittest discover -s tests -v
 
-      - name: Run StoryForge ComfyUI pose adapter tests
+      - name: Run StoryForge ComfyUI motion adapter tests
         env:
           PYTHONPATH: comfyui-custom-nodes
         run: python -m unittest discover -s comfyui-custom-nodes/storyforge_motion_conditioning/tests -v
