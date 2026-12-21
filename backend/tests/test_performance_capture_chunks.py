@@ -71,6 +71,15 @@ def test_chunked_body_capture_upload_list_and_replay(monkeypatch, tmp_path):
     assert chunks.status_code == 200
     assert [item["chunk_index"] for item in chunks.json()] == [0, 1]
 
+    pinned_download = client.get(chunk["download_url"] + "/download")
+    assert pinned_download.status_code == 200
+    assert pinned_download.headers["content-type"].startswith("application/gzip")
+    assert pinned_download.headers["x-content-sha256"] == chunk["sha256"]
+    import gzip
+    pinned_samples = json.loads(gzip.decompress(pinned_download.content))
+    assert len(pinned_samples) == 60
+    assert pinned_samples[10]["head"]["x"] == 0.1
+
     replay = client.get(chunk["download_url"])
     assert replay.status_code == 200
     assert len(replay.json()["samples"]) == 60
