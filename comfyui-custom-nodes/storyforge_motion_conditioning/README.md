@@ -93,3 +93,30 @@ morph targets; this node does not do that.
 The facial node enforces the same 10-second, 241-frame and 32-million-pixel
 batch budget. Review the guide sequence and generated result for timing,
 expression shape and identity before approving a shot.
+
+## Character-specific facial morph-target conditioning
+
+For a character with a saved facial rig profile, use the additional workflow
+placeholder:
+
+~~~text
+{{storyforge.performance:COMPOSITION_UUID:face_morphs}}
+~~~
+
+Connect it to **StoryForge Facial Morph Target Sequence**. StoryForge resolves
+the composition's cast member to that character's bound GLB asset, snapshots
+the asset version, SHA-256, facial rig signature and profile revision into the
+immutable shot package, and supplies the recorded facial samples with that
+profile. The node maps each captured ARKit-style channel to the exact morph
+target name configured for that GLB, applies its per-channel scale, and emits
+a timestamped JSON sequence of target weights. Unmapped channels are omitted;
+mapped but absent channels are neutral (zero).
+
+This is character-specific animation data, not the generic 2D face diagram.
+A downstream character-animation/control workflow must load the same pinned
+GLB asset and apply the emitted target weights to its morph targets to render
+a matching 3D facial performance guide. The sequence alone does not deform a
+mesh, and arbitrary video models (including the current Wan TI2V/Fun Control
+workflows) do not consume morph-target JSON natively. This node deliberately
+fails closed if the rig profile is missing or malformed rather than silently
+falling back to the generic diagram.

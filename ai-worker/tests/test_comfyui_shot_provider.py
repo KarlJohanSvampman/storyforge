@@ -59,6 +59,68 @@ class ComfyUIShotProviderTests(unittest.TestCase):
             self.assertEqual(face["offset_ms"], 250)
             self.assertEqual(face["samples"], face_samples)
 
+    def test_rig_aware_facial_conditioning_pins_character_profile_and_morph_targets(self):
+        import gzip
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            face_id, composition_id, cast_id = "face-chunk", "composition-rig", "cast-rig"
+            samples = [
+                {"timestamp_ms": 0, "channels": {"jawOpen": 0.25, "mouthSmileLeft": 0.5}},
+                {"timestamp_ms": 100, "channels": {"jawOpen": 0.75, "mouthSmileLeft": 1.0}},
+            ]
+            face_path = root / "face.gz"
+            face_path.write_bytes(gzip.compress(json.dumps(samples).encode()))
+            profile = {
+                "schema": "storyforge.facial-rig-profile", "version": 1,
+                "label": "Mara face", "mappings": {
+                    "jawOpen": "MouthOpen", "mouthSmileLeft": "Smile_L",
+                }, "scales": {"jawOpen": 0.8, "mouthSmileLeft": 1.0},
+            }
+            request = {
+                "characters": [{
+                    "cast_member_instance": {"id": cast_id},
+                    "production_asset": {
+                        "id": "character-glb", "version": 3, "sha256": "a" * 64,
+                        "facial_rig_profile": {
+                            "revision": 4, "rig_signature": "sha256:face-rig",
+                            "profile": profile,
+                        },
+                    },
+                }],
+                "performances": [{
+                    "composition_id": composition_id, "cast_member_instance_id": cast_id,
+                    "facial_offset_ms": 175,
+                    "facial": {"duration_ms": 100, "metadata": {
+                        "coordinate_space": "normalized_blendshape_intensity",
+                    }, "capture_chunks": [{"id": face_id, "index": 0}]},
+                }],
+            }
+            replacements = _build_performance_conditioning(request, {face_id: face_path})
+            token = f"{{{{storyforge.performance:{composition_id}:face_morphs}}}}"
+            envelope = json.loads(replacements[token])
+            self.assertEqual(envelope["offset_ms"], 175)
+            self.assertEqual(envelope["facial_rig"]["asset_id"], "character-glb")
+            self.assertEqual(envelope["facial_rig"]["asset_version"], 3)
+            self.assertEqual(envelope["facial_rig"]["asset_sha256"], "a" * 64)
+            self.assertEqual(envelope["facial_rig"]["profile_revision"], 4)
+            self.assertEqual(envelope["facial_rig"]["profile"], profile)
+            slots = _performance_slots(request)
+            self.assertEqual(slots[composition_id], {"face", "face_morphs"})
+
+    def test_face_morph_slot_requires_character_facial_rig_profile(self):
+        request = {
+            "characters": [{
+                "cast_member_instance": {"id": "cast-no-rig"},
+                "production_asset": {"id": "character-glb", "facial_rig_profile": None},
+            }],
+            "performances": [{
+                "composition_id": "composition-no-rig",
+                "cast_member_instance_id": "cast-no-rig",
+                "facial": {"capture_chunks": [{"id": "face"}]},
+            }],
+        }
+        self.assertEqual(_performance_slots(request)["composition-no-rig"], {"face"})
+
     def test_video_reference_discovery_only_includes_video_assets(self):
         manifest = {
             "references": [
@@ -149,6 +211,13 @@ class ComfyUIShotProviderTests(unittest.TestCase):
             with self.subTest(invalid=invalid):
                 with self.assertRaises(ValueError):
                     validate_workflow_template(invalid)
+
+    def test_workflow_preflight_accepts_character_specific_face_morph_slot(self):
+        workflow = {"1": {"inputs": {
+            "text": "{{storyforge.prompt_text}}",
+            "facial_morphs": "{{storyforge.performance:composition-1:face_morphs}}",
+        }}}
+        validate_workflow_template(workflow, set(), set())
 
     def test_workflow_preflight_allows_negative_and_reference_slots(self):
         workflow = {"1": {"inputs": {
