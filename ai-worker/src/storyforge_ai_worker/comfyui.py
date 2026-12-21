@@ -532,7 +532,7 @@ class ComfyUIShotProvider:
         requested_performance = {
             (match.group(1), match.group(2))
             for value in _strings(workflow)
-            for match in re.finditer(r"{{storyforge\.performance:([^{}:]+):(body|face)}}", value)
+            for match in re.finditer(r"{{storyforge\.performance:([^{}:]+):(body|face|face_morphs)}}", value)
         }
         available_performance = {(composition_id, channel)
                                  for composition_id, channels in performance_slots.items()
