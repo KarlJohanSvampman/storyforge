@@ -75,7 +75,8 @@ def _strings(value: Any):
         yield value
 
 
-def validate_workflow_template(workflow: Any, available_reference_ids: set[str] | None = None) -> None:
+def validate_workflow_template(workflow: Any, available_reference_ids: set[str] | None = None,
+                               available_video_ids: set[str] | None = None) -> None:
     """Fail fast unless an API prompt graph can accept this shot's inputs."""
     if not isinstance(workflow, dict) or not workflow:
         raise ValueError("ComfyUI workflow must be a non-empty API-format prompt graph.")
@@ -100,15 +101,32 @@ def validate_workflow_template(workflow: Any, available_reference_ids: set[str] 
                          "{{storyforge.frames}}", "{{storyforge.seed}}", "{{storyforge.fps}}"}:
                 continue
             match = re.fullmatch(r"{{storyforge\.reference:([^{}]+)}}", token)
-            if not match:
-                raise ValueError(f"Unsupported or malformed StoryForge workflow placeholder: {token}")
-            reference_ids.add(match.group(1))
+            if match:
+                reference_ids.add(match.group(1))
+                continue
+            video_match = re.fullmatch(r"{{storyforge\.video_frame:([^{}:]+):(0|1|2)}}", token)
+            if video_match:
+                reference_ids.add(video_match.group(1))
+                continue
+            raise ValueError(f"Unsupported or malformed StoryForge workflow placeholder: {token}")
+    requested_videos = {
+        match.group(1)
+        for value in values
+        for match in re.finditer(r"{{storyforge\.video_frame:([^{}:]+):(0|1|2)}}", value)
+    }
     if available_reference_ids is not None:
-        missing = sorted(reference_ids - available_reference_ids)
+        missing = sorted(reference_ids - requested_videos - available_reference_ids)
         if missing:
             raise ValueError(
                 "ComfyUI workflow references are not present in the immutable shot package: "
                 + ", ".join(missing)
+            )
+    if available_video_ids is not None:
+        missing_videos = sorted(requested_videos - available_video_ids)
+        if missing_videos:
+            raise ValueError(
+                "ComfyUI video references are not present in the immutable shot package: "
+                + ", ".join(missing_videos)
             )
     return None
 
@@ -146,6 +164,62 @@ def _render_parameters(generation_request: dict, defaults: dict | None = None) -
     fps = integer("frame_rate", 24, 1, 60)
     return {"width": width, "height": height, "frames": frames, "seed": seed, "fps": fps}
 
+
+
+def _video_reference_ids(value: Any):
+    """Yield IDs for pinned video reference records."""
+    if isinstance(value, dict):
+        content_type = str(value.get("content_type") or "").lower()
+        media_type = str(value.get("media_type") or "").lower()
+        if value.get("id") and (content_type.startswith("video/") or media_type == "video"):
+            yield str(value["id"])
+        for child in value.values():
+            yield from _video_reference_ids(child)
+    elif isinstance(value, list):
+        for child in value:
+            yield from _video_reference_ids(child)
+
+
+def _extract_video_keyframes(video_path: Path, work_dir: Path, count: int = 3) -> list[Path]:
+    """Extract representative stills for image-conditioned workflows.
+
+    These are visual anchors, not temporal/video-model conditioning. The
+    workflow receives three independently addressable images at 10%, 50%
+    and 90% of the source clip.
+    """
+    try:
+        probe = subprocess.run(
+            ["ffprobe", "-v", "error", "-show_entries", "format=duration",
+             "-of", "default=noprint_wrappers=1:nokey=1", str(video_path)],
+            capture_output=True, text=True, timeout=30, check=False,
+        )
+    except FileNotFoundError as exc:
+        raise RuntimeError("Video-reference conditioning requires FFprobe (install FFmpeg).") from exc
+    if probe.returncode:
+        raise RuntimeError(f"FFprobe could not inspect video reference: {probe.stderr[-1500:]}")
+    try:
+        duration = float(probe.stdout.strip())
+    except ValueError as exc:
+        raise ValueError(f"Video reference has an invalid duration: {video_path.name}") from exc
+    if duration <= 0:
+        raise ValueError(f"Video reference has no positive duration: {video_path.name}")
+    work_dir.mkdir(parents=True, exist_ok=True)
+    frames = []
+    fractions = (0.1, 0.5, 0.9)[:count]
+    for index, fraction in enumerate(fractions):
+        timestamp = min(duration * fraction, max(0, duration - 0.04))
+        target = work_dir / f"video-reference-frame-{index}.png"
+        result = subprocess.run(
+            ["ffmpeg", "-hide_banner", "-loglevel", "error", "-y",
+             "-ss", f"{timestamp:.3f}", "-i", str(video_path),
+             "-frames:v", "1", "-update", "1", str(target)],
+            capture_output=True, text=True, timeout=60, check=False,
+        )
+        if result.returncode or not target.is_file() or target.stat().st_size == 0:
+            target.unlink(missing_ok=True)
+            raise RuntimeError(f"Could not extract video reference frame {index}: {result.stderr[-1500:]}")
+        frames.append(target)
+    return frames
 
 def _reference_ids(value: Any):
     """Yield IDs for pinned character and continuity reference records."""
@@ -345,14 +419,32 @@ class ComfyUIShotProvider:
             "{{storyforge.negative_prompt}}": self.negative_prompt,
             **{f"{{{{storyforge.{key}}}}}": str(value) for key, value in parameters.items()},
         }
-        for index, resource_id in enumerate(ids, start=1):
+        total_assets = max(1, len(ids) + len(video_ids))
+        completed_assets = 0
+        for resource_id in ids:
             if cancelled():
                 raise RuntimeError("StoryForge job cancellation was requested.")
             path = reference_files.get(resource_id)
             if path is None or not path.is_file():
                 raise ValueError(f"Pinned shot reference {resource_id} was not downloaded by the worker.")
             replacements[f"{{{{storyforge.reference:{resource_id}}}}}"] = self._upload_reference(resource_id, path)
-            progress(min(25, 5 + round(index / max(1, len(ids)) * 20)))
+            completed_assets += 1
+            progress(min(25, 5 + round(completed_assets / total_assets * 20)))
+        for resource_id in video_ids:
+            if cancelled():
+                raise RuntimeError("StoryForge job cancellation was requested.")
+            video_path = reference_files.get(resource_id)
+            if video_path is None or not video_path.is_file():
+                raise ValueError(f"Pinned video reference {resource_id} was not downloaded by the worker.")
+            frame_dir = work_dir / "video-reference-frames" / resource_id
+            frames = _extract_video_keyframes(video_path, frame_dir)
+            for frame_index, frame_path in enumerate(frames):
+                if cancelled():
+                    raise RuntimeError("StoryForge job cancellation was requested.")
+                upload_id = f"{resource_id}-frame-{frame_index}"
+                replacements[f"{{{{storyforge.video_frame:{resource_id}:{frame_index}}}}}"] = self._upload_reference(upload_id, frame_path)
+            completed_assets += 1
+            progress(min(25, 5 + round(completed_assets / total_assets * 20)))
         prepared = _replace(workflow, replacements)
         queued = json.loads(self._request("/prompt", json.dumps({"prompt": prepared}).encode(), "application/json"))
         prompt_id = str(queued.get("prompt_id") or "")

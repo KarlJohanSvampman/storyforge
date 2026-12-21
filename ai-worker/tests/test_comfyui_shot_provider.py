@@ -4,7 +4,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from storyforge_ai_worker.comfyui import (
-    ComfyUIShotProvider, _reference_ids, _replace, _render_parameters, build_shot_prompt, validate_workflow_template,
+    ComfyUIShotProvider, _reference_ids, _video_reference_ids, _extract_video_keyframes, _replace, _render_parameters, build_shot_prompt, validate_workflow_template,
 )
 
 
@@ -27,6 +27,56 @@ class ComfyUIShotProviderTests(unittest.TestCase):
         for expected in ("exactly one", "Station arrival", "5000", "slow push-in",
                          "Northern station", "revision", "same face and coat", "No subtitles"):
             self.assertIn(expected, prompt)
+
+    def test_video_reference_discovery_only_includes_video_assets(self):
+        manifest = {
+            "references": [
+                {"id": "clip-1", "media_type": "video", "content_type": "video/mp4"},
+                {"id": "portrait", "media_type": "image", "content_type": "image/png"},
+                {"id": "voice", "media_type": "audio", "content_type": "audio/wav"},
+            ],
+        }
+        self.assertEqual(list(_video_reference_ids(manifest)), ["clip-1"])
+
+    def test_workflow_preflight_validates_video_frame_slots_against_pinned_video_assets(self):
+        workflow = {"1": {"inputs": {
+            "text": "{{storyforge.prompt_text}}",
+            "start": "{{storyforge.video_frame:clip-1:0}}",
+            "middle": "{{storyforge.video_frame:clip-1:1}}",
+            "end": "{{storyforge.video_frame:clip-1:2}}",
+        }}}
+        validate_workflow_template(workflow, set(), {"clip-1"})
+        with self.assertRaisesRegex(ValueError, "video references are not present"):
+            validate_workflow_template(workflow, set(), {"different-clip"})
+        malformed = {"1": {"inputs": {
+            "text": "{{storyforge.prompt_text}}",
+            "frame": "{{storyforge.video_frame:clip-1:3}}",
+        }}}
+        with self.assertRaisesRegex(ValueError, "Unsupported or malformed"):
+            validate_workflow_template(malformed, set(), {"clip-1"})
+
+    def test_video_keyframe_extraction_uses_three_representative_timestamps(self):
+        from unittest.mock import patch
+        from types import SimpleNamespace
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            source = root / "reference.mp4"
+            source.write_bytes(b"fixture")
+            calls = []
+
+            def fake_run(command, **kwargs):
+                calls.append(command)
+                if command[0] == "ffprobe":
+                    return SimpleNamespace(returncode=0, stdout="10.0", stderr="")
+                Path(command[-1]).write_bytes(b"png-frame")
+                return SimpleNamespace(returncode=0, stdout="", stderr="")
+
+            with patch("storyforge_ai_worker.comfyui.subprocess.run", side_effect=fake_run):
+                frames = _extract_video_keyframes(source, root / "frames")
+            self.assertEqual(len(frames), 3)
+            self.assertEqual([frame.read_bytes() for frame in frames], [b"png-frame"] * 3)
+            timestamps = [calls[index][calls[index].index("-ss") + 1] for index in (1, 2, 3)]
+            self.assertEqual(timestamps, ["1.000", "5.000", "9.000"])
 
     def test_reference_discovery_only_includes_images_not_video_or_audio(self):
         manifest = {

@@ -65,6 +65,14 @@ Use these placeholders in string inputs in the ComfyUI API prompt graph:
   downloaded image reference pinned in the package (character identity,
   approved image or previous-shot still).
 
+- `{{storyforge.video_frame:<resource UUID>:0}}`,
+  `{{storyforge.video_frame:<resource UUID>:1}}` and
+  `{{storyforge.video_frame:<resource UUID>:2}}`: ComfyUI image names for
+  three still frames extracted from a pinned video reference (10%, 50% and
+  90% through the source clip). Connect these to image-conditioning inputs in
+  the workflow. They provide visual start/middle/end anchors, not native
+  temporal video conditioning; motion between frames is not preserved.
+
 Only image references are uploaded to ComfyUI's image endpoint. Video, audio,
 performance capture and other production resources remain available in the
 generation request as structured context; this provider does not silently
