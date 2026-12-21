@@ -125,9 +125,18 @@ sufficient VRAM, keep its concurrency at one, and benchmark the actual
 checkpoint/workflow before making it available for production jobs. The
 existing 5B profile remains the recommended RTX 3060 starting point.
 
-Facial ARKit blendshape envelopes are not yet translated into a native
-facial-control video by this node. They remain available to compatible
-workflow inputs for a later facial adapter.
+The custom-node pack also provides StoryForge Facial Expression Sequence. In
+a compatible workflow, set its conditioning_json to
+{{storyforge.performance:COMPOSITION_UUID:face}}, wire the shot's scene start,
+duration and FPS, and connect its IMAGE batch to an explicit facial guide or
+control-video input. It interpolates the 52 normalized ARKit-style channels
+and applies the facial performance scene offset.
+
+This is a 2D expression-guide sequence, not a character-specific 3D morph
+target animation or native Wan TI2V/Fun Control conditioning. The existing Wan
+workflows are not claimed to consume this guide directly. Use it only with a
+workflow that explicitly supports facial guide/control video; exact morph
+retargeting remains future work.
 
 ## Named generation profiles
 
