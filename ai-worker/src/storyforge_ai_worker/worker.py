@@ -267,11 +267,9 @@ class StoryForgeAIWorker:
             if self._cancelled(job_id):
                 self._update(job_id, "cancelled", 1, error_message="Cancelled while downloading pinned media.")
                 return {"status": "cancelled", "job_id": job_id}
-            image_files = {
-                record["id"]: media_files[record["id"]]
-                for record in _walk_resources(manifest)
-                if record["id"] in media_files and _is_image(record)
-            }
+            # Keep all checksum-verified media available to provider-specific
+            # conditioning adapters; each adapter selects supported media types.
+            provider_media_files = media_files
             generation_request = _without_signed_urls(package["generation_request"])
             shot = generation_request.get("shot") or {}
             constraints = shot.get("generation_constraints") or {}
@@ -289,12 +287,12 @@ class StoryForgeAIWorker:
                 "height": constraints.get("height"),
                 "frame_count": constraints.get("frame_count"),
                 "frame_rate": constraints.get("frame_rate"),
-                "reference_image_count": len(image_files),
+                "reference_image_count": sum(1 for record in _walk_resources(manifest) if _is_image(record)),
                 "job_id": job_id,
             }
             with GenerationMetrics(metrics_path, metric_metadata) as metrics:
                 output = self.provider.render(
-                    generation_request, image_files, job_dir / "output",
+                    generation_request, provider_media_files, job_dir / "output",
                     cancelled=lambda: self._cancelled(job_id),
                     progress=report_progress,
                 )
