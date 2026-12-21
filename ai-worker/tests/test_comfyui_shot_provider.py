@@ -212,6 +212,13 @@ class ComfyUIShotProviderTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     validate_workflow_template(invalid)
 
+    def test_workflow_preflight_accepts_character_specific_face_morph_slot(self):
+        workflow = {"1": {"inputs": {
+            "text": "{{storyforge.prompt_text}}",
+            "facial_morphs": "{{storyforge.performance:composition-1:face_morphs}}",
+        }}}
+        validate_workflow_template(workflow, set(), set())
+
     def test_workflow_preflight_allows_negative_and_reference_slots(self):
         workflow = {"1": {"inputs": {
             "text": "{{storyforge.prompt_text}}",
