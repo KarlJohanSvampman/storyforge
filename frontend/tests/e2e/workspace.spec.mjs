@@ -654,6 +654,6 @@ test("majority approval is version-specific across immutable narrative revisions
   await expect(page.getByText("1", { exact: true }).first()).toBeVisible();
   await page.getByRole("button", { name: "Approve this version" }).click();
   await expect(page.getByText("The approval threshold has been reached.")).toBeVisible();
-  await expect(page.getByText("Browser Tester", { exact: true })).toBeVisible();
+  await expect(page.locator(".approval-vote-row").filter({ hasText: "Browser Tester" })).toContainText("approve");
   await expect(page.getByRole("button", { name: "Approve narrative & enter storyboarding" })).toBeVisible();
 });
