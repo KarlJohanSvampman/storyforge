@@ -245,3 +245,120 @@ test("a contributor can submit an idea and preserve revisions in the Story works
   await expect(page.getByText("Revision 2 · A difficult homecoming — revised")).toBeVisible();
   await expect(page.getByText("The protagonist returns, but their childhood home has been replaced by a railway station.")).toBeVisible();
 });
+
+
+test("contributors can discuss an idea and accept an alternative suggestion", async ({ page }) => {
+  await page.unroute("**/api/**");
+
+  const project = {
+    id: "discussion-project", title: "Shared Ground", description: "A collaboration test.",
+    logline: "Two perspectives meet.", genre: "Drama", format: "movie",
+    category: "fiction", visibility: "private", current_phase: "development",
+    owner_user_id: "e2e-user", created_at: "2026-12-21T00:00:00Z",
+    updated_at: "2026-12-21T00:00:00Z", member_count: 1,
+  };
+  const membership = {
+    id: "owner-membership", user_id: "e2e-user", display_name: "Browser Tester",
+    email: "browser-tester@storyforge.local", invited_email: null,
+    role: "owner", status: "active", created_at: project.created_at,
+  };
+  let contribution = null;
+  let revision = null;
+  const comments = [];
+  let suggestion = null;
+  const contributionDetail = () => ({
+    ...contribution, current_revision_number: 1, current_revision_id: revision.id,
+    current_body: revision.body, revisions: [{ ...revision }],
+  });
+
+  await page.route("**/api/**", async route => {
+    const url = new URL(route.request().url());
+    const method = route.request().method();
+    const pathname = url.pathname;
+    const json = (body, status = 200) => route.fulfill({ status, json: body });
+
+    if (pathname === "/api/health") return json({ status: "ok", service: "storyforge-api", version: "e2e" });
+    if (pathname === "/api/me") return json({ id: "e2e-user", display_name: "Browser Tester", email: "browser-tester@storyforge.local" });
+    if (pathname === "/api/projects" && method === "GET") return json([project]);
+    if (pathname === "/api/projects/discussion-project" && method === "GET") return json({ ...project, members: [membership] });
+    if (pathname === "/api/projects/discussion-project/contributions" && method === "GET") return json(contribution ? [{ ...contributionDetail() }] : []);
+    if (pathname === "/api/projects/discussion-project/contributions" && method === "POST") {
+      const body = route.request().postDataJSON();
+      contribution = {
+        id: "contribution-1", project_id: project.id, author_user_id: "e2e-user",
+        author_display_name: "Browser Tester", title: body.title, status: "active",
+        created_at: project.created_at,
+      };
+      revision = {
+        id: "revision-1", revision_number: 1, title: body.title, body: body.body,
+        author_user_id: "e2e-user", author_display_name: "Browser Tester", created_at: project.created_at,
+      };
+      return json({ ...contributionDetail() }, 201);
+    }
+    if (pathname === "/api/projects/discussion-project/contributions/contribution-1" && method === "GET") return json(contributionDetail());
+    if (pathname === "/api/projects/discussion-project/contributions/contribution-1/comments" && method === "GET") return json(comments);
+    if (pathname === "/api/projects/discussion-project/contributions/contribution-1/comments" && method === "POST") {
+      const body = route.request().postDataJSON();
+      const created = {
+        id: "comment-1", contribution_id: "contribution-1", revision_id: body.revision_id,
+        parent_comment_id: null, author_user_id: "e2e-user", author_display_name: "Browser Tester",
+        body: body.body, created_at: "2026-12-21T00:01:00Z",
+      };
+      comments.push(created);
+      return json(created, 201);
+    }
+    if (pathname === "/api/projects/discussion-project/contributions/contribution-1/suggestions" && method === "GET") return json(suggestion ? [suggestion] : []);
+    if (pathname === "/api/projects/discussion-project/contributions/contribution-1/suggestions" && method === "POST") {
+      const body = route.request().postDataJSON();
+      suggestion = {
+        id: "suggestion-1", contribution_id: "contribution-1", target_revision_id: body.target_revision_id,
+        author_user_id: "e2e-user", author_display_name: "Browser Tester", title: body.title,
+        rationale: body.rationale, proposed_text: body.proposed_text, status: "pending",
+        created_at: "2026-12-21T00:02:00Z", updated_at: "2026-12-21T00:02:00Z", decisions: [],
+      };
+      return json(suggestion, 201);
+    }
+    if (pathname === "/api/projects/discussion-project/contributions/contribution-1/suggestions/suggestion-1/decision" && method === "POST") {
+      const body = route.request().postDataJSON();
+      suggestion = {
+        ...suggestion, status: body.status, updated_at: "2026-12-21T00:03:00Z",
+        decisions: [{
+          id: "decision-1", actor_user_id: "e2e-user", actor_display_name: "Browser Tester",
+          previous_status: "pending", new_status: body.status, note: body.note,
+          created_at: "2026-12-21T00:03:00Z",
+        }],
+      };
+      return json(suggestion);
+    }
+    if (pathname === "/api/projects/discussion-project/draft") return json(null);
+    if (pathname === "/api/projects/discussion-project/approval") return json({
+      project_id: project.id, current_phase: "development",
+      rule: { mode: "owner_only", configured: true, updated_by_user_id: "e2e-user", updated_at: project.created_at },
+      versions: [], phase_history: [],
+    });
+    if (pathname === "/api/projects/discussion-project/storyboard") return json(null);
+    return json({ detail: `Unexpected API request: ${method} ${pathname}` }, 404);
+  });
+
+  await page.goto("/");
+  await page.getByRole("button", { name: /My projects/ }).click();
+  await page.getByRole("button", { name: "Shared Ground" }).click();
+  await page.getByLabel("Contribution title").fill("The meeting");
+  await page.getByLabel("Your contribution").fill("They meet at the station.");
+  await page.getByRole("button", { name: "Submit contribution" }).click();
+
+  await page.getByRole("button", { name: /The meeting/ }).click();
+  await page.getByPlaceholder("Add a comment…").fill("Could we make the location more specific?");
+  await page.getByRole("button", { name: "Comment" }).click();
+  await expect(page.getByText("Could we make the location more specific?")).toBeVisible();
+
+  await page.getByPlaceholder("Suggestion title").fill("Move the meeting to the old ferry terminal");
+  await page.getByPlaceholder("Why would this improve the contribution? (optional)").fill("The setting gives the scene a stronger visual identity.");
+  await page.getByPlaceholder("Your proposed alternative…").fill("They meet at the abandoned ferry terminal during a storm.");
+  await page.getByRole("button", { name: "Submit suggestion" }).click();
+  await expect(page.getByText("Move the meeting to the old ferry terminal")).toBeVisible();
+
+  await page.getByRole("button", { name: "Accept" }).click();
+  await expect(page.locator(".suggestion-item")).toContainText("accepted");
+  await expect(page.locator(".suggestion-item")).toContainText("Browser Tester: accepted");
+});
