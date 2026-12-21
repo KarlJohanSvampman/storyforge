@@ -7,6 +7,7 @@ from pathlib import Path
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, HTTPException, status
+from fastapi.responses import Response
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -196,6 +197,45 @@ def read_capture_chunk(
     except (OSError, gzip.BadGzipFile, EOFError, UnicodeDecodeError, json.JSONDecodeError):
         raise HTTPException(status_code=500, detail="Capture chunk could not be decoded.")
     return {"chunk_index": chunk.chunk_index, "samples": samples}
+
+
+@router.get("/api/projects/{project_id}/takes/{take_id}/capture-chunks/{chunk_id}/download")
+def download_capture_chunk(
+    project_id: uuid.UUID, take_id: uuid.UUID, chunk_id: uuid.UUID,
+    db: DbSession, user: CurrentUser,
+):
+    """Serve the exact immutable gzip bytes whose digest is pinned in shot manifests.
+
+    The existing JSON replay endpoint remains unchanged for browser playback.
+    """
+    _project_or_404(db, project_id)
+    _membership(db, project_id, user.id)
+    chunk = db.scalar(
+        select(PerformanceCaptureChunk)
+        .join(PerformanceTake, PerformanceTake.id == PerformanceCaptureChunk.take_id)
+        .join(SceneRun, SceneRun.id == PerformanceTake.scene_run_id)
+        .where(
+            PerformanceCaptureChunk.id == chunk_id,
+            PerformanceCaptureChunk.take_id == take_id,
+            SceneRun.project_id == project_id,
+        )
+    )
+    if chunk is None:
+        raise HTTPException(status_code=404, detail="Capture chunk not found.")
+    path = _capture_path(chunk.storage_key)
+    if not path.is_file():
+        raise HTTPException(status_code=404, detail="Capture chunk file is missing from storage.")
+    try:
+        compressed = path.read_bytes()
+        if hashlib.sha256(compressed).hexdigest() != chunk.sha256:
+            raise HTTPException(status_code=500, detail="Capture chunk integrity check failed.")
+        json.loads(gzip.decompress(compressed).decode("utf-8"))
+    except (OSError, gzip.BadGzipFile, EOFError, UnicodeDecodeError, json.JSONDecodeError):
+        raise HTTPException(status_code=500, detail="Capture chunk could not be decoded.")
+    return Response(content=compressed, media_type="application/gzip", headers={
+        "Content-Disposition": f'attachment; filename="body-chunk-{chunk.chunk_index}.json.gz"',
+        "X-Content-SHA256": chunk.sha256,
+    })
 
 
 @router.post("/api/projects/{project_id}/scene-runs/{run_id}/takes", response_model=PerformanceTakeRead, status_code=status.HTTP_201_CREATED)
