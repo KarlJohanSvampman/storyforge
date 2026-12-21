@@ -116,7 +116,8 @@ def _body_take_snapshot(db: Session, project_id: uuid.UUID, take: PerformanceTak
             "sample_count": chunk.sample_count, "start_timestamp_ms": chunk.start_timestamp_ms,
             "end_timestamp_ms": chunk.end_timestamp_ms, "size_bytes": chunk.size_bytes,
             "sha256": chunk.sha256,
-            "download_url": f"/api/projects/{project_id}/takes/{take.id}/capture-chunks/{chunk.id}",
+            "download_url": f"/api/projects/{project_id}/takes/{take.id}/capture-chunks/{chunk.id}/download",
+            "content_type": "application/gzip", "filename": f"body-chunk-{chunk.chunk_index}.json.gz",
         } for chunk in chunks],
         "camera_track": ({
             "id": str(camera.id), "revision": camera.revision,
