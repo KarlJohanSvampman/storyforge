@@ -2,7 +2,7 @@ import json
 import unittest
 
 from storyforge_motion_conditioning.facial import (
-    FACIAL_CHANNELS, StoryForgeFacialExpressionSequence, render_facial_guide,
+    FACIAL_CHANNELS, StoryForgeFacialExpressionSequence, _interpolate_face_samples, render_facial_guide,
 )
 
 
@@ -30,6 +30,22 @@ class FacialExpressionSequenceTests(unittest.TestCase):
         self.assertEqual(len(FACIAL_CHANNELS), 52)
         self.assertIn("jawOpen", FACIAL_CHANNELS)
         self.assertIn("eyeBlinkLeft", FACIAL_CHANNELS)
+
+    def test_interpolates_channel_values_between_source_timestamps(self):
+        data = envelope()["samples"]
+        channels = _interpolate_face_samples(data, 500)
+        self.assertAlmostEqual(channels["jawOpen"], 0.5)
+        self.assertAlmostEqual(channels["mouthSmileLeft"], 0.4)
+        self.assertAlmostEqual(channels["eyeBlinkLeft"], 0.5)
+
+    def test_missing_channels_are_neutral_during_interpolation(self):
+        samples = [
+            {"timestamp_ms": 0, "channels": {"jawOpen": 0.2}},
+            {"timestamp_ms": 100, "channels": {"jawOpen": 0.6}},
+        ]
+        channels = _interpolate_face_samples(samples, 50)
+        self.assertAlmostEqual(channels["jawOpen"], 0.4)
+        self.assertEqual(channels["tongueOut"], 0.0)
 
     def test_render_returns_rgb_frame_bytes(self):
         frame = render_facial_guide({"jawOpen": 0.8, "mouthSmileLeft": 0.5}, 256, 256)
