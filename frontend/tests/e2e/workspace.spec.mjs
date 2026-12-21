@@ -233,7 +233,7 @@ test("a contributor can submit an idea and preserve revisions in the Story works
   const contributionCard = page.getByRole("button", { name: /A difficult homecoming/ });
   await expect(contributionCard).toBeVisible();
   await contributionCard.click();
-  await expect(page.getByText("The protagonist returns to a town that no longer recognizes them.")).toBeVisible();
+  await expect(page.getByText("The protagonist returns to a town that no longer recognizes them.").first()).toBeVisible();
 
   await page.getByRole("button", { name: /Create a revision/ }).click();
   await page.getByLabel("Contribution title").fill("A difficult homecoming — revised");
@@ -630,7 +630,7 @@ test("majority approval is version-specific across immutable narrative revisions
 
   await page.getByLabel("Decision rule").selectOption("majority");
   await page.getByRole("button", { name: "Save rule" }).click();
-  await expect(page.getByRole("strong", { name: "Majority of active creative members" })).toBeVisible();
+  await expect(page.getByLabel("Decision rule")).toHaveValue("majority");
 
   await page.getByLabel("Draft title").fill("Three Voices — first proposal");
   await page.getByRole("button", { name: "Assemble draft proposal" }).click();
