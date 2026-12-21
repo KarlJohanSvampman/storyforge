@@ -63,6 +63,31 @@ names. When a more powerful GPU becomes available, add another rendering
 node with its own advertised model/capability identity rather than changing
 the current node's concurrency assumptions.
 
+## Measuring real RTX 3060 performance
+
+The worker writes one JSON object per generation to
+`/var/lib/storyforge-ai-worker/metrics/generation-metrics.jsonl` by default.
+Override the location with `STORYFORGE_AI_WORKER_METRICS_FILE` in the worker
+environment. Each record includes the selected profile/model and requested
+resolution, frame count and frame rate; wall-clock provider time; output
+duration, dimensions and file size; GPU identity, peak sampled VRAM and
+utilization; minimum available host RAM; worker process RSS; and success or
+failure. GPU sampling uses `nvidia-smi` and host memory sampling uses Linux
+`/proc`, so no CUDA Python package is required. Sampling is once per second;
+very short peaks between samples may be missed.
+
+For a useful baseline, run the same short shot three times at each intended
+profile/resolution, keep concurrency at one, and compare median generation
+time, peak VRAM, minimum available RAM and failure rate. Keep the shot package,
+seed, model/workflow revision and settings fixed when comparing runs. Copy the
+JSONL file off the node before changing workflows or model versions. Do not
+treat a profile as production-ready until repeat runs succeed and the resulting
+shots pass human quality review.
+
+The metrics are diagnostic only: they are not yet sent to the StoryForge API
+or used for automatic scheduling. They do not constitute benchmark results;
+actual numbers must be collected on the target RTX 3060 host.
+
 ## Acceptance criteria
 
 - The ComfyUI API is reachable only from the GPU host's loopback interface.
