@@ -362,3 +362,146 @@ test("contributors can discuss an idea and accept an alternative suggestion", as
   await expect(page.locator(".suggestion-item")).toContainText("accepted");
   await expect(page.locator(".suggestion-item")).toContainText("Browser Tester: accepted");
 });
+
+
+test("a compiled narrative can receive owner approval and enter storyboarding", async ({ page }) => {
+  await page.unroute("**/api/**");
+
+  const project = {
+    id: "approval-project", title: "Northbound", description: "An approval workflow test.",
+    logline: "A journey home.", genre: "Drama", format: "movie",
+    category: "fiction", visibility: "private", current_phase: "development",
+    owner_user_id: "e2e-user", created_at: "2026-12-21T00:00:00Z",
+    updated_at: "2026-12-21T00:00:00Z", member_count: 1,
+  };
+  const membership = {
+    id: "owner-membership", user_id: "e2e-user", display_name: "Browser Tester",
+    email: "browser-tester@storyforge.local", invited_email: null,
+    role: "owner", status: "active", created_at: project.created_at,
+  };
+  const contribution = {
+    id: "contribution-1", project_id: project.id, author_user_id: "e2e-user",
+    author_display_name: "Browser Tester", title: "The return", status: "active",
+    current_revision_number: 1, current_revision_id: "revision-1",
+    current_body: "Mara returns to the northern town after twenty years.",
+    created_at: project.created_at, updated_at: project.created_at,
+  };
+  const revision = {
+    id: "revision-1", revision_number: 1, title: contribution.title,
+    body: contribution.current_body, author_user_id: "e2e-user",
+    author_display_name: "Browser Tester", created_at: project.created_at,
+  };
+  const draft = {
+    id: "draft-1", project_id: project.id, title: "Northbound — narrative proposal",
+    current_version_number: 1, created_by_user_id: "e2e-user",
+    created_at: project.created_at, updated_at: project.created_at,
+    versions: [{
+      id: "draft-version-1", version_number: 1, title: "Northbound — narrative proposal",
+      content: "Mara returns to the northern town after twenty years.",
+      status: "proposed", origin: "compiled", provider_name: null, model_name: null,
+      prompt_version: null, author_user_id: "e2e-user", author_display_name: "Browser Tester",
+      parent_version_id: null, created_at: project.created_at,
+      sources: [{
+        id: "source-1", source_order: 1, source_kind: "contribution_revision",
+        contribution_id: contribution.id, contribution_revision_id: revision.id,
+        suggestion_id: null, source_title: contribution.title,
+        source_text_snapshot: revision.body,
+      }],
+    }],
+  };
+  let phase = "development";
+  let ruleMode = "owner_only";
+  let approvalVersion = {
+    version_id: "draft-version-1", version_number: 1, is_current_version: true,
+    rule_mode: "owner_only", ballot_opened_at: null, eligible_voter_count: 1,
+    required_votes: 1, approve_count: 0, reject_count: 0, current_user_vote: null,
+    can_vote: true, can_finalize: false, decision_outcome: null, votes: [], decision: null,
+  };
+  const approvalOverview = () => ({
+    project_id: project.id, current_phase: phase,
+    rule: { mode: ruleMode, configured: true, updated_by_user_id: "e2e-user", updated_at: project.updated_at },
+    versions: [approvalVersion], phase_history: phase === "storyboard" ? [{
+      id: "phase-transition-1", from_phase: "development", to_phase: "storyboard",
+      actor_user_id: "e2e-user", actor_display_name: "Browser Tester",
+      narrative_version_id: "draft-version-1", reason: "Narrative approved",
+      created_at: "2026-12-21T00:10:00Z",
+    }] : [],
+  });
+
+  await page.route("**/api/**", async route => {
+    const url = new URL(route.request().url());
+    const method = route.request().method();
+    const pathname = url.pathname;
+    const json = (body, status = 200) => route.fulfill({ status, json: body });
+    const projectSnapshot = () => ({ ...project, current_phase: phase, members: [membership] });
+
+    if (pathname === "/api/health") return json({ status: "ok", service: "storyforge-api", version: "e2e" });
+    if (pathname === "/api/me") return json({ id: "e2e-user", display_name: "Browser Tester", email: "browser-tester@storyforge.local" });
+    if (pathname === "/api/projects" && method === "GET") return json([{ ...project, current_phase: phase }]);
+    if (pathname === "/api/projects/approval-project" && method === "GET") return json(projectSnapshot());
+    if (pathname === "/api/projects/approval-project/contributions" && method === "GET") return json([contribution]);
+    if (pathname === "/api/projects/approval-project/contributions/contribution-1/suggestions") return json([]);
+    if (pathname === "/api/projects/approval-project/draft" && method === "GET") return json(null);
+    if (pathname === "/api/projects/approval-project/approval" && method === "GET") return json(approvalOverview());
+    if (pathname === "/api/projects/approval-project/storyboard" && method === "GET") return json(null);
+    if (pathname === "/api/projects/approval-project/draft/compile" && method === "POST") {
+      const body = route.request().postDataJSON();
+      if (body.sources?.[0]?.revision_id !== revision.id) {
+        return json({ detail: "The selected source revision was not sent." }, 400);
+      }
+      draft.title = body.title;
+      return json(draft, 201);
+    }
+    if (pathname === "/api/projects/approval-project/draft/draft-1/versions/draft-version-1/votes" && method === "POST") {
+      const body = route.request().postDataJSON();
+      approvalVersion = {
+        ...approvalVersion, ballot_opened_at: "2026-12-21T00:05:00Z",
+        approve_count: body.choice === "approve" ? 1 : 0,
+        reject_count: body.choice === "reject" ? 1 : 0,
+        current_user_vote: body.choice, can_vote: true, can_finalize: true,
+        votes: [{
+          id: "vote-1", version_id: "draft-version-1", voter_user_id: "e2e-user",
+          voter_display_name: "Browser Tester", choice: body.choice, note: body.note,
+          created_at: "2026-12-21T00:05:00Z", is_latest: true, counts_toward_result: true,
+        }],
+      };
+      return json(approvalOverview());
+    }
+    if (pathname === "/api/projects/approval-project/draft/draft-1/versions/draft-version-1/decision" && method === "POST") {
+      approvalVersion = {
+        ...approvalVersion, can_vote: false, can_finalize: false,
+        decision_outcome: "approved",
+        decision: {
+          id: "decision-1", version_id: "draft-version-1", actor_user_id: "e2e-user",
+          actor_display_name: "Browser Tester", outcome: "approved", rule_mode: "owner_only",
+          eligible_voter_count: 1, approve_count: 1, reject_count: 0, required_votes: 1,
+          note: route.request().postDataJSON().note, created_at: "2026-12-21T00:10:00Z",
+        },
+      };
+      phase = "storyboard";
+      return json(approvalOverview());
+    }
+    return json({ detail: `Unexpected API request: ${method} ${pathname}` }, 404);
+  });
+
+  await page.goto("/");
+  await page.getByRole("button", { name: /My projects/ }).click();
+  await page.getByRole("button", { name: "Northbound" }).click();
+
+  await expect(page.getByRole("heading", { name: "Combined story draft" })).toBeVisible();
+  await page.getByLabel("Draft title").fill("Northbound — narrative proposal");
+  await page.getByRole("button", { name: "Assemble draft proposal" }).click();
+
+  await expect(page.getByRole("heading", { name: "Northbound — narrative proposal" })).toBeVisible();
+  await expect(page.getByText("SOURCE PROVENANCE · 1 REFERENCES")).toBeVisible();
+  await expect(page.getByText("Mara returns to the northern town after twenty years.", { exact: true })).toBeVisible();
+
+  await expect(page.getByText("Rule: owner approval")).toBeVisible();
+  await page.getByRole("button", { name: "Approve this version" }).click();
+  await expect(page.getByText("The approval threshold has been reached.")).toBeVisible();
+  await page.getByRole("button", { name: "Approve narrative & enter storyboarding" }).click();
+
+  await expect(page.getByText("Narrative version approved")).toBeVisible();
+  await expect(page.getByText("Rule: owner approval · 1 approve / 0 reject · 1 required")).toBeVisible();
+  await expect(page.getByText("Narrative approved")).toBeVisible();
+});
