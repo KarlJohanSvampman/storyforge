@@ -4,7 +4,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from storyforge_ai_worker.comfyui import (
-    ComfyUIShotProvider, _reference_ids, _video_reference_ids, _extract_video_keyframes, _replace, _render_parameters, build_shot_prompt, validate_workflow_template,
+    ComfyUIShotProvider, _reference_ids, _video_reference_ids, _extract_video_keyframes, _replace, _render_parameters, _build_performance_conditioning, build_shot_prompt, validate_workflow_template,
 )
 
 
@@ -27,6 +27,37 @@ class ComfyUIShotProviderTests(unittest.TestCase):
         for expected in ("exactly one", "Station arrival", "5000", "slow push-in",
                          "Northern station", "revision", "same face and coat", "No subtitles"):
             self.assertIn(expected, prompt)
+
+
+    def test_performance_conditioning_decodes_body_and_face_chunks_with_offsets(self):
+        import gzip
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            body_id, face_id, composition_id = "body-chunk", "face-chunk", "composition-1"
+            body_samples = [{"timestamp_ms": 0, "skeleton": {
+                "format": "storyforge.humanoid", "version": 1,
+                "coordinate_space": "actor-local-meters",
+                "joints": {"pelvis": {"x": 0.0, "y": 1.0, "z": 0.0}},
+                "tracked": ["pelvis"], "inferred": [],
+            }}]
+            face_samples = [{"timestamp_ms": 0, "channels": {"jawOpen": 0.4}}]
+            body_path, face_path = root / "body.gz", root / "face.gz"
+            body_path.write_bytes(gzip.compress(json.dumps(body_samples).encode()))
+            face_path.write_bytes(gzip.compress(json.dumps(face_samples).encode()))
+            request = {"performances": [{
+                "composition_id": composition_id, "body_offset_ms": 125, "facial_offset_ms": 250,
+                "body": {"duration_ms": 1000, "capture_chunks": [{"id": body_id, "index": 0}]},
+                "facial": {"duration_ms": 900, "metadata": {"coordinate_space": "normalized_blendshape_intensity"},
+                           "capture_chunks": [{"id": face_id, "index": 0}]},
+            }]}
+            replacements = _build_performance_conditioning(request, {body_id: body_path, face_id: face_path})
+            body = json.loads(replacements[f"{{{{storyforge.performance:{composition_id}:body}}}}"])
+            face = json.loads(replacements[f"{{{{storyforge.performance:{composition_id}:face}}}}"])
+            self.assertEqual(body["offset_ms"], 125)
+            self.assertEqual(body["samples"], body_samples)
+            self.assertEqual(body["coordinate_space"], "actor-local-meters")
+            self.assertEqual(face["offset_ms"], 250)
+            self.assertEqual(face["samples"], face_samples)
 
     def test_video_reference_discovery_only_includes_video_assets(self):
         manifest = {

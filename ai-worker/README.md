@@ -92,3 +92,18 @@ Run the provider tests with:
 ```bash
 PYTHONPATH=src python -m unittest discover -s tests -v
 ```
+
+
+### Motion and facial performance conditioning
+
+ComfyUI workflows may expose selected synchronized performance channels with
+`{{storyforge.performance:<composition UUID>:body}}` and
+`{{storyforge.performance:<composition UUID>:face}}`. The worker downloads the immutable,
+SHA-256-pinned gzip capture chunks, validates and decodes their JSON samples, then substitutes a
+compact JSON envelope into the matching workflow input. Envelopes use
+`storyforge.motion-conditioning` v1 and preserve source timestamps, per-channel scene offsets,
+body actor-local metre coordinates, or normalized facial blendshape channels.
+
+These are structured provider-neutral inputs, not a built-in pose/depth renderer. A ComfyUI
+workflow needs a compatible custom node or model-specific adapter to consume the JSON string and
+convert it into pose/face control signals. Existing workflows can omit these slots.

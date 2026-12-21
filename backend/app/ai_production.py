@@ -140,6 +140,7 @@ def _face_take_snapshot(db: Session, project_id: uuid.UUID, take: FacialPerforma
             "end_timestamp_ms": chunk.end_timestamp_ms, "size_bytes": chunk.size_bytes,
             "sha256": chunk.sha256,
             "download_url": f"/api/projects/{project_id}/facial-takes/{take.id}/chunks/{chunk.id}",
+            "content_type": "application/gzip", "filename": f"facial-chunk-{chunk.chunk_index}.json.gz",
         } for chunk in chunks],
     }
 
