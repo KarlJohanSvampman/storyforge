@@ -4,7 +4,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from storyforge_ai_worker.comfyui import (
-    ComfyUIShotProvider, _reference_ids, _video_reference_ids, _extract_video_keyframes, _replace, _render_parameters, _build_performance_conditioning, build_shot_prompt, validate_workflow_template,
+    ComfyUIShotProvider, _reference_ids, _video_reference_ids, _extract_video_keyframes, _replace, _render_parameters, _build_performance_conditioning, _performance_slots, build_shot_prompt, validate_workflow_template,
 )
 
 
