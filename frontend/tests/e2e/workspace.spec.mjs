@@ -505,3 +505,156 @@ test("a compiled narrative can receive owner approval and enter storyboarding", 
   await expect(page.getByText("Rule: owner approval · 1 approve / 0 reject · 1 required")).toBeVisible();
   await expect(page.getByText("Narrative approved")).toBeVisible();
 });
+
+
+test("majority approval is version-specific across immutable narrative revisions", async ({ page }) => {
+  await page.unroute("**/api/**");
+
+  const project = {
+    id: "majority-project", title: "Three Voices", description: "A majority approval test.",
+    logline: "Three people decide what happens next.", genre: "Drama", format: "movie",
+    category: "fiction", visibility: "private", current_phase: "development",
+    owner_user_id: "e2e-user", created_at: "2026-12-21T00:00:00Z",
+    updated_at: "2026-12-21T00:00:00Z", member_count: 3,
+  };
+  const members = [
+    { id: "owner-membership", user_id: "e2e-user", display_name: "Browser Tester", email: "browser-tester@storyforge.local", invited_email: null, role: "owner", status: "active", created_at: project.created_at },
+    { id: "editor-membership", user_id: "editor-user", display_name: "Morgan Editor", email: "morgan@storyforge.local", invited_email: null, role: "editor", status: "active", created_at: project.created_at },
+    { id: "contributor-membership", user_id: "contributor-user", display_name: "Riley Writer", email: "riley@storyforge.local", invited_email: null, role: "contributor", status: "active", created_at: project.created_at },
+  ];
+  const contribution = {
+    id: "contribution-1", project_id: project.id, author_user_id: "e2e-user",
+    author_display_name: "Browser Tester", title: "The decision", status: "active",
+    current_revision_number: 1, current_revision_id: "revision-1",
+    current_body: "Three neighbours must decide whether to save the old theatre.",
+    created_at: project.created_at, updated_at: project.created_at,
+  };
+  const source = {
+    id: "source-1", source_order: 1, source_kind: "contribution_revision",
+    contribution_id: contribution.id, contribution_revision_id: "revision-1",
+    suggestion_id: null, source_title: contribution.title, source_text_snapshot: contribution.current_body,
+  };
+  const makeVersion = (id, number, title, content, parent = null) => ({
+    id, version_number: number, title, content, status: "proposed",
+    origin: number === 1 ? "compiled" : "manual", provider_name: null, model_name: null,
+    prompt_version: null, author_user_id: "e2e-user", author_display_name: "Browser Tester",
+    parent_version_id: parent, created_at: `2026-12-21T00:0${number}:00Z`, sources: [{ ...source }],
+  });
+  const firstVersion = makeVersion("draft-version-1", 1, "Three Voices — first proposal", contribution.current_body);
+  const secondVersion = makeVersion("draft-version-2", 2, "Three Voices — revised proposal", "The neighbours discover the theatre is the only safe place during the approaching flood.", firstVersion.id);
+  let draft = null;
+  let ruleMode = "owner_only";
+  let currentVoteRecorded = false;
+  const voteFromEditor = {
+    id: "editor-vote-1", version_id: secondVersion.id, voter_user_id: "editor-user",
+    voter_display_name: "Morgan Editor", choice: "approve", note: "The revised stakes are clear.",
+    created_at: "2026-12-21T00:04:00Z", is_latest: true, counts_toward_result: true,
+  };
+  const approvalFor = (version) => {
+    const isCurrent = version.id === secondVersion.id;
+    const votes = isCurrent
+      ? [voteFromEditor, ...(currentVoteRecorded ? [{
+          id: "owner-vote-1", version_id: secondVersion.id, voter_user_id: "e2e-user",
+          voter_display_name: "Browser Tester", choice: "approve", note: "",
+          created_at: "2026-12-21T00:06:00Z", is_latest: true, counts_toward_result: true,
+        }] : [])]
+      : [];
+    const approveCount = votes.filter(vote => vote.choice === "approve" && vote.counts_toward_result).length;
+    return {
+      version_id: version.id, version_number: version.version_number, is_current_version: isCurrent,
+      rule_mode: "majority", ballot_opened_at: isCurrent ? "2026-12-21T00:04:00Z" : null,
+      eligible_voter_count: 3, required_votes: 2, approve_count: approveCount, reject_count: 0,
+      current_user_vote: currentVoteRecorded && isCurrent ? "approve" : null,
+      can_vote: isCurrent && !currentVoteRecorded, can_finalize: isCurrent && approveCount >= 2,
+      decision_outcome: null, votes, decision: null,
+    };
+  };
+  const approvalOverview = () => ({
+    project_id: project.id, current_phase: "development",
+    rule: { mode: ruleMode, configured: true, updated_by_user_id: "e2e-user", updated_at: project.updated_at },
+    versions: draft ? draft.versions.map(approvalFor) : [],
+    phase_history: [],
+  });
+
+  await page.route("**/api/**", async route => {
+    const url = new URL(route.request().url());
+    const method = route.request().method();
+    const pathname = url.pathname;
+    const json = (body, status = 200) => route.fulfill({ status, json: body });
+    const projectSnapshot = () => ({ ...project, members });
+
+    if (pathname === "/api/health") return json({ status: "ok", service: "storyforge-api", version: "e2e" });
+    if (pathname === "/api/me") return json({ id: "e2e-user", display_name: "Browser Tester", email: "browser-tester@storyforge.local" });
+    if (pathname === "/api/projects" && method === "GET") return json([project]);
+    if (pathname === "/api/projects/majority-project" && method === "GET") return json(projectSnapshot());
+    if (pathname === "/api/projects/majority-project/contributions" && method === "GET") return json([contribution]);
+    if (pathname === "/api/projects/majority-project/contributions/contribution-1/suggestions") return json([]);
+    if (pathname === "/api/projects/majority-project/draft" && method === "GET") return json(draft);
+    if (pathname === "/api/projects/majority-project/approval" && method === "GET") return json(approvalOverview());
+    if (pathname === "/api/projects/majority-project/storyboard" && method === "GET") return json(null);
+    if (pathname === "/api/projects/majority-project/approval-rule" && method === "PUT") {
+      const body = route.request().postDataJSON();
+      if (body.mode !== "majority") return json({ detail: "Expected majority rule." }, 400);
+      ruleMode = body.mode;
+      return json(approvalOverview());
+    }
+    if (pathname === "/api/projects/majority-project/draft/compile" && method === "POST") {
+      const body = route.request().postDataJSON();
+      if (body.sources?.[0]?.revision_id !== "revision-1") return json({ detail: "Unexpected source revision." }, 400);
+      draft = {
+        id: "draft-1", project_id: project.id, title: body.title, current_version_number: 1,
+        created_by_user_id: "e2e-user", created_at: project.created_at, updated_at: project.created_at,
+        versions: [firstVersion],
+      };
+      return json(draft, 201);
+    }
+    if (pathname === "/api/projects/majority-project/draft/draft-1/versions" && method === "POST") {
+      const body = route.request().postDataJSON();
+      if (body.base_version_id !== firstVersion.id) return json({ detail: "Revision must be based on version 1." }, 400);
+      secondVersion.title = body.title;
+      secondVersion.content = body.content;
+      draft = { ...draft, title: body.title, current_version_number: 2, updated_at: "2026-12-21T00:03:00Z", versions: [firstVersion, secondVersion] };
+      return json(draft, 201);
+    }
+    if (pathname === "/api/projects/majority-project/draft/draft-1/versions/draft-version-2/votes" && method === "POST") {
+      const body = route.request().postDataJSON();
+      if (body.choice !== "approve") return json({ detail: "Expected an approval vote." }, 400);
+      currentVoteRecorded = true;
+      return json(approvalOverview());
+    }
+    return json({ detail: `Unexpected API request: ${method} ${pathname}` }, 404);
+  });
+
+  await page.goto("/");
+  await page.getByRole("button", { name: /My projects/ }).click();
+  await page.getByRole("button", { name: "Three Voices" }).click();
+
+  await page.getByLabel("Decision rule").selectOption("majority");
+  await page.getByRole("button", { name: "Save rule" }).click();
+  await expect(page.getByText("Majority of active creative members")).toBeVisible();
+
+  await page.getByLabel("Draft title").fill("Three Voices — first proposal");
+  await page.getByRole("button", { name: "Assemble draft proposal" }).click();
+  await expect(page.getByRole("heading", { name: "Three Voices — first proposal" })).toBeVisible();
+
+  await page.getByRole("button", { name: /Revise proposal/ }).click();
+  await page.getByLabel("Proposal title").fill("Three Voices — revised proposal");
+  await page.getByLabel("Revised narrative").fill(secondVersion.content);
+  await page.getByRole("button", { name: "Save new version" }).click();
+  await expect(page.getByRole("heading", { name: "Three Voices — revised proposal" })).toBeVisible();
+  await expect(page.getByText("Version 2 · Manually revised · Browser Tester")).toBeVisible();
+
+  await page.getByRole("button", { name: /Version 1/ }).click();
+  await expect(page.getByText("HISTORIC PROPOSAL")).toBeVisible();
+  await expect(page.getByText("Only the current draft version can receive votes.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Approve this version" })).toHaveCount(0);
+
+  await page.getByRole("button", { name: /Version 2/ }).click();
+  await expect(page.getByText("Rule: majority")).toBeVisible();
+  await expect(page.getByText("Morgan Editor")).toBeVisible();
+  await expect(page.getByText("1", { exact: true }).first()).toBeVisible();
+  await page.getByRole("button", { name: "Approve this version" }).click();
+  await expect(page.getByText("The approval threshold has been reached.")).toBeVisible();
+  await expect(page.getByText("Browser Tester", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Approve narrative & enter storyboarding" })).toBeVisible();
+});
