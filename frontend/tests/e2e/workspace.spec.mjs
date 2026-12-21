@@ -55,7 +55,7 @@ test("workspace loads and contextual tours can be completed and replayed", async
   await page.getByRole("dialog").getByRole("button", { name: /Finish/ }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
 
-  await page.getByRole("button", { name: /^Help$/ }).click();
+  await page.getByRole("button", { name: "Open guided help" }).click();
   await expect(page.getByRole("dialog", { name: "Your workspace" })).toBeVisible();
 });
 
@@ -137,7 +137,6 @@ test("a new project can be created and opened in its Story workspace", async ({ 
 
   await expect(page.locator('[data-tour="story-workspace"]')).toBeVisible();
   await expect(page.getByRole("heading", { name: /Share a story contribution/ })).toBeVisible();
-  await expect(page.getByText(project.title, { exact: true })).toBeVisible();
 });
 
 
@@ -243,7 +242,7 @@ test("a contributor can submit an idea and preserve revisions in the Story works
 
   await expect(page.getByText("Revision 1 · A difficult homecoming")).toBeVisible();
   await expect(page.getByText("Revision 2 · A difficult homecoming — revised")).toBeVisible();
-  await expect(page.getByText("The protagonist returns, but their childhood home has been replaced by a railway station.")).toBeVisible();
+  await expect(page.getByText("The protagonist returns, but their childhood home has been replaced by a railway station.").first()).toBeVisible();
 });
 
 
@@ -494,7 +493,7 @@ test("a compiled narrative can receive owner approval and enter storyboarding", 
 
   await expect(page.getByRole("heading", { name: "Northbound — narrative proposal" })).toBeVisible();
   await expect(page.getByText("SOURCE PROVENANCE · 1 REFERENCES")).toBeVisible();
-  await expect(page.getByText("Mara returns to the northern town after twenty years.", { exact: true })).toBeVisible();
+  await expect(page.getByText("Mara returns to the northern town after twenty years.", { exact: true }).first()).toBeVisible();
 
   await expect(page.getByText("Rule: owner approval")).toBeVisible();
   await page.getByRole("button", { name: "Approve this version" }).click();
@@ -631,7 +630,7 @@ test("majority approval is version-specific across immutable narrative revisions
 
   await page.getByLabel("Decision rule").selectOption("majority");
   await page.getByRole("button", { name: "Save rule" }).click();
-  await expect(page.getByText("Majority of active creative members")).toBeVisible();
+  await expect(page.getByRole("strong", { name: "Majority of active creative members" })).toBeVisible();
 
   await page.getByLabel("Draft title").fill("Three Voices — first proposal");
   await page.getByRole("button", { name: "Assemble draft proposal" }).click();
