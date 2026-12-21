@@ -75,7 +75,8 @@ def _strings(value: Any):
         yield value
 
 
-def validate_workflow_template(workflow: Any, available_reference_ids: set[str] | None = None,\n                               available_video_ids: set[str] | None = None) -> None:
+def validate_workflow_template(workflow: Any, available_reference_ids: set[str] | None = None,
+                               available_video_ids: set[str] | None = None) -> None:
     """Fail fast unless an API prompt graph can accept this shot's inputs."""
     if not isinstance(workflow, dict) or not workflow:
         raise ValueError("ComfyUI workflow must be a non-empty API-format prompt graph.")
