@@ -124,3 +124,17 @@ repository root:
 ~~~bash
 PYTHONPATH=comfyui-custom-nodes python -m unittest discover -s comfyui-custom-nodes/storyforge_motion_conditioning/tests -v
 ~~~
+
+### Character-specific facial rig conditioning
+
+For a character whose bound GLB has a saved facial rig profile, a workflow can
+also use
+`{{storyforge.performance:COMPOSITION_UUID:face_morphs}}`. This placeholder
+contains the immutable facial capture plus that character asset's exact
+facial-rig profile, rig signature, asset version and SHA-256. Connect it to
+**StoryForge Facial Morph Target Sequence** to produce timestamped, scaled
+morph-target weights keyed by the actual GLB target names. A compatible
+character-animation stage must apply those weights to the same pinned GLB to
+render the 3D facial guide that is then supplied to a video model. The JSON
+sequence is not itself a rendered face or native conditioning for Wan TI2V /
+Fun Control; those workflows need an explicit downstream adapter.
