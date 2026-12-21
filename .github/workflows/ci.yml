@@ -56,7 +56,6 @@ jobs:
       - name: Install FFmpeg for audio render integration tests
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
 
-
       - name: Apply all database migrations
         working-directory: backend
         run: alembic upgrade head
@@ -79,6 +78,11 @@ jobs:
         env:
           PYTHONPATH: src
         run: python -m unittest discover -s tests -v
+
+      - name: Run StoryForge ComfyUI pose adapter tests
+        env:
+          PYTHONPATH: comfyui-custom-nodes
+        run: python -m unittest discover -s comfyui-custom-nodes/storyforge_motion_conditioning/tests -v
 
   frontend:
     name: Frontend build and browser tests

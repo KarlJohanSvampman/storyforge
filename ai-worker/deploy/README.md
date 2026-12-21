@@ -83,33 +83,64 @@ The workflow must:
 - Map {{storyforge.width}}, {{storyforge.height}}, {{storyforge.frames}},
   {{storyforge.seed}} and {{storyforge.fps}} to the workflow width, height,
   frame-count, seed and output-frame-rate inputs.
-  These values are pinned in the shot generation constraints; defaults are
-  480×272, 33 frames and seed 0. The Studio offers 480×272, 640×360 and
-  832×480 presets, plus 33, 49, 81 and 121 frame choices. Frame rate is\n  configurable in the additional generation constraints (1–60 fps).
+  Defaults are 480×272, 33 frames and seed 0.
 - Use an MP4-capable video output node that writes to ComfyUI's output folder.
 
 The provider rejects unresolved StoryForge placeholders, references outside the
 shot package, and invalid render parameters. It rejects a run that does not
-return a valid MP4. A reference placeholder must match an image
-resource included in the immutable package.
+return a valid MP4. A reference placeholder must match an image resource
+included in the immutable package.
 
 The workflow defines the actual model/checkpoint. The generation.model value
 on a StoryForge job is provenance metadata; it does not dynamically replace
 the checkpoint selected inside the ComfyUI workflow. Keep the configured model
 name and workflow filename aligned when queueing jobs.
 
+### Optional: Wan 2.2 Fun Control pose workflow
+
+The repository also includes the StoryForge Body Pose Sequence custom node.
+It converts the body performance JSON envelope into a timestamped IMAGE batch
+for a Wan 2.2 Fun Control pose-control workflow:
+
+~~~bash
+cd /opt/ComfyUI/custom_nodes
+git clone https://github.com/KarlJohanSvampman/storyforge.git storyforge-repo
+ln -s /opt/ComfyUI/custom_nodes/storyforge-repo/comfyui-custom-nodes/storyforge_motion_conditioning \
+  /opt/ComfyUI/custom_nodes/storyforge_motion_conditioning
+~~~
+
+Restart ComfyUI after installing the node. In an API-format Fun Control
+workflow, connect StoryForge Body Pose Sequence's pose_frames output to the
+Wan sampler's pose control-video input. Set its conditioning_json input to
+{{storyforge.performance:COMPOSITION_UUID:body}} and wire the shot's scene
+start time, duration, resolution and FPS. The node applies the composition's
+body scene offset when sampling the capture. See
+comfyui-custom-nodes/storyforge_motion_conditioning/README.md for the complete
+node contract and limits.
+
+This is a distinct 14B Fun Control model family and workflow, not a feature
+that can be added to the existing TI2V-5B graph by inserting the JSON string.
+Do not assume it will run on the RTX 3060 12 GB. Use a separate worker with
+sufficient VRAM, keep its concurrency at one, and benchmark the actual
+checkpoint/workflow before making it available for production jobs. The
+existing 5B profile remains the recommended RTX 3060 starting point.
+
+Facial ARKit blendshape envelopes are not yet translated into a native
+facial-control video by this node. They remain available to compatible
+workflow inputs for a later facial adapter.
+
 ## Named generation profiles
 
-Copy `ai-worker/deploy/ai-generation-profiles.example.json` to
-`/etc/storyforge/ai-generation-profiles.json` and edit the workflow paths to
+Copy ai-worker/deploy/ai-generation-profiles.example.json to
+/etc/storyforge/ai-generation-profiles.json and edit the workflow paths to
 match files installed on the GPU host. Set
-`STORYFORGE_AI_COMFYUI_PROFILES=/etc/storyforge/ai-generation-profiles.json`
+STORYFORGE_AI_COMFYUI_PROFILES=/etc/storyforge/ai-generation-profiles.json
 in the worker environment. Profile IDs are pinned in immutable shot packages;
 the worker resolves them only against this local allowlist. A shot cannot
 supply a filesystem path or arbitrary workflow. Unknown IDs fail before
 ComfyUI is called.
 
-The first curated profile is `wan22-ti2v-5b-lowvram`. Its default parameters
+The first curated profile is wan22-ti2v-5b-lowvram. Its default parameters
 are 480×272, 33 frames and 24 fps. Per-shot pinned settings override profile
 defaults. Add a profile only after its API workflow and model components have
 been installed and validated. Legacy single-workflow configuration remains
@@ -119,9 +150,9 @@ The worker periodically publishes this catalog to StoryForge using its existing
 worker token. Only profile IDs, display names, model names and safe default
 parameters are sent; local workflow paths stay on the GPU host. The editor marks
 a profile offline after two minutes without a heartbeat. Set
-`STORYFORGE_AI_WORKER_ID` and `STORYFORGE_AI_WORKER_NAME` in the worker
+STORYFORGE_AI_WORKER_ID and STORYFORGE_AI_WORKER_NAME in the worker
 environment for a stable, human-readable node identity; otherwise the machine
-hostname is used. Apply backend migration `0069_ai_worker_profiles` before
+hostname is used. Apply backend migration 0069_ai_worker_profiles before
 starting the updated worker.
 
 Official resources:
@@ -149,13 +180,12 @@ not commit the populated environment file.
 The worker needs FFmpeg/FFprobe on PATH. It downloads only media pinned in the
 claimed immutable package, verifies SHA-256, sends image references to
 ComfyUI, probes the resulting MP4 and uploads it through the worker-only API.
-Successful generations enter StoryForge's human review queue; generation does
-not approve or publish a shot.
+Successful generations enter the human review queue; generation does not
+approve or publish a shot.
 
 ## 4. Install and start the services
 
 Copy the two unit files from this directory into /etc/systemd/system/:
-
 - storyforge-comfyui.service
 - storyforge-ai-worker.service
 
