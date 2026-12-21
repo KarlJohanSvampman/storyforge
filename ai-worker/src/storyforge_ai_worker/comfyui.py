@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import gzip
 import json
 import mimetypes
 import re
@@ -105,6 +106,9 @@ def validate_workflow_template(workflow: Any, available_reference_ids: set[str] 
                 reference_ids.add(match.group(1))
                 continue
             video_match = re.fullmatch(r"{{storyforge\.video_frame:([^{}:]+):(0|1|2)}}", token)
+            performance_match = re.fullmatch(r"{{storyforge\.performance:([^{}:]+):(body|face)}}", token)
+            if performance_match:
+                continue
             if video_match:
                 reference_ids.add(video_match.group(1))
                 continue
@@ -130,6 +134,86 @@ def validate_workflow_template(workflow: Any, available_reference_ids: set[str] 
             )
     return None
 
+
+
+def _performance_slots(request: dict) -> dict[str, set[str]]:
+    slots: dict[str, set[str]] = {}
+    for performance in request.get("performances") or []:
+        composition_id = str(performance.get("composition_id") or "")
+        if not composition_id:
+            continue
+        channels = set()
+        if (performance.get("body") or {}).get("capture_chunks"):
+            channels.add("body")
+        if (performance.get("facial") or {}).get("capture_chunks"):
+            channels.add("face")
+        if channels:
+            slots[composition_id] = channels
+    return slots
+
+
+def _build_performance_conditioning(request: dict, media_files: dict[str, Path]) -> dict[str, str]:
+    """Decode pinned gzip capture chunks into provider-neutral JSON workflow inputs."""
+    replacements: dict[str, str] = {}
+    total_bytes = 0
+
+    def samples_for(take: dict, label: str) -> list[dict]:
+        nonlocal total_bytes
+        samples = []
+        previous = -1
+        for chunk in sorted(take.get("capture_chunks") or [], key=lambda item: int(item.get("index", 0))):
+            resource_id = str(chunk.get("id") or "")
+            path = media_files.get(resource_id)
+            if not resource_id or path is None or not path.is_file():
+                raise ValueError(f"Pinned {label} performance chunk {resource_id or '(missing id)'} was not downloaded.")
+            try:
+                raw = gzip.decompress(path.read_bytes())
+                total_bytes += len(raw)
+                if total_bytes > 8 * 1024 * 1024:
+                    raise ValueError("Combined motion-conditioning data exceeds the 8 MiB safety limit.")
+                decoded = json.loads(raw.decode("utf-8"))
+            except (OSError, EOFError, gzip.BadGzipFile, UnicodeDecodeError, json.JSONDecodeError) as exc:
+                raise ValueError(f"Pinned {label} performance chunk {resource_id} is not valid gzip JSON.") from exc
+            if not isinstance(decoded, list):
+                raise ValueError(f"Pinned {label} performance chunk {resource_id} must contain a sample array.")
+            for sample in decoded:
+                timestamp = sample.get("timestamp_ms") if isinstance(sample, dict) else None
+                if not isinstance(timestamp, int) or timestamp < previous:
+                    raise ValueError(f"{label} performance samples must have monotonic integer timestamps.")
+                previous = timestamp
+                samples.append(sample)
+        return samples
+
+    for performance in request.get("performances") or []:
+        composition_id = str(performance.get("composition_id") or "")
+        if not composition_id:
+            continue
+        body, face = performance.get("body") or {}, performance.get("facial") or {}
+        if body.get("capture_chunks"):
+            envelope = {
+                "schema": "storyforge.motion-conditioning", "version": 1, "channel": "body",
+                "composition_id": composition_id,
+                "offset_ms": int(performance.get("body_offset_ms") or 0),
+                "duration_ms": body.get("duration_ms"),
+                "coordinate_space": "actor-local-meters",
+                "samples": samples_for(body, "body"),
+            }
+            replacements[f"{{{{storyforge.performance:{composition_id}:body}}}}"] = json.dumps(
+                envelope, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
+        if face.get("capture_chunks"):
+            metadata = face.get("metadata") or {}
+            envelope = {
+                "schema": "storyforge.motion-conditioning", "version": 1, "channel": "face",
+                "composition_id": composition_id,
+                "offset_ms": int(performance.get("facial_offset_ms") or 0),
+                "duration_ms": face.get("duration_ms"),
+                "coordinate_space": metadata.get("coordinate_space") or "normalized_blendshape_intensity",
+                "channel_schema": metadata.get("channel_schema") or "arkit-52",
+                "samples": samples_for(face, "facial"),
+            }
+            replacements[f"{{{{storyforge.performance:{composition_id}:face}}}}"] = json.dumps(
+                envelope, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
+    return replacements
 
 def _render_parameters(generation_request: dict, defaults: dict | None = None) -> dict[str, int]:
     """Read bounded, deterministic render controls from the immutable shot brief."""
@@ -241,7 +325,7 @@ class ComfyUIShotProvider:
     Workflow input placeholders:
       {{storyforge.prompt_text}}
       {{storyforge.negative_prompt}}
-      {{storyforge.reference:<resource UUID>}}
+      {{storyforge.reference:<resource UUID>}}\n      {{storyforge.video_frame:<resource UUID>:0|1|2}}\n      {{storyforge.performance:<composition UUID>:body|face}}
     """
 
     name = "ComfyUI"
@@ -412,12 +496,27 @@ class ComfyUIShotProvider:
         workflow_path = profile["workflow_path"]
         workflow = json.loads(workflow_path.read_text(encoding="utf-8"))
         ids = list(dict.fromkeys(_reference_ids(generation_request)))
-        validate_workflow_template(workflow, set(ids))
+        video_ids = list(dict.fromkeys(_video_reference_ids(generation_request)))
+        performance_slots = _performance_slots(generation_request)
+        validate_workflow_template(workflow, set(ids), set(video_ids))
+        requested_performance = {
+            (match.group(1), match.group(2))
+            for value in _strings(workflow)
+            for match in re.finditer(r"{{storyforge\\.performance:([^{}:]+):(body|face)}}", value)
+        }
+        available_performance = {(composition_id, channel)
+                                 for composition_id, channels in performance_slots.items()
+                                 for channel in channels}
+        missing_performance = sorted(requested_performance - available_performance)
+        if missing_performance:
+            raise ValueError("ComfyUI workflow performance inputs are not present in the immutable shot package: "
+                             + ", ".join(f"{composition}:{channel}" for composition, channel in missing_performance))
         parameters = _render_parameters(generation_request, profile.get("default_parameters"))
         replacements = {
             "{{storyforge.prompt_text}}": build_shot_prompt(generation_request),
             "{{storyforge.negative_prompt}}": self.negative_prompt,
             **{f"{{{{storyforge.{key}}}}}": str(value) for key, value in parameters.items()},
+            **_build_performance_conditioning(generation_request, reference_files),
         }
         total_assets = max(1, len(ids) + len(video_ids))
         completed_assets = 0
