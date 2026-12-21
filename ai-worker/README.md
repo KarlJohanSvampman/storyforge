@@ -28,6 +28,7 @@ Required environment:
 Optional worker settings:
 - `STORYFORGE_AI_WORKER_WORK_DIR`: local job/media working directory (default `/var/lib/storyforge-ai-worker`).
 - `STORYFORGE_AI_WORKER_POLL_SECONDS`: idle queue polling interval (default 5 seconds).
+- `STORYFORGE_AI_WORKER_METRICS_FILE`: JSONL destination for per-generation resource measurements (default `<work-dir>/metrics/generation-metrics.jsonl`).
 
 - `STORYFORGE_COMFYUI_URL`: ComfyUI base URL, for example `http://127.0.0.1:8188`.
 - `STORYFORGE_AI_COMFYUI_WORKFLOW`: path to an API-format ComfyUI workflow JSON file.
@@ -39,6 +40,8 @@ verifies each file against its pinned SHA-256, and passes image references to
 the provider. Other media (such as performance capture and audio references)
 are retained in the structured generation request; this ComfyUI adapter does
 not yet map those formats into model-specific conditioning inputs.
+
+During each provider render, the worker samples `nvidia-smi` and Linux `/proc` once per second. It appends a local JSONL record with elapsed generation time, GPU model/peak VRAM/peak utilization, minimum available host RAM, worker RSS, requested shot settings, output dimensions/duration and success/failure. Missing GPU tools or resource counters never block generation. These measurements are local diagnostics and are not uploaded to StoryForge.
 
 The worker reports progress, polls the authenticated job-status endpoint for
 cancellation, and uploads generated MP4s through the worker-only output API.
