@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type MouseEvent } from "react";
 import {
   resolveLocomotionAt,
   type LocomotionGait,
@@ -97,7 +97,7 @@ export default function LocomotionEditor({ initialPlan, canEdit, onSave }: Props
     setError("");
   };
 
-  const addPathPoint = (event: React.MouseEvent<SVGSVGElement>) => {
+  const addPathPoint = (event: MouseEvent<SVGSVGElement>) => {
     if (!drawMode) return;
     const rect = event.currentTarget.getBoundingClientRect();
     const x = Math.max(0, Math.min(100, (event.clientX - rect.left) / rect.width * 100));
