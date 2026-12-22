@@ -54,9 +54,9 @@ test("interpolates movement settings and exposes gait cross-fade weights", () =>
   assert.equal(resolved.from.id, "walk");
   assert.equal(resolved.to.id, "run");
   assert.equal(resolved.blend, 0.5);
-  assert.equal(resolved.travelSpeedMps, 3.1);
-  assert.equal(resolved.playbackRate, 1.1);
-  assert.equal(resolved.strideScale, 1.05);
+  assert.ok(Math.abs(resolved.travelSpeedMps - 3.1) < 1e-9);
+  assert.ok(Math.abs(resolved.playbackRate - 1.1) < 1e-9);
+  assert.ok(Math.abs(resolved.strideScale - 1.05) < 1e-9);
   assert.equal(resolved.gaitWeights.walk, 0.5);
   assert.equal(resolved.gaitWeights.run, 0.5);
   assert.deepEqual(resolved.animationClipIds, { from: "walk-loop", to: "run-loop" });
