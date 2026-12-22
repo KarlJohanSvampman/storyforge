@@ -1,4 +1,8 @@
 import { useEffect, useMemo, useState, type MouseEvent } from "react";
+import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import type { SceneProductionAsset } from "./productionScene";
+import { detectHumanoidRigProfile } from "./humanoidRigProfiles";
+import { discoverLocomotionClips } from "./locomotionClipLibrary";
 import {
   resolveLocomotionAt,
   type LocomotionGait,
@@ -10,6 +14,8 @@ type Props = {
   initialPlan: Record<string, unknown>;
   canEdit: boolean;
   onSave: (plan: LocomotionPlan) => Promise<void>;
+  castMembers: Array<{ id: string; character_id?: string; character_name_snapshot: string }>;
+  productionAssets: SceneProductionAsset[];
 };
 
 const makeId = (prefix: string) => `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
@@ -41,7 +47,7 @@ function parsePlan(value: Record<string, unknown>): LocomotionPlan | null {
   }
 }
 
-export default function LocomotionEditor({ initialPlan, canEdit, onSave }: Props) {
+export default function LocomotionEditor({ initialPlan, canEdit, onSave, castMembers, productionAssets }: Props) {
   const [plan, setPlan] = useState<LocomotionPlan>(() => parsePlan(initialPlan) || defaultPlan());
   const [selectedProfileId, setSelectedProfileId] = useState(plan.initialProfileId);
   const [drawMode, setDrawMode] = useState(false);
@@ -51,6 +57,8 @@ export default function LocomotionEditor({ initialPlan, canEdit, onSave }: Props
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
+  const [clipOptions, setClipOptions] = useState<Array<{ memberId: string; memberName: string; clips: Array<{ id: string; name: string }> }>>([]);
+  const [clipsLoading, setClipsLoading] = useState(false);
 
   useEffect(() => {
     const next = parsePlan(initialPlan);
@@ -60,6 +68,29 @@ export default function LocomotionEditor({ initialPlan, canEdit, onSave }: Props
       setEventProfileId(next.profiles[1]?.id || next.initialProfileId);
     }
   }, [initialPlan]);
+
+  useEffect(() => {
+    let alive = true;
+    const assets = productionAssets.filter(asset => asset.target_type === "character" &&
+      castMembers.some(member => member.character_id && member.character_id === asset.target_id));
+    if (!assets.length) { setClipOptions([]); return; }
+    setClipsLoading(true);
+    const loader = new GLTFLoader();
+    Promise.all(assets.map(async asset => {
+      const member = castMembers.find(item => item.character_id === asset.target_id);
+      if (!member) return null;
+      try {
+        const gltf = await loader.loadAsync(asset.download_url || asset.render_url);
+        const detection = detectHumanoidRigProfile(gltf.scene);
+        const discovered = discoverLocomotionClips(asset.asset_id, gltf.animations, detection.profile);
+        return { memberId: member.id, memberName: member.character_name_snapshot || "Character",
+          clips: discovered.clips.map(clip => ({ id: clip.id, name: clip.sourceClipName })) };
+      } catch { return { memberId: member.id, memberName: member.character_name_snapshot || "Character", clips: [] }; }
+    })).then(results => {
+      if (alive) setClipOptions(results.filter((item): item is NonNullable<typeof item> => item !== null));
+    }).finally(() => { if (alive) setClipsLoading(false); });
+    return () => { alive = false; };
+  }, [castMembers, productionAssets]);
 
   const selectedProfile = plan.profiles.find(profile => profile.id === selectedProfileId) || plan.profiles[0];
   const preview = useMemo(() => {
@@ -120,7 +151,7 @@ export default function LocomotionEditor({ initialPlan, canEdit, onSave }: Props
   const path = plan.path.points;
   const pathString = path.map(point => `${point.x * 10},${point.z * 10}`).join(" ");
   return <section className="production-panel locomotion-editor">
-    <style>{`.locomotion-editor{display:grid;gap:14px}.locomotion-editor-grid{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(250px,1fr);gap:14px}.locomotion-path-canvas{width:100%;display:block;border:1px solid var(--border,#555);border-radius:9px;background:var(--surface-2,#17191d);touch-action:manipulation}.locomotion-path-canvas.draw{cursor:crosshair}.locomotion-editor-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.locomotion-editor-fields label{display:grid;gap:4px;font-size:12px}.locomotion-editor-fields input,.locomotion-editor-fields select{min-width:0;width:100%;padding:7px;border:1px solid var(--border,#555);border-radius:6px;background:transparent;color:inherit}.locomotion-editor-actions{display:flex;gap:7px;flex-wrap:wrap;align-items:center}.locomotion-event-row{display:flex;justify-content:space-between;gap:8px;align-items:center;padding:8px 0;border-bottom:1px solid var(--border,#555)}.locomotion-muted{color:var(--muted,#888);font-size:12px}.locomotion-editor button{cursor:pointer}.locomotion-editor button:disabled{opacity:.5;cursor:not-allowed}@media(max-width:720px){.locomotion-editor-grid{grid-template-columns:1fr}} `}</style>
+    <style>{`.locomotion-editor{display:grid;gap:14px}.locomotion-editor-grid{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(250px,1fr);gap:14px}.locomotion-path-canvas{width:100%;display:block;border:1px solid var(--border,#555);border-radius:9px;background:var(--surface-2,#17191d);touch-action:manipulation}.locomotion-path-canvas.draw{cursor:crosshair}.locomotion-editor-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.locomotion-editor-fields label{display:grid;gap:4px;font-size:12px}.locomotion-editor-fields input,.locomotion-editor-fields select{min-width:0;width:100%;padding:7px;border:1px solid var(--border,#555);border-radius:6px;background:transparent;color:inherit}.locomotion-editor-actions{display:flex;gap:7px;flex-wrap:wrap;align-items:center}.locomotion-event-row{display:flex;justify-content:space-between;gap:8px;align-items:center;padding:8px 0;border-bottom:1px solid var(--border,#555)}.locomotion-muted{color:var(--muted,#888);font-size:12px}.locomotion-clip-assignments{display:grid;gap:7px;margin-top:12px}.locomotion-clip-row{display:grid;grid-template-columns:minmax(90px,1fr) minmax(0,2fr);gap:8px;align-items:center;font-size:12px}.locomotion-clip-row select{min-width:0;padding:7px;border:1px solid var(--border,#555);border-radius:6px;background:transparent;color:inherit}.locomotion-editor button{cursor:pointer}.locomotion-editor button:disabled{opacity:.5;cursor:not-allowed}@media(max-width:720px){.locomotion-editor-grid{grid-template-columns:1fr}} `}</style>
     <div className="casting-panel-heading">
       <div><div className="section-kicker">PROCEDURAL LOCOMOTION</div><h3>Character movement path and gait</h3></div>
       <span className="locomotion-muted">{plan.path.points.length} path points · {plan.events.length} timeline changes</span>
@@ -151,6 +182,20 @@ export default function LocomotionEditor({ initialPlan, canEdit, onSave }: Props
           <label>Playback rate<input type="number" min="0.1" max="3" step="0.05" value={selectedProfile?.playbackRate ?? 1} disabled={!canEdit} onChange={event => updateProfile({ playbackRate: Number(event.target.value) })}/></label>
           <label>Stride scale<input type="number" min="0.25" max="3" step="0.05" value={selectedProfile?.strideScale ?? 1} disabled={!canEdit} onChange={event => updateProfile({ strideScale: Number(event.target.value) })}/></label>
           <label>Style<input value={selectedProfile?.style || ""} disabled={!canEdit} onChange={event => updateProfile({ style: event.target.value })}/></label>
+        </div>
+        <div className="locomotion-clip-assignments">
+          <strong>Animation clips by character</strong>
+          <p className="locomotion-muted">Choose the matching imported lower-body animation for this profile. Each character keeps its own asset-specific clip ID.</p>
+          {clipsLoading && <p className="locomotion-muted">Discovering clips in character assets…</p>}
+          {!clipsLoading && clipOptions.length === 0 && <p className="locomotion-muted">No character animation assets are available for this cast.</p>}
+          {clipOptions.map(option => <label key={option.memberId} className="locomotion-clip-row">{option.memberName}
+            <select disabled={!canEdit || option.clips.length === 0} value={selectedProfile?.animationClipIdsByMember?.[option.memberId] ?? ""}
+              onChange={event => updateProfile({ animationClipIdsByMember: { ...(selectedProfile?.animationClipIdsByMember || {}), [option.memberId]: event.target.value || null } })}>
+              <option value="">No clip assigned</option>
+              {option.clips.map(clip => <option key={clip.id} value={clip.id}>{clip.name}</option>)}
+            </select>
+            {option.clips.length === 0 && <small className="locomotion-muted">No lower-body clips found</small>}
+          </label>)}
         </div>
         <div className="locomotion-editor-actions" style={{marginTop:10}}>
           <label className="locomotion-muted">Initial gait <select disabled={!canEdit} value={plan.initialProfileId} onChange={event => setPlan(current => ({...current,initialProfileId:event.target.value}))}>{plan.profiles.map(profile => <option key={profile.id} value={profile.id}>{profile.name}</option>)}</select></label>
