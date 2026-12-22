@@ -3,7 +3,7 @@ import LiveAvatarPreview from "./LiveAvatarPreview";
 import { reconstructCanonicalSkeleton, type CanonicalSkeleton, type Vec3 } from "./canonicalSkeleton";
 import type { SceneProductionAsset } from "./productionScene";
 
-type Landmark = { x: number; y: number; z: number; visibility?: number };
+export type Landmark = { x: number; y: number; z: number; visibility?: number };
 type PoseResult = { worldLandmarks?: Landmark[][]; landmarks?: Landmark[][] };
 type PoseTracker = { detectForVideo(video: HTMLVideoElement, timestamp: number): PoseResult; close(): void };
 type PoseVision = { FilesetResolver: { forVisionTasks(path: string): Promise<unknown> }; PoseLandmarker: { createFromOptions(fileset: unknown, options: Record<string, unknown>): Promise<PoseTracker> } };
@@ -15,7 +15,7 @@ const MODEL = "https://storage.googleapis.com/mediapipe-models/pose_landmarker/p
 const MIN_VISIBILITY = 0.45;
 
 function midpoint(a: Vec3, b: Vec3): Vec3 { return { x: (a.x+b.x)/2, y: (a.y+b.y)/2, z: (a.z+b.z)/2 }; }
-function buildSkeleton(points: Landmark[]): { skeleton: CanonicalSkeleton; head: Vec3; leftWrist: Vec3 | null; rightWrist: Vec3 | null } | null {
+export function buildSkeleton(points: Landmark[]): { skeleton: CanonicalSkeleton; head: Vec3; leftWrist: Vec3 | null; rightWrist: Vec3 | null } | null {
   const valid = (index: number) => {
     const p = points[index];
     if (!p || (p.visibility ?? 1) < MIN_VISIBILITY) return null;
