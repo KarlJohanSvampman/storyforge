@@ -10,6 +10,7 @@
     "test:motion": "node --experimental-strip-types --test tests/humanoidMotion.test.mjs",
     "test:locomotion": "node --experimental-strip-types --test tests/locomotion.test.mjs",
     "test:locomotion-clip": "node --experimental-strip-types --test tests/lowerBodyLocomotion.test.mjs",
+    "test:locomotion-library": "node --experimental-strip-types --test tests/locomotionClipLibrary.test.mjs",
     "test:retargeter": "node --experimental-strip-types --test tests/humanoidRetargeter.test.mjs",
     "test:capture-sync": "node --experimental-strip-types --test tests/captureSynchronization.test.mjs",
     "test:camera-track": "node --experimental-strip-types --test tests/cameraTrack.test.mjs",
