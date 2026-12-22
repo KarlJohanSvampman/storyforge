@@ -12,6 +12,8 @@ export type LocomotionProfile = {
   name: string;
   gait: LocomotionGait;
   animationClipId: string | null;
+  /** Asset-specific animation choices keyed by cast-member instance ID. */
+  animationClipIdsByMember?: Record<string, string | null>;
   travelSpeedMps: number;
   playbackRate: number;
   strideScale: number;

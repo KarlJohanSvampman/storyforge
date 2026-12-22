@@ -397,13 +397,21 @@ export default function ThreeSceneViewport({
     const deltaMs = playheadMs - previous;
     for (const [memberId, mixer] of locomotionMixersRef.current) {
       if (deltaMs >= 0 && deltaMs <= 500) {
-        mixer.update(deltaMs / 1000, resolveLocomotionAt(plan, playheadMs));
+        const resolved = resolveLocomotionAt(plan, playheadMs);
+        mixer.update(deltaMs / 1000, { ...resolved, animationClipIds: {
+          from: resolved.from.animationClipIdsByMember?.[memberId] ?? resolved.from.animationClipId,
+          to: resolved.to.animationClipIdsByMember?.[memberId] ?? resolved.to.animationClipId,
+        } });
       } else {
         mixer.reset();
         const steps = Math.min(600, Math.max(1, Math.ceil(playheadMs / 33)));
         for (let step = 0; step < steps; step += 1) {
           const at = playheadMs * (step + 1) / steps;
-          mixer.update(playheadMs / steps / 1000, resolveLocomotionAt(plan, at));
+          const resolved = resolveLocomotionAt(plan, at);
+          mixer.update(playheadMs / steps / 1000, { ...resolved, animationClipIds: {
+            from: resolved.from.animationClipIdsByMember?.[memberId] ?? resolved.from.animationClipId,
+            to: resolved.to.animationClipIdsByMember?.[memberId] ?? resolved.to.animationClipId,
+          } });
         }
       }
       const rig = rigsRef.current.get(memberId);
