@@ -3,6 +3,11 @@ import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { createCharacterRig, type SceneProductionAsset } from "./productionScene";
+import { detectHumanoidRigProfile } from "./humanoidRigProfiles";
+import { discoverLocomotionClips } from "./locomotionClipLibrary";
+import { LowerBodyLocomotionMixer } from "./lowerBodyLocomotionMixer";
+import { sampleLocomotionPlayback } from "./locomotionPlayback";
+import { resolveLocomotionAt, type LocomotionPlan } from "./locomotion";
 import { focalLengthFromFov, sampleCameraTrack, type CameraKeyframe, type CameraPoseSnapshot } from "./cameraTrack";
 
 type CastVisual = {
@@ -32,6 +37,7 @@ type Props = {
   sceneLocationId?: string | null;
   onCameraSnapshot?: (snapshot: CameraPoseSnapshot) => void;
   cameraTrackOverride?: CameraKeyframe[];
+  locomotionPlan?: Record<string, unknown>;
 };
 
 const CAMERA_POSITIONS: Record<CameraPreset, [number, number, number]> = {
@@ -130,10 +136,13 @@ export default function ThreeSceneViewport({
   sceneLocationId = null,
   onCameraSnapshot,
   cameraTrackOverride,
+  locomotionPlan,
 }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const sceneRef = useRef<THREE.Scene | null>(null);
   const rigsRef = useRef<Map<string, THREE.Group>>(new Map());
+  const locomotionMixersRef = useRef<Map<string, LowerBodyLocomotionMixer>>(new Map());
+  const locomotionPlayheadRef = useRef(0);
   const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
   const cameraRotationOverrideRef = useRef<THREE.Vector3 | null>(null);
   const cameraTrackPreviewActiveRef = useRef(false);
@@ -320,6 +329,7 @@ export default function ThreeSceneViewport({
     let alive = true;
     const loader = new GLTFLoader();
     const loaded: THREE.Object3D[] = [];
+    const mixers = new Map<string, LowerBodyLocomotionMixer>();
     const applyTransform = (object: THREE.Object3D, transform: SceneProductionAsset["transform"]) => {
       const position = transform.position || [0, 0, 0];
       const rotation = transform.rotation || [0, 0, 0];
@@ -346,19 +356,64 @@ export default function ThreeSceneViewport({
           if (child instanceof THREE.Mesh && child.userData.isProceduralCharacterPart) child.visible = false;
         });
         rig.add(object);
+        const detection = detectHumanoidRigProfile(object);
+        const discovered = discoverLocomotionClips(asset.asset_id, gltf.animations, detection.profile);
+        if (discovered.clips.length) mixers.set(member.id, new LowerBodyLocomotionMixer(object, discovered.clips));
       } else if (asset.target_type === "location" && asset.target_id === sceneLocationId) {
         scene.add(object);
       }
       loaded.push(object);
-    })).catch(() => undefined);
+    })).then(() => {
+      if (alive) locomotionMixersRef.current = mixers;
+      else mixers.forEach(mixer => mixer.dispose());
+    }).catch(() => undefined);
     return () => {
       alive = false;
+      mixers.forEach(mixer => mixer.dispose());
+      locomotionMixersRef.current = new Map();
       loaded.forEach(object => { object.parent?.remove(object); disposeObject(object); });
       rigsRef.current.forEach(rig => rig.traverse(child => {
         if (child instanceof THREE.Mesh && child.userData.isProceduralCharacterPart) child.visible = true;
       }));
     };
   }, [productionAssets, castMembers, sceneLocationId]);
+
+
+  useEffect(() => {
+    const plan = locomotionPlan as unknown as LocomotionPlan | undefined;
+    if (!plan || plan.schema !== "storyforge.locomotion-plan" || plan.version !== 1) {
+      locomotionMixersRef.current.forEach(mixer => mixer.reset());
+      locomotionPlayheadRef.current = playheadMs;
+      return;
+    }
+    let pose: ReturnType<typeof sampleLocomotionPlayback>;
+    try {
+      pose = sampleLocomotionPlayback(plan, playheadMs);
+    } catch {
+      return;
+    }
+    const previous = locomotionPlayheadRef.current;
+    const deltaMs = playheadMs - previous;
+    for (const [memberId, mixer] of locomotionMixersRef.current) {
+      if (deltaMs >= 0 && deltaMs <= 500) {
+        mixer.update(deltaMs / 1000, resolveLocomotionAt(plan, playheadMs));
+      } else {
+        mixer.reset();
+        const steps = Math.min(600, Math.max(1, Math.ceil(playheadMs / 33)));
+        for (let step = 0; step < steps; step += 1) {
+          const at = playheadMs * (step + 1) / steps;
+          mixer.update(playheadMs / steps / 1000, resolveLocomotionAt(plan, at));
+        }
+      }
+      const rig = rigsRef.current.get(memberId);
+      if (rig) {
+        rig.position.x = pose.x;
+        rig.position.z = pose.z;
+        rig.rotation.y = pose.headingRadians;
+      }
+    }
+    locomotionPlayheadRef.current = playheadMs;
+  }, [locomotionPlan, playheadMs]);
 
   useEffect(() => {
     const camera = cameraRef.current;
