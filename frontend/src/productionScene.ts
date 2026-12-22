@@ -86,6 +86,11 @@ export type SceneProductionAsset = {
   file_format: "glb" | "gltf";
   render_url: string;
   download_url?: string;
+  facial_rig_profile?: {
+    revision: number;
+    rig_signature: string | null;
+    profile: FacialRigProfile;
+  } | null;
   transform: { position?: number[]; rotation?: number[]; scale?: number[] };
 };
 export type ProductionStage = {
@@ -376,11 +381,42 @@ export async function loadCapturedPerformances(stage: ProductionStage, clips: Sc
         ? new HumanoidRetargeter(model, detection.profile)
         : null;
       const facialMeshes: FacialMeshBinding[] = [];
+      const savedProfile = asset?.facial_rig_profile?.profile;
+      if (savedProfile) {
+        if (savedProfile.schema !== "storyforge.facial-rig-profile" || savedProfile.version !== 1) {
+          throw new Error(`Character "${member.character_name || member.id}" has an unsupported saved facial rig profile.`);
+        }
+        const mappedTargets = Object.values(savedProfile.mappings || {}).filter(
+          (target): target is string => typeof target === "string" && target.length > 0,
+        );
+        if (mappedTargets.length === 0) {
+          throw new Error(`Character "${member.character_name || member.id}" has a saved facial rig profile with no mapped morph targets.`);
+        }
+        const availableTargets = new Set<string>();
+        model.traverse(object => {
+          const mesh = object as FacialMeshBinding["mesh"];
+          if (mesh.isMesh && mesh.morphTargetDictionary) {
+            Object.keys(mesh.morphTargetDictionary).forEach(name => availableTargets.add(name));
+          }
+        });
+        const missingTargets = mappedTargets.filter(target => !availableTargets.has(target));
+        if (missingTargets.length) {
+          throw new Error(
+            `Character "${member.character_name || member.id}" facial rig profile revision ${asset?.facial_rig_profile?.revision} references missing GLB morph targets: ${missingTargets.join(", ")}.`,
+          );
+        }
+      }
       model.traverse(object => {
         const mesh = object as FacialMeshBinding["mesh"];
         if (!mesh.isMesh || !mesh.morphTargetDictionary || !mesh.morphTargetInfluences) return;
-        const profile = autoMapFacialTargets(Object.keys(mesh.morphTargetDictionary));
-        facialMeshes.push({ mesh, profile });
+        const available = Object.keys(mesh.morphTargetDictionary);
+        const profile = savedProfile
+          ? { ...savedProfile, mappings: Object.fromEntries(
+              Object.entries(savedProfile.mappings || {}).filter(([, target]) =>
+                typeof target === "string" && available.includes(target)),
+            ) }
+          : autoMapFacialTargets(available);
+        if (Object.keys(profile.mappings).length) facialMeshes.push({ mesh, profile });
       });
       stage.performanceStates.set(composition.cast_member_instance_id, {
         body: uniqueTimeline(body), face: uniqueTimeline(face),
