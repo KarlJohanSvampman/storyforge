@@ -101,7 +101,8 @@ export function validateLocomotionPlan(plan: LocomotionPlan): void {
 
 /** Approximate spline length using Catmull–Rom samples, in metres. */
 export function getLocomotionPathLength(path: LocomotionPath, samplesPerSegment = 16): number {
-  const samples = buildPathSamples(path, samplesPerSegment);\n  return samples.length ? samples[samples.length - 1].distance : 0;
+  const samples = buildPathSamples(path, samplesPerSegment);
+  return samples.length ? samples[samples.length - 1].distance : 0;
 }
 
 function catmullRom(p0: LocomotionPathPoint, p1: LocomotionPathPoint, p2: LocomotionPathPoint,
