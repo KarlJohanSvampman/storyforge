@@ -642,6 +642,8 @@ export default function ProductionStudio({ projectId, phase, scenes, members, cu
     {!selectedRun && <div className="production-viewport-empty"><Clapperboard size={24} /><span>Choose a scene run above, or prepare one in Set, to work on performances.</span></div>}
     {selectedRun && <div className="production-performance-workflow">
       <LocomotionEditor
+        castMembers={selectedRun.cast_members}
+        productionAssets={productionAssets}
         initialPlan={selectedRun.locomotion_plan_snapshot || {}}
         canEdit={writable && selectedRun.status === "prepared"}
         onSave={async plan => {
