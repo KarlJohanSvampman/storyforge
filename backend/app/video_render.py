@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 
 from .audio import _project_access, _safe_path, _sequence_or_404
 from .scene_rendered_assets import _path as _scene_master_path
-from .models import AIProductionJob, AudioClip, AudioTrack, CastMemberInstance, CharacterReferenceAsset, CharacterVisualProfileReference, CharacterVisualProfileRevision, EditSequence, EditSequenceItem, FacialPerformanceChunk, PerformanceCaptureChunk, PerformanceCompositionRevision, PerformanceEvent, PerformanceTake, ProductionAsset, ProductionAssetBinding, ProductionMediaAsset, ProductionVideoAsset, ProjectLocation, SceneRenderJob, SceneRenderManifest, SceneRenderedAsset, SceneRun, StoryboardScene, SubtitleCue, TitleCard, VideoRenderJob
+from .models import AIProductionJob, AudioClip, AudioTrack, CastMemberInstance, CharacterReferenceAsset, CharacterVisualProfileReference, CharacterVisualProfileRevision, EditSequence, EditSequenceItem, FacialPerformanceChunk, PerformanceCaptureChunk, PerformanceCompositionRevision, PerformanceEvent, PerformanceTake, ProductionAsset, ProductionAssetBinding, ProductionAssetFacialRigProfile, ProductionMediaAsset, ProductionVideoAsset, ProjectLocation, SceneRenderJob, SceneRenderManifest, SceneRenderedAsset, SceneRun, StoryboardScene, SubtitleCue, TitleCard, VideoRenderJob
 from .projects import CurrentUser, DbSession, _membership, _project_or_404
 from .schemas import FinalCutRenderCreate, ProductionVideoAssetRead, TitleCardCreate, TitleCardRead, TitleCardUpdate, VideoRenderJobRead
 from .video_quality_control import run_quality_control
@@ -256,6 +256,14 @@ def create_headless_scene_render(
         ))
         if asset is None:
             continue
+        facial_profile = None
+        if asset.asset_kind == "character":
+            facial_profile = db.scalar(
+                select(ProductionAssetFacialRigProfile)
+                .where(ProductionAssetFacialRigProfile.asset_id == asset.id)
+                .order_by(ProductionAssetFacialRigProfile.revision.desc())
+                .limit(1)
+            )
         bound_assets.append({
             "asset_id": str(asset.id), "asset_kind": asset.asset_kind,
             "target_type": binding.target_type, "target_id": str(binding.target_id),
@@ -264,6 +272,11 @@ def create_headless_scene_render(
             "size_bytes": asset.size_bytes, "storage_key": asset.storage_key,
             "render_url": f"/__storyforge_assets__/{asset.id}.{asset.file_format}",
             "download_url": f"/api/projects/{project.id}/production-assets/{asset.id}/download",
+            "facial_rig_profile": ({
+                "revision": facial_profile.revision,
+                "rig_signature": facial_profile.rig_signature,
+                "profile": facial_profile.profile_json,
+            } if facial_profile else None),
             "transform": binding.transform_json or {"position": [0, 0, 0], "rotation": [0, 0, 0], "scale": [1, 1, 1]},
         })
 
