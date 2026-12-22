@@ -8,11 +8,11 @@ import {
 } from "../src/locomotion.ts";
 
 const walk = {
-  id: "walk", name: "Walk", gait: "walk" as const, animationClipId: "walk-loop",
+  id: "walk", name: "Walk", gait: "walk", animationClipId: "walk-loop",
   travelSpeedMps: 1.4, playbackRate: 1, strideScale: 1, style: "relaxed",
 };
 const run = {
-  id: "run", name: "Run", gait: "run" as const, animationClipId: "run-loop",
+  id: "run", name: "Run", gait: "run", animationClipId: "run-loop",
   travelSpeedMps: 4.8, playbackRate: 1.2, strideScale: 1.1, style: "urgent",
 };
 const plan = {
