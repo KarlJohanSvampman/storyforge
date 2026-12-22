@@ -112,6 +112,10 @@ jobs:
         working-directory: frontend
         run: npm run test:motion
 
+      - name: Run locomotion planning tests
+        working-directory: frontend
+        run: npm run test:locomotion
+
       - name: Run humanoid retargeter tests
         working-directory: frontend
         run: npm run test:retargeter
