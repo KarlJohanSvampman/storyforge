@@ -36,8 +36,8 @@ export function createLowerBodyAnimationClip(
   const includedTrackNames: string[] = [];
   const ignoredTrackNames: string[] = [];
   const tracks = source.tracks.filter(track => {
-    const target = track.name.match(/\\.bones\\[([^\\]]+)\\]/)?.[1]
-      ?? track.name.match(/^([^.[\\]]+)\\./)?.[1]
+    const target = track.name.match(/\.bones\[([^\]]+)\]/)?.[1]
+      ?? track.name.match(/^([^.[\]]+)\./)?.[1]
       ?? "";
     const include = allowedBones.has(target);
     (include ? includedTrackNames : ignoredTrackNames).push(track.name);
