@@ -871,6 +871,7 @@ class SceneRun(Base):
     people_markers: Mapped[list] = mapped_column(JSON, default=list, nullable=False)
     environment_layout_snapshot: Mapped[dict] = mapped_column(JSON, default=dict, nullable=False)
     environment_context_snapshot: Mapped[dict] = mapped_column(JSON, default=dict, nullable=False)
+    locomotion_plan_snapshot: Mapped[dict] = mapped_column(JSON, default=dict, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
