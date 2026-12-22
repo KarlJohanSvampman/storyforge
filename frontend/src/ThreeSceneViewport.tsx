@@ -350,7 +350,8 @@ export default function ThreeSceneViewport({
       applyTransform(object, asset.transform || {});
       if (asset.target_type === "character") {
         const member = castMembers.find(item => item.character_id === asset.target_id);
-        const rig = member ? rigsRef.current.get(member.id) : null;
+        if (!member) return;
+        const rig = rigsRef.current.get(member.id);
         if (!rig) return;
         rig.traverse(child => {
           if (child instanceof THREE.Mesh && child.userData.isProceduralCharacterPart) child.visible = false;
