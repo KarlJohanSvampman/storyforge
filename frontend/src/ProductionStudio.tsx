@@ -10,6 +10,7 @@ import SubtitleTimeline from "./SubtitleTimeline";
 import TitleCardTimeline from "./TitleCardTimeline";
 import MotionCaptureSetup from "./MotionCaptureSetup";
 import CombinedPerformanceCapture from "./CombinedPerformanceCapture";
+import LocomotionEditor from "./LocomotionEditor";
 import FaceCapturePanel from "./FaceCapturePanel";
 import BodyMotionTestPanel from "./BodyMotionTestPanel";
 import PerformanceComposer from "./PerformanceComposer";
@@ -32,7 +33,7 @@ type PeopleMarker = { reusable_extra_id?: string; id: string; type: "person" | "
 type ProjectExtra = { id: string; name: string; description: string; visual_description: string; behavior_notes: string };
 type SceneRun = {
   id: string; scene_id: string; scene_title: string; location_id: string | null; status: "prepared" | "running" | "paused" | "completed" | "aborted";
-  authority_epoch: number; cast_members: CastMember[]; people_markers: PeopleMarker[]; environment_layout_snapshot: { elements?: Array<{ id: string; name: string; x: number; y: number; width: number; height: number; rotation: number }> }; created_at: string; started_at: string | null; ended_at: string | null;
+  authority_epoch: number; cast_members: CastMember[]; people_markers: PeopleMarker[]; environment_layout_snapshot: { elements?: Array<{ id: string; name: string; x: number; y: number; width: number; height: number; rotation: number }> }; locomotion_plan_snapshot: Record<string, unknown>; created_at: string; started_at: string | null; ended_at: string | null;
 };
 type TakeEvent = { id: string; sequence_number: number; timestamp_ms: number; event_type: string; cast_member_instance_id: string | null; authority_epoch: number | null; payload: Record<string, unknown> };
 type PerformanceAnnotation = { id: string; timestamp_ms: number; category: string; content: string; status: "open" | "resolved"; author_display_name: string };
@@ -640,6 +641,16 @@ export default function ProductionStudio({ projectId, phase, scenes, members, cu
     {studioTab === "Performance" && <>
     {!selectedRun && <div className="production-viewport-empty"><Clapperboard size={24} /><span>Choose a scene run above, or prepare one in Set, to work on performances.</span></div>}
     {selectedRun && <div className="production-performance-workflow">
+      <LocomotionEditor
+        initialPlan={selectedRun.locomotion_plan_snapshot || {}}
+        canEdit={writable && selectedRun.status === "prepared"}
+        onSave={async plan => {
+          await api<SceneRun>(root(projectId) + "/scene-runs/" + selectedRun.id + "/locomotion-plan", {
+            method: "PUT", body: JSON.stringify({ plan }),
+          });
+          await refresh();
+        }}
+      />
       <section className="production-combined-capture">
         <div className="production-step-heading"><span>01</span><div><strong>Record a combined performance</strong><small>Face and upper body are captured together from one external camera. This is the default recording workflow.</small></div></div>
         <CombinedPerformanceCapture projectId={projectId} sceneRunId={selectedRun.id} castMembers={selectedRun.cast_members} productionAssets={productionAssets} selectedCastMemberId={performanceCharacter?.id || ""} onSelectedCastMemberChange={setPerformanceCharacterId} onSaved={() => setPerformanceRefresh(value => value + 1)} />
