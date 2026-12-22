@@ -1374,6 +1374,11 @@ class SceneRunRead(BaseModel):
     people_markers: list[dict[str, Any]] = Field(default_factory=list)
     environment_layout_snapshot: dict[str, Any] = Field(default_factory=dict)
     environment_context_snapshot: dict[str, Any] = Field(default_factory=dict)
+    locomotion_plan_snapshot: dict[str, Any] = Field(default_factory=dict)
+
+
+class SceneLocomotionPlanUpdate(BaseModel):
+    plan: dict[str, Any] = Field(default_factory=dict)
 
 
 PerformanceEventType = Literal["transform", "gesture", "expression", "voice_marker", "camera", "cue"]

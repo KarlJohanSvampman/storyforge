@@ -5,7 +5,6 @@ import {
   resolveLocomotionAt,
   sampleLocomotionPath,
   validateLocomotionPlan,
-  type LocomotionPlan,
 } from "../src/locomotion.ts";
 
 const walk = {
@@ -16,7 +15,7 @@ const run = {
   id: "run", name: "Run", gait: "run" as const, animationClipId: "run-loop",
   travelSpeedMps: 4.8, playbackRate: 1.2, strideScale: 1.1, style: "urgent",
 };
-const plan: LocomotionPlan = {
+const plan = {
   schema: "storyforge.locomotion-plan",
   version: 1,
   path: {
