@@ -1,3 +1,4 @@
+import math
 import uuid
 from fastapi import APIRouter, HTTPException, status
 from sqlalchemy import select
@@ -8,7 +9,7 @@ from .models import (
     SceneRun, Storyboard, StoryboardScene,
 )
 from .projects import CurrentUser, DbSession, _membership, _project_or_404
-from .schemas import CastMemberInstanceRead, ProjectExtraCreate, ProjectExtraRead, ScenePeopleMarkersUpdate, SceneRunCreate, SceneRunRead
+from .schemas import CastMemberInstanceRead, ProjectExtraCreate, ProjectExtraRead, SceneLocomotionPlanUpdate, ScenePeopleMarkersUpdate, SceneRunCreate, SceneRunRead
 
 router = APIRouter(tags=["scene runtime"])
 
@@ -35,6 +36,7 @@ def _scene_run_read(db: Session, run: SceneRun) -> SceneRunRead:
         people_markers=run.people_markers or [],
         environment_layout_snapshot=run.environment_layout_snapshot or {},
         environment_context_snapshot=run.environment_context_snapshot or {},
+        locomotion_plan_snapshot=run.locomotion_plan_snapshot or {},
     )
 
 
@@ -195,3 +197,54 @@ def create_project_extra(project_id: uuid.UUID, payload: ProjectExtraCreate, db:
     db.commit()
     db.refresh(extra)
     return extra
+
+
+@router.put("/api/projects/{project_id}/scene-runs/{run_id}/locomotion-plan", response_model=SceneRunRead)
+def update_scene_locomotion_plan(project_id: uuid.UUID, run_id: uuid.UUID, payload: SceneLocomotionPlanUpdate, db: DbSession, user: CurrentUser):
+    _require_runtime_editor(db, project_id, user.id)
+    run = db.scalar(select(SceneRun).where(SceneRun.id == run_id, SceneRun.project_id == project_id))
+    if run is None:
+        raise HTTPException(status_code=404, detail="Scene run not found.")
+    if run.status != "prepared":
+        raise HTTPException(status_code=409, detail="Locomotion plans are locked after a scene run starts. Prepare a new run to change the plan.")
+    plan = payload.plan
+    if plan:
+        if plan.get("schema") != "storyforge.locomotion-plan" or plan.get("version") != 1:
+            raise HTTPException(status_code=422, detail="Unsupported locomotion plan schema.")
+        path = plan.get("path")
+        points = path.get("points") if isinstance(path, dict) else None
+        if not isinstance(points, list) or len(points) < 2 or len(points) > 500:
+            raise HTTPException(status_code=422, detail="A locomotion path requires 2 to 500 points.")
+        for point in points:
+            if not isinstance(point, dict) or any(isinstance(point.get(axis), bool) or not isinstance(point.get(axis), (int, float)) or not math.isfinite(point[axis]) or abs(point[axis]) > 100000 for axis in ('x', 'z')):
+                raise HTTPException(status_code=422, detail="Path points must contain finite environment-local x/z coordinates.")
+        profiles, events = plan.get("profiles"), plan.get("events")
+        if not isinstance(profiles, list) or not 1 <= len(profiles) <= 100 or not isinstance(events, list) or len(events) > 500:
+            raise HTTPException(status_code=422, detail="A locomotion plan needs 1 to 100 profiles and no more than 500 events.")
+        profile_ids = set()
+        for profile in profiles:
+            if not isinstance(profile, dict) or not isinstance(profile.get("id"), str) or not profile["id"].strip() or profile["id"] in profile_ids:
+                raise HTTPException(status_code=422, detail="Locomotion profile IDs must be non-empty and unique.")
+            profile_ids.add(profile["id"])
+            gait = profile.get("gait")
+            speed, rate, stride = profile.get("travelSpeedMps"), profile.get("playbackRate"), profile.get("strideScale")
+            if gait not in {'idle', 'walk', 'jog', 'run', 'custom'} or any(isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) for value in (speed, rate, stride)) or speed < 0 or (gait == 'idle' and speed != 0) or (gait != 'idle' and speed <= 0) or not 0.1 <= rate <= 3 or not 0.25 <= stride <= 3:
+                raise HTTPException(status_code=422, detail="Locomotion profile settings are outside supported ranges.")
+        if plan.get("initialProfileId") not in profile_ids:
+            raise HTTPException(status_code=422, detail="The initial locomotion profile does not exist.")
+        previous_end = -1
+        event_ids = set()
+        for event in events:
+            if not isinstance(event, dict) or not isinstance(event.get("id"), str) or not event["id"].strip() or event["id"] in event_ids:
+                raise HTTPException(status_code=422, detail="Locomotion event IDs must be non-empty and unique.")
+            event_ids.add(event["id"])
+            time_ms, transition_ms = event.get("timeMs"), event.get("transitionMs")
+            if any(isinstance(value, bool) or not isinstance(value, int) or value < 0 for value in (time_ms, transition_ms)) or event.get("profileId") not in profile_ids:
+                raise HTTPException(status_code=422, detail="Locomotion events need valid times and an existing profile.")
+            if time_ms < previous_end:
+                raise HTTPException(status_code=422, detail="Locomotion profile transitions cannot overlap.")
+            previous_end = time_ms + transition_ms
+    run.locomotion_plan_snapshot = plan
+    db.commit()
+    db.refresh(run)
+    return _scene_run_read(db, run)
