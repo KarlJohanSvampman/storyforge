@@ -87,3 +87,64 @@ def test_scene_run_rejects_scene_from_another_project() -> None:
     _, _, foreign_scene_id, _ = _scene_with_character("Character runtime boundary B")
     response = client.post(f"/api/projects/{project_id}/scene-runs", json={"scene_id": foreign_scene_id})
     assert response.status_code == 404
+
+
+def test_scene_run_saves_valid_locomotion_plan() -> None:
+    client, project_id, scene_id, _ = _scene_with_character("Locomotion plan persistence")
+    created = client.post(f"/api/projects/{project_id}/scene-runs", json={"scene_id": scene_id})
+    assert created.status_code == 201, created.text
+    run_id = created.json()["id"]
+    plan = {
+        "schema": "storyforge.locomotion-plan",
+        "version": 1,
+        "path": {
+            "id": "street", "name": "Street path",
+            "coordinateSpace": "environment-local-meters",
+            "points": [{"x": 0, "z": 0}, {"x": 5, "z": 2}],
+        },
+        "initialProfileId": "walk",
+        "profiles": [
+            {"id": "walk", "name": "Walk", "gait": "walk", "animationClipId": None,
+             "travelSpeedMps": 1.4, "playbackRate": 1, "strideScale": 1, "style": "relaxed"},
+            {"id": "run", "name": "Run", "gait": "run", "animationClipId": None,
+             "travelSpeedMps": 4.5, "playbackRate": 1.1, "strideScale": 1.1, "style": "urgent"},
+        ],
+        "events": [{"id": "run-event", "timeMs": 3000, "profileId": "run", "transitionMs": 1000}],
+    }
+    saved = client.put(
+        f"/api/projects/{project_id}/scene-runs/{run_id}/locomotion-plan",
+        json={"plan": plan},
+    )
+    assert saved.status_code == 200, saved.text
+    assert saved.json()["locomotion_plan_snapshot"] == plan
+    reread = client.get(f"/api/projects/{project_id}/scene-runs/{run_id}")
+    assert reread.status_code == 200
+    assert reread.json()["locomotion_plan_snapshot"] == plan
+
+
+def test_scene_run_rejects_overlapping_locomotion_transitions() -> None:
+    client, project_id, scene_id, _ = _scene_with_character("Invalid locomotion plan")
+    created = client.post(f"/api/projects/{project_id}/scene-runs", json={"scene_id": scene_id})
+    run_id = created.json()["id"]
+    plan = {
+        "schema": "storyforge.locomotion-plan", "version": 1,
+        "path": {"id": "path", "name": "Path", "coordinateSpace": "environment-local-meters",
+                 "points": [{"x": 0, "z": 0}, {"x": 1, "z": 0}]},
+        "initialProfileId": "walk",
+        "profiles": [
+            {"id": "walk", "name": "Walk", "gait": "walk", "travelSpeedMps": 1.4,
+             "playbackRate": 1, "strideScale": 1},
+            {"id": "run", "name": "Run", "gait": "run", "travelSpeedMps": 4,
+             "playbackRate": 1, "strideScale": 1},
+        ],
+        "events": [
+            {"id": "first", "timeMs": 1000, "profileId": "run", "transitionMs": 1000},
+            {"id": "second", "timeMs": 1500, "profileId": "walk", "transitionMs": 500},
+        ],
+    }
+    response = client.put(
+        f"/api/projects/{project_id}/scene-runs/{run_id}/locomotion-plan",
+        json={"plan": plan},
+    )
+    assert response.status_code == 422
+    assert "cannot overlap" in response.json()["detail"]
