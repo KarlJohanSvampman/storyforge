@@ -539,6 +539,35 @@ function applyEnvironmentSnapshot(stage: ProductionStage, clip: SceneClip): void
   lights.fill.intensity = fillIntensity;
 }
 
+/**
+ * Applies one absolute-time locomotion sample to a cast rig and its asset-specific
+ * lower-body mixer. Kept separate from WebGL composition so the production
+ * character path/animation binding can be tested with real Three.js bones.
+ */
+export function applyProductionLocomotion(
+  rig: THREE.Group,
+  mixer: LowerBodyLocomotionMixer | undefined,
+  plan: LocomotionPlan,
+  memberId: string,
+  timeMs: number,
+  cacheKey = JSON.stringify(plan),
+): ReturnType<typeof sampleLocomotionPlayback> {
+  const pose = sampleLocomotionPlayback(plan, timeMs);
+  rig.position.x = pose.x;
+  rig.position.z = pose.z;
+  rig.rotation.y = pose.headingRadians;
+  if (mixer) {
+    mixer.seek(timeMs, sampleTime => {
+      const resolved = resolveLocomotionAt(plan, sampleTime);
+      return { ...resolved, animationClipIds: {
+        from: resolved.from.animationClipIdsByMember?.[memberId] ?? resolved.from.animationClipId,
+        to: resolved.to.animationClipIdsByMember?.[memberId] ?? resolved.to.animationClipId,
+      } };
+    }, cacheKey);
+  }
+  return pose;
+}
+
 export function renderProductionClip(stage: ProductionStage, clip: SceneClip, localMs: number): HTMLCanvasElement {
   const members = clip.cast_members || [];
   const ids = members.map(member => member.id);
@@ -578,7 +607,7 @@ export function renderProductionClip(stage: ProductionStage, clip: SceneClip, lo
 
   const locomotionPlan = clip.locomotion_plan_snapshot as LocomotionPlan | null | undefined;
   const hasLocomotionPlan = Boolean(locomotionPlan && locomotionPlan.schema === "storyforge.locomotion-plan" && locomotionPlan.version === 1);
-  const locomotionPose = hasLocomotionPlan ? sampleLocomotionPlayback(locomotionPlan as LocomotionPlan, sourceMs) : null;
+  const locomotionCacheKey = hasLocomotionPlan ? JSON.stringify(locomotionPlan) : "";
 
   for (const member of members) {
     const rig = stage.rigs.get(member.id)!;
@@ -591,10 +620,13 @@ export function renderProductionClip(stage: ProductionStage, clip: SceneClip, lo
     const scale = vector(transform.scale);
     rig.position.copy(position || basePosition);
     rig.rotation.set(rotation?.x ?? baseRotation.x, rotation?.y ?? baseRotation.y, rotation?.z ?? baseRotation.z);
-    if (locomotionPose) {
-      rig.position.x = locomotionPose.x;
-      rig.position.z = locomotionPose.z;
-      rig.rotation.y = locomotionPose.headingRadians;
+    if (hasLocomotionPlan) {
+      const asset = (clip.production_assets || []).find(candidate =>
+        candidate.target_type === "character" && candidate.target_id === member.character_id);
+      const mixer = asset ? stage.locomotionMixers.get(`${member.id}:${asset.asset_id}`) : undefined;
+      applyProductionLocomotion(
+        rig, mixer, locomotionPlan as LocomotionPlan, member.id, sourceMs, locomotionCacheKey,
+      );
     }
     rig.scale.copy(scale || baseScale);
   }
@@ -609,18 +641,6 @@ export function renderProductionClip(stage: ProductionStage, clip: SceneClip, lo
       if (object instanceof THREE.Mesh && object.userData.isProceduralCharacterPart) object.visible = !model;
     });
     if (model) {
-      const locomotionMixer = stage.locomotionMixers.get(member.id + ":" + model.asset_id);
-      if (locomotionMixer && hasLocomotionPlan) {
-        const plan = locomotionPlan as LocomotionPlan;
-        const cacheKey = JSON.stringify(plan);
-        locomotionMixer.seek(sourceMs, timeMs => {
-          const resolved = resolveLocomotionAt(plan, timeMs);
-          return { ...resolved, animationClipIds: {
-            from: resolved.from.animationClipIdsByMember?.[member.id] ?? resolved.from.animationClipId,
-            to: resolved.to.animationClipIdsByMember?.[member.id] ?? resolved.to.animationClipId,
-          } };
-        }, cacheKey);
-      }
       const object = stage.characterAssetObjects.get(member.id + ":" + model.asset_id) || stage.assetObjects.get(model.asset_id);
       if (object) {
         applyAssetTransform(object, model.transform);
