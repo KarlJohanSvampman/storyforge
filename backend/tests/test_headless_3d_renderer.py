@@ -87,7 +87,16 @@ def _manifest():
         "fps": 12,
         "duration_ms": 250,
         "clips": [
-            {"in_ms": 0, "duration_ms": 250, "cast_members": [], "events": []},
+            {
+                "in_ms": 0, "duration_ms": 250, "cast_members": [], "events": [],
+                "scene_run_id": "scene-run-snapshot",
+                "locomotion_plan_snapshot": {
+                    "schema": "storyforge.locomotion-plan", "version": 1,
+                    "path": {"id": "path", "points": [{"x": 0, "z": 0}, {"x": 2, "z": 1}]},
+                    "profiles": [{"id": "walk", "gait": "walk", "travelSpeedMps": 1.2}],
+                    "initialProfileId": "walk", "events": [],
+                },
+            },
         ],
     }
 
@@ -110,6 +119,11 @@ def test_headless_3d_renderer_captures_deterministic_png_frames(monkeypatch, tmp
     assert fake.chromium.browser.closed
     assert fake.chromium.browser.page.visited.endswith("/headless-render.html")
     assert fake.chromium.browser.page.rendered == [0, 1, 2]
+    received_clip = fake.chromium.browser.page.manifest["clips"][0]
+    assert received_clip["scene_run_id"] == "scene-run-snapshot"
+    assert received_clip["locomotion_plan_snapshot"]["path"]["points"] == [
+        {"x": 0, "z": 0}, {"x": 2, "z": 1},
+    ]
     assert len(list((tmp_path / "frames").glob("frame-*.png"))) == 3
 
 
