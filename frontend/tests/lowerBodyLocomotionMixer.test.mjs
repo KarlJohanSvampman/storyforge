@@ -10,7 +10,7 @@ const profile = (id, clipId) => ({
 const imported = (id, name) => ({
   id, sourceAssetId: "asset", sourceClipName: name, durationSeconds: 1,
   clip: new THREE.AnimationClip(name, 1, [
-    new THREE.QuaternionKeyframeTrack("leftLeg.quaternion", [0, 1], [0, 0, 0, 1, 0, 0, 0, 1]),
+    new THREE.QuaternionKeyframeTrack("leftLeg.quaternion", [0, 1], [0, 0, 0, 1, 0, 1, 0, 0]),
   ]),
   includedTrackNames: ["leftLeg.quaternion"], ignoredTrackNames: [], status: "ready",
 });
@@ -45,4 +45,23 @@ test("rejects invalid frame deltas and safely ignores updates after disposal", (
   assert.throws(() => mixer.update(-0.1, resolved(null, null, 0)), /delta/);
   mixer.dispose();
   assert.doesNotThrow(() => mixer.update(0.1, resolved(null, null, 0)));
+});
+
+
+test("absolute-time seek is deterministic when frames are requested out of order", () => {
+  const makeRoot = () => {
+    const root = new THREE.Group();
+    const bone = new THREE.Bone(); bone.name = "leftLeg"; root.add(bone);
+    return { root, bone };
+  };
+  const makePlanResolver = () => timeMs => resolved("walk-clip", "walk-clip", 1);
+  const first = makeRoot();
+  const second = makeRoot();
+  const firstMixer = new LowerBodyLocomotionMixer(first.root, [imported("walk-clip", "walk")]);
+  const secondMixer = new LowerBodyLocomotionMixer(second.root, [imported("walk-clip", "walk")]);
+  firstMixer.seek(1000, makePlanResolver(), "plan-a");
+  firstMixer.seek(500, makePlanResolver(), "plan-a");
+  secondMixer.seek(500, makePlanResolver(), "plan-a");
+  assert.ok(first.bone.quaternion.angleTo(second.bone.quaternion) < 1e-8);
+  firstMixer.dispose(); secondMixer.dispose();
 });
