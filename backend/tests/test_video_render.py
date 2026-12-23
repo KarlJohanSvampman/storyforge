@@ -566,3 +566,57 @@ def test_headless_3d_voice_mix_respects_saved_offset_and_muxes_audio(monkeypatch
     streams = json.loads(probe.stdout)["streams"]
     assert any(stream["codec_type"] == "video" for stream in streams)
     assert any(stream["codec_type"] == "audio" and stream["codec_name"] == "aac" for stream in streams)
+
+
+
+def test_headless_3d_manifest_freezes_scene_run_locomotion_plan():
+    project_id, sequence = _production_sequence("Immutable locomotion render snapshot")
+    with SessionLocal() as db:
+        run = db.query(SceneRun).filter_by(project_id=uuid.UUID(project_id)).one()
+        plan = {
+            "schema": "storyforge.locomotion-plan",
+            "version": 1,
+            "path": {
+                "id": "blocking-path",
+                "name": "Blocking path",
+                "coordinateSpace": "environment-local-meters",
+                "points": [{"x": 0, "z": 0}, {"x": 2.5, "z": 1.25}],
+            },
+            "profiles": [{
+                "id": "walk",
+                "name": "Walk",
+                "gait": "walk",
+                "animationClipId": "character:animation:1",
+                "travelSpeedMps": 1.2,
+                "playbackRate": 1,
+                "strideScale": 1,
+                "style": "natural",
+            }],
+            "initialProfileId": "walk",
+            "events": [],
+        }
+        run.locomotion_plan_snapshot = plan
+        run_id = str(run.id)
+        db.commit()
+
+    response = client.post(
+        f"/api/projects/{project_id}/edit-sequences/{sequence['id']}/scene-renders?renderer=3d"
+    )
+    assert response.status_code == 202, response.text
+    job_id = response.json()["id"]
+
+    with SessionLocal() as db:
+        job = db.get(VideoRenderJob, job_id)
+        clip = job.render_manifest["clips"][0]
+        assert clip["scene_run_id"] == run_id
+        assert clip["locomotion_plan_snapshot"] == plan
+
+        # A later edit to the source SceneRun must not mutate an already queued job.
+        run = db.get(SceneRun, uuid.UUID(run_id))
+        run.locomotion_plan_snapshot = {
+            **plan,
+            "path": {**plan["path"], "points": [{"x": 50, "z": 50}, {"x": 60, "z": 60}]},
+        }
+        db.commit()
+        db.refresh(job)
+        assert job.render_manifest["clips"][0]["locomotion_plan_snapshot"] == plan

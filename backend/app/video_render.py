@@ -1,3 +1,4 @@
+import copy
 import hashlib
 import os
 import uuid
@@ -424,6 +425,8 @@ def create_headless_scene_render(
         clips.append({
             "item_id": str(item.id), "take_id": str(take.id), "scene_id": str(scene.id),
             "scene_title": scene.title, "item_order": item.item_order,
+            "scene_run_id": str(run.id),
+            "locomotion_plan_snapshot": copy.deepcopy(run.locomotion_plan_snapshot or {}),
             "location_id": str(scene.location_id) if scene.location_id else None,
             "environment_snapshot": environment_snapshot,
             "character_identity": character_identity_snapshots,
