@@ -34,13 +34,20 @@ test("production locomotion moves the cast rig and seeks its discovered GLTF low
   const root = new THREE.Group();
   const thigh = new THREE.Bone();
   thigh.name = "mixamorigLeftUpLeg";
-  root.add(thigh);
+  const spine = new THREE.Bone();
+  spine.name = "mixamorigSpine";
+  root.add(thigh, spine);
 
   const walkClip = new THREE.AnimationClip("Walk", 1, [
     new THREE.QuaternionKeyframeTrack(
       "mixamorigLeftUpLeg.quaternion",
       [0, 1],
       [0, 0, 0, 1, 0, Math.sin(Math.PI / 4), 0, Math.cos(Math.PI / 4)],
+    ),
+    new THREE.QuaternionKeyframeTrack(
+      "mixamorigSpine.quaternion",
+      [0, 1],
+      [0, 0, 0, 1, Math.sin(Math.PI / 8), 0, 0, Math.cos(Math.PI / 8)],
     ),
   ]);
   const detected = detectHumanoidRigProfile(root);
@@ -62,6 +69,8 @@ test("production locomotion moves the cast rig and seeks its discovered GLTF low
   assert.ok(Math.abs(castRig.rotation.y - pose.headingRadians) < 1e-9);
   assert.ok(thigh.quaternion.angleTo(new THREE.Quaternion()) > 0.2,
     "the selected lower-body animation should change the mapped thigh bone at 500ms");
+  assert.ok(spine.quaternion.angleTo(new THREE.Quaternion()) < 1e-8,
+    "the locomotion layer must not apply the source clip's upper-body spine track");
 
   mixer.dispose();
 });
