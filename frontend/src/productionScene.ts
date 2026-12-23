@@ -7,6 +7,10 @@ import { sampleCombinedPerformance, type BodyPlaybackSample } from "./performanc
 import { HumanoidRetargeter } from "./humanoidRetargeter";
 import { detectHumanoidRigProfile } from "./humanoidRigProfiles";
 import { applyFacialChannelsToMorphTargets, autoMapFacialTargets, type FacialRigProfile } from "./facialRetargeter";
+import { discoverLocomotionClips } from "./locomotionClipLibrary";
+import { LowerBodyLocomotionMixer } from "./lowerBodyLocomotionMixer";
+import { sampleLocomotionPlayback } from "./locomotionPlayback";
+import { resolveLocomotionAt, type LocomotionPlan } from "./locomotion";
 
 export type SceneCastMember = {
   id: string;
@@ -54,6 +58,7 @@ export type SceneClip = {
   }>;
   production_assets?: SceneProductionAsset[];
   captured_performances?: SceneCapturedPerformance[];
+  locomotion_plan_snapshot?: LocomotionPlan | Record<string, unknown> | null;
 };
 
 export type SceneCapturedPerformance = {
@@ -104,6 +109,7 @@ export type ProductionStage = {
   assetObjects: Map<string, THREE.Object3D>;
   characterAssetObjects: Map<string, THREE.Object3D>;
   performanceStates: Map<string, CapturedPerformanceState>;
+  locomotionMixers: Map<string, LowerBodyLocomotionMixer>;
   environmentLights: { hemisphere: THREE.HemisphereLight; key: THREE.DirectionalLight; fill: THREE.PointLight };
   width: number;
   height: number;
@@ -280,7 +286,7 @@ export function createProductionStage(width: number, height: number): Production
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   return { scene, camera, renderer, rigs: new Map(), titleSprite: title, sceneLabel, fadePlane: fade,
-    assetObjects: new Map(), characterAssetObjects: new Map(), performanceStates: new Map(),
+    assetObjects: new Map(), characterAssetObjects: new Map(), performanceStates: new Map(), locomotionMixers: new Map(),
     environmentLights: { hemisphere, key, fill }, width, height };
 }
 
@@ -292,10 +298,12 @@ export async function loadProductionAssets(stage: ProductionStage, clips: SceneC
     }
   }
   const loader = new GLTFLoader();
+  const animationsByAsset = new Map<string, THREE.AnimationClip[]>();
   for (const asset of assets.values()) {
     if (stage.assetObjects.has(asset.asset_id)) continue;
     const gltf = await loader.loadAsync(asset.render_url);
     const object = gltf.scene;
+    animationsByAsset.set(asset.asset_id, gltf.animations);
     object.name = "StoryForge asset " + asset.asset_id + " v" + asset.version;
     object.userData.storyForgeAsset = asset;
     object.visible = false;
@@ -324,6 +332,12 @@ export async function loadProductionAssets(stage: ProductionStage, clips: SceneC
       instance.visible = false;
       stage.scene.add(instance);
       stage.characterAssetObjects.set(key, instance);
+      const animations = animationsByAsset.get(asset.asset_id) || [];
+      if (animations.length) {
+        const detection = detectHumanoidRigProfile(instance);
+        const discovered = discoverLocomotionClips(asset.asset_id, animations, detection.profile);
+        if (discovered.clips.length) stage.locomotionMixers.set(key, new LowerBodyLocomotionMixer(instance, discovered.clips));
+      }
     }
   }
 }
@@ -562,6 +576,10 @@ export function renderProductionClip(stage: ProductionStage, clip: SceneClip, lo
   stage.camera.lookAt(vector(camera.target) || new THREE.Vector3(0, 1, 0));
   stage.camera.updateMatrixWorld();
 
+  const locomotionPlan = clip.locomotion_plan_snapshot as LocomotionPlan | null | undefined;
+  const hasLocomotionPlan = Boolean(locomotionPlan && locomotionPlan.schema === "storyforge.locomotion-plan" && locomotionPlan.version === 1);
+  const locomotionPose = hasLocomotionPlan ? sampleLocomotionPlayback(locomotionPlan as LocomotionPlan, sourceMs) : null;
+
   for (const member of members) {
     const rig = stage.rigs.get(member.id)!;
     const basePosition = rig.userData.basePosition as THREE.Vector3;
@@ -573,6 +591,11 @@ export function renderProductionClip(stage: ProductionStage, clip: SceneClip, lo
     const scale = vector(transform.scale);
     rig.position.copy(position || basePosition);
     rig.rotation.set(rotation?.x ?? baseRotation.x, rotation?.y ?? baseRotation.y, rotation?.z ?? baseRotation.z);
+    if (locomotionPose) {
+      rig.position.x = locomotionPose.x;
+      rig.position.z = locomotionPose.z;
+      rig.rotation.y = locomotionPose.headingRadians;
+    }
     rig.scale.copy(scale || baseScale);
   }
   const clipAssets = clip.production_assets || [];
@@ -586,7 +609,19 @@ export function renderProductionClip(stage: ProductionStage, clip: SceneClip, lo
       if (object instanceof THREE.Mesh && object.userData.isProceduralCharacterPart) object.visible = !model;
     });
     if (model) {
-      const object = stage.characterAssetObjects.get(`${member.id}:${model.asset_id}`) || stage.assetObjects.get(model.asset_id);
+      const locomotionMixer = stage.locomotionMixers.get(member.id + ":" + model.asset_id);
+      if (locomotionMixer && hasLocomotionPlan) {
+        const plan = locomotionPlan as LocomotionPlan;
+        const cacheKey = JSON.stringify(plan);
+        locomotionMixer.seek(sourceMs, timeMs => {
+          const resolved = resolveLocomotionAt(plan, timeMs);
+          return { ...resolved, animationClipIds: {
+            from: resolved.from.animationClipIdsByMember?.[member.id] ?? resolved.from.animationClipId,
+            to: resolved.to.animationClipIdsByMember?.[member.id] ?? resolved.to.animationClipId,
+          } };
+        }, cacheKey);
+      }
+      const object = stage.characterAssetObjects.get(member.id + ":" + model.asset_id) || stage.assetObjects.get(model.asset_id);
       if (object) {
         applyAssetTransform(object, model.transform);
         object.position.add(rig.position);
@@ -633,6 +668,8 @@ export function renderProductionClip(stage: ProductionStage, clip: SceneClip, lo
 }
 
 export function disposeProductionStage(stage: ProductionStage): void {
+  stage.locomotionMixers.forEach(mixer => mixer.dispose());
+  stage.locomotionMixers.clear();
   stage.renderer.dispose();
   stage.scene.traverse(object => {
     if (object instanceof THREE.Mesh || object instanceof THREE.Sprite) {
