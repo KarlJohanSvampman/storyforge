@@ -68,6 +68,6 @@ test("flags a mapped bone with no child direction as unusable", () => {
   spine.name = "Spine";
   root.add(spine);
   const report = inspectHumanoidRigCompatibility(root);
-  assert.ok(report.unusableSegments.includes("Spine"));
+  assert.ok(report.unusableSegments.includes("spine"));
   assert.ok(report.warnings.some(warning => warning.includes("child-bone direction")));
 });
