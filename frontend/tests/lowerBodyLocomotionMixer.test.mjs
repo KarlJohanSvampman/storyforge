@@ -10,7 +10,7 @@ const profile = (id, clipId) => ({
 const imported = (id, name) => ({
   id, sourceAssetId: "asset", sourceClipName: name, durationSeconds: 1,
   clip: new THREE.AnimationClip(name, 1, [
-    new THREE.QuaternionKeyframeTrack("leftLeg.quaternion", [0, 1], [0, 0, 0, 1, 0, 0, 0, 1]),
+    new THREE.QuaternionKeyframeTrack("leftLeg.quaternion", [0, 1], [0, 0, 0, 1, 0, 1, 0, 0]),
   ]),
   includedTrackNames: ["leftLeg.quaternion"], ignoredTrackNames: [], status: "ready",
 });
