@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import * as THREE from "three";
+import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { createHumanoidLocomotionGlb } from "./fixtures/humanoidLocomotionGlb.mjs";
 import { applyProductionLocomotion } from "../src/productionScene.ts";
 import { detectHumanoidRigProfile } from "../src/humanoidRigProfiles.ts";
 import { discoverLocomotionClips } from "../src/locomotionClipLibrary.ts";
@@ -71,6 +73,54 @@ test("production locomotion moves the cast rig and seeks its discovered GLTF low
     "the selected lower-body animation should change the mapped thigh bone at 500ms");
   assert.ok(spine.quaternion.angleTo(new THREE.Quaternion()) < 1e-8,
     "the locomotion layer must not apply the source clip's upper-body spine track");
+
+  mixer.dispose();
+});
+
+
+test("an imported GLB humanoid discovers and plays its embedded lower-body animation", async () => {
+  const loader = new GLTFLoader();
+  const gltf = await loader.parseAsync(createHumanoidLocomotionGlb(), "");
+  assert.equal(gltf.animations.length, 1);
+  assert.equal(gltf.animations[0].name, "Fixture Walk");
+
+  const detection = detectHumanoidRigProfile(gltf.scene);
+  assert.ok(detection.profile.bindings.some(binding =>
+    binding.bone === "mixamorigLeftUpLeg" && binding.start === "left_hip"));
+  assert.ok(detection.profile.bindings.some(binding =>
+    binding.bone === "mixamorigSpine" && binding.start === "pelvis"));
+
+  const discovered = discoverLocomotionClips("fixture-character", gltf.animations, detection.profile);
+  assert.equal(discovered.clips.length, 1);
+  assert.deepEqual(discovered.clips[0].includedTrackNames, ["mixamorigLeftUpLeg.quaternion"]);
+  assert.deepEqual(discovered.clips[0].ignoredTrackNames, ["mixamorigSpine.quaternion"]);
+
+  const skinnedMesh = [];
+  gltf.scene.traverse(object => {
+    if (object.isSkinnedMesh) skinnedMesh.push(object);
+  });
+  assert.equal(skinnedMesh.length, 1, "fixture must be parsed as a real skinned mesh");
+  assert.ok(skinnedMesh[0].skeleton.bones.length >= 4, "fixture must contain a humanoid bone hierarchy");
+
+  const mixer = new LowerBodyLocomotionMixer(gltf.scene, discovered.clips);
+  const castRig = new THREE.Group();
+  const importedThigh = detection.profile.bindings.find(binding => binding.bone === "mixamorigLeftUpLeg");
+  let thighBone;
+  gltf.scene.traverse(object => {
+    if (object.isBone && object.name === importedThigh.bone) thighBone = object;
+  });
+  assert.ok(thighBone, "GLB loader should expose the mapped thigh as a Three.js Bone");
+
+  const pose = applyProductionLocomotion(castRig, mixer, {
+    ...plan,
+    profiles: [{ ...plan.profiles[0], animationClipId: "fixture-character:animation:0",
+      animationClipIdsByMember: { "cast-member-a": "fixture-character:animation:0" } }],
+  }, "cast-member-a", 500);
+
+  assert.ok(pose.x > 0.35 && pose.x < 0.65);
+  assert.ok(Math.abs(castRig.position.x - pose.x) < 1e-9);
+  assert.ok(thighBone.quaternion.angleTo(new THREE.Quaternion()) > 0.2,
+    "the imported GLB's thigh pose should change at the requested absolute time");
 
   mixer.dispose();
 });
