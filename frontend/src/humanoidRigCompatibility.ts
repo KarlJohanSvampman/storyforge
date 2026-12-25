@@ -132,3 +132,17 @@ export function summarizeHumanoidRigCompatibility(compatibility: HumanoidRigComp
     coverage: `${matchedSegments.length}/${matchedSegments.length + missingSegments.length}`,
   };
 }
+
+export type RigSegmentMappingState = "usable" | "unmapped" | "unusable";
+
+export function getRigSegmentMappingState(
+  segmentKey: string,
+  selectedBone: string,
+  missingSegments: string[],
+  unusableSegments: string[],
+): RigSegmentMappingState {
+  if (unusableSegments.includes(segmentKey)) return "unusable";
+  if (missingSegments.includes(segmentKey) || !selectedBone) return "unmapped";
+  return "usable";
+}
+
