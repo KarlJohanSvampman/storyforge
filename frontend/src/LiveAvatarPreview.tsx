@@ -281,22 +281,16 @@ export default function LiveAvatarPreview(props: Props) {
       retargeterRef.current = retargeter;
       model.visible = retargeter.boundBoneCount > 0;
       if (partsRef.current) partsRef.current.root.visible = retargeter.boundBoneCount === 0;
-      const boundBoneNames = new Set(profile.bindings
-        .map(binding => binding.bone)
-        .filter(name => !retargeter.missingBones.includes(name)));
-      const matchedSegments = profile.bindings
-        .filter(binding => boundBoneNames.has(binding.bone))
-        .map(binding => binding.start + " → " + binding.end);
-      const missingSegments = [
-        ...detection.missingSegments,
-        ...profile.bindings
-          .filter(binding => !boundBoneNames.has(binding.bone))
-          .map(binding => binding.start + " → " + binding.end),
-      ];
-      if (retargeter.boundBoneCount > 0) {
-        const coverage = retargeter.boundBoneCount + "/" + (detection.matchedSegments.length + detection.missingSegments.length);
+      // Use the effective profile's compatibility report for every displayed
+      // segment. Automatic detection can be incomplete even when a custom
+      // profile maps the character successfully.
+      const matchedSegments = compatibility.mappedSegments;
+      const missingSegments = compatibility.missingSegments;
+      const segmentTotal = matchedSegments.length + missingSegments.length;
+      if (retargeter.boundBoneCount > 0 && compatibility.status !== "unsupported") {
+        const coverage = matchedSegments.length + "/" + segmentTotal;
         props.onRigStatus?.({
-          message: detection.profile.label + " rig · " + coverage + " segments mapped",
+          message: profile.label + " rig · " + coverage + " segments mapped",
           boneNames: detection.boneNames,
           matchedSegments,
           missingSegments,
@@ -307,7 +301,7 @@ export default function LiveAvatarPreview(props: Props) {
           message: "No compatible humanoid bones detected · procedural preview",
           boneNames: detection.boneNames,
           matchedSegments: [],
-          missingSegments: detection.missingSegments,
+          missingSegments,
           compatibility,
         });
       }
