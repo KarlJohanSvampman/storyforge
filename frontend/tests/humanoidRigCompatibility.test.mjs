@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import * as THREE from "three";
-import { inspectHumanoidRigCompatibility } from "../src/humanoidRigCompatibility.ts";
+import { inspectHumanoidRigCompatibility, summarizeHumanoidRigCompatibility } from "../src/humanoidRigCompatibility.ts";
 
 const completeRigBones = [
   ["Spine", "spine", "chest"],
@@ -90,6 +90,11 @@ test("evaluates the active custom profile instead of automatic name detection", 
   assert.ok(report.missingSegments.includes("chest"));
   assert.equal(report.bodyRetargetingReady, false);
   assert.equal(report.locomotionReady, false);
+  assert.deepEqual(summarizeHumanoidRigCompatibility(report), {
+    matchedSegments: ["spine"],
+    missingSegments: report.missingSegments,
+    coverage: "1/14",
+  });
 });
 
 test("rejects a same-named non-bone object in a custom profile", () => {
