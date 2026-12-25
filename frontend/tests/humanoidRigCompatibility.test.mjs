@@ -71,3 +71,43 @@ test("flags a mapped bone with no child direction as unusable", () => {
   assert.ok(report.unusableSegments.includes("spine"));
   assert.ok(report.warnings.some(warning => warning.includes("child-bone direction")));
 });
+
+
+test("evaluates the active custom profile instead of automatic name detection", () => {
+  const root = new THREE.Group();
+  addBone(root, "ArtistChosenSpineBone");
+  addSkinnedMesh(root);
+
+  const customProfile = {
+    id: "custom-humanoid-v1",
+    label: "Custom humanoid",
+    bindings: [{ bone: "ArtistChosenSpineBone", start: "pelvis", end: "spine" }],
+  };
+  const report = inspectHumanoidRigCompatibility(root, customProfile);
+
+  assert.equal(report.status, "partial");
+  assert.deepEqual(report.mappedSegments, ["spine"]);
+  assert.ok(report.missingSegments.includes("chest"));
+  assert.equal(report.bodyRetargetingReady, false);
+  assert.equal(report.locomotionReady, false);
+});
+
+test("rejects a same-named non-bone object in a custom profile", () => {
+  const root = new THREE.Group();
+  const impostor = new THREE.Group();
+  impostor.name = "NotActuallyABone";
+  const child = new THREE.Bone();
+  child.position.y = 0.1;
+  impostor.add(child);
+  root.add(impostor);
+
+  const report = inspectHumanoidRigCompatibility(root, {
+    id: "custom-humanoid-v1",
+    label: "Custom humanoid",
+    bindings: [{ bone: "NotActuallyABone", start: "pelvis", end: "spine" }],
+  });
+
+  assert.equal(report.status, "unsupported");
+  assert.ok(report.unusableSegments.includes("spine"));
+  assert.ok(report.warnings.some(warning => warning.includes("mapped bones")));
+});
