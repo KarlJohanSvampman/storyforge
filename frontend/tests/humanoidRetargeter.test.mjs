@@ -85,7 +85,8 @@ test("does not bind one bone to multiple canonical body segments", () => {
     ],
   });
   assert.equal(retargeter.boundBoneCount, 0);
-  assert.deepEqual(retargeter.missingBones, ["SharedBone"]);
+  assert.deepEqual(retargeter.missingBones, []);
+  assert.deepEqual(retargeter.duplicateBones, ["SharedBone"]);
 });
 
 test("rig detection recognizes Mixamo clavicle bones as canonical shoulder segments", () => {
