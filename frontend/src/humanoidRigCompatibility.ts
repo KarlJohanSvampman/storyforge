@@ -41,13 +41,12 @@ export function inspectHumanoidRigCompatibility(root: THREE.Object3D): HumanoidR
   const detection = detectHumanoidRigProfile(root);
   const usable = new Set<string>();
   const unusableSegments: string[] = [];
-  for (const binding of detection.profile.bindings) {
+  for (const [index, binding] of detection.profile.bindings.entries()) {
+    const segment = detection.matchedSegments[index] || binding.bone;
     const bone = root.getObjectByName(binding.bone);
     const child = bone?.children.find(candidate => candidate instanceof THREE.Bone) as THREE.Bone | undefined;
     if (!bone || !child) {
-      unusableSegments.push(detection.matchedSegments.find(segment =>
-        detection.profile.bindings.some(candidate => candidate.bone === binding.bone && candidate.start === binding.start && candidate.end === binding.end)
-      ) || binding.bone);
+      unusableSegments.push(segment);
       continue;
     }
     const start = new THREE.Vector3();
@@ -55,13 +54,10 @@ export function inspectHumanoidRigCompatibility(root: THREE.Object3D): HumanoidR
     bone.getWorldPosition(start);
     child.getWorldPosition(end);
     if (start.distanceToSquared(end) < 1e-10) {
-      unusableSegments.push(binding.bone);
+      unusableSegments.push(segment);
       continue;
     }
-    const segment = detection.matchedSegments.find(name =>
-      detection.profile.bindings.some(candidate => candidate.bone === binding.bone && candidate.start === binding.start && candidate.end === binding.end)
-    );
-    if (segment) usable.add(segment);
+    usable.add(segment);
   }
 
   const missingSegments = detection.missingSegments.filter(segment => !usable.has(segment));
