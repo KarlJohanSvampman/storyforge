@@ -83,7 +83,17 @@ export class HumanoidRetargeter {
     this.originalQuaternion = root.quaternion.clone();
     root.updateMatrixWorld(true);
 
+    const bindingCounts = new Map<string, number>();
     for (const binding of profile.bindings) {
+      bindingCounts.set(binding.bone, (bindingCounts.get(binding.bone) || 0) + 1);
+    }
+    const reportedDuplicates = new Set<string>();
+    for (const binding of profile.bindings) {
+      if ((bindingCounts.get(binding.bone) || 0) > 1) {
+        if (!reportedDuplicates.has(binding.bone)) this.missingBones.push(binding.bone);
+        reportedDuplicates.add(binding.bone);
+        continue;
+      }
       const object = root.getObjectByName(binding.bone);
       if (!(object instanceof THREE.Bone)) {
         this.missingBones.push(binding.bone);
