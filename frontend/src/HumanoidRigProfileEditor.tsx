@@ -25,11 +25,12 @@ type Props = {
   boneNames: string[];
   missingSegments?: string[];
   unusableSegments?: string[];
+  duplicateSegments?: string[];
   onChange: (profile: HumanoidRigProfile) => void;
 };
 
 export default function HumanoidRigProfileEditor({
-  profile, boneNames, missingSegments = [], unusableSegments = [], onChange,
+  profile, boneNames, missingSegments = [], unusableSegments = [], duplicateSegments = [], onChange,
 }: Props) {
   const importRef = useRef<HTMLInputElement>(null);
   const [notice, setNotice] = useState("");
@@ -75,8 +76,8 @@ export default function HumanoidRigProfileEditor({
     <div className="rig-profile-mapping-list">
       {SEGMENTS.map(segment => {
         const selected = profile.bindings.find(binding => binding.start === segment.start && binding.end === segment.end)?.bone || "";
-        const state = getRigSegmentMappingState(segment.key, selected, missingSegments, unusableSegments);
-        const stateLabel = state === "usable" ? "Usable" : state === "unusable" ? "Mapped · unusable" : "Not mapped";
+        const state = getRigSegmentMappingState(segment.key, selected, missingSegments, unusableSegments, duplicateSegments);
+        const stateLabel = state === "usable" ? "Usable" : state === "duplicate" ? "Duplicate bone" : state === "unusable" ? "Mapped · unusable" : "Not mapped";
         return <label key={segment.label}>{segment.label} · {stateLabel}
           <select aria-label={segment.label} value={selected} onChange={event => updateBinding(segment.start, segment.end, event.target.value)}>
             <option value="">Not mapped</option>
