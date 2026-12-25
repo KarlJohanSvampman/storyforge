@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState } from "react";
 import type { ChangeEvent } from "react";
 import type { HumanoidBoneBinding, HumanoidRigProfile } from "./humanoidRetargeter";
+import { getRigSegmentMappingState } from "./humanoidRigCompatibility";
 
 const SEGMENTS: Array<{ key: string; label: string; start: HumanoidBoneBinding["start"]; end: HumanoidBoneBinding["end"] }> = [
   { key: "spine", label: "Spine", start: "pelvis", end: "spine" },
@@ -18,19 +19,6 @@ const SEGMENTS: Array<{ key: string; label: string; start: HumanoidBoneBinding["
   { key: "rightThigh", label: "Right thigh", start: "right_hip", end: "right_knee" },
   { key: "rightShin", label: "Right shin", start: "right_knee", end: "right_ankle" },
 ];
-
-export type RigSegmentMappingState = "usable" | "unmapped" | "unusable";
-
-export function getRigSegmentMappingState(
-  segmentKey: string,
-  selectedBone: string,
-  missingSegments: string[],
-  unusableSegments: string[],
-): RigSegmentMappingState {
-  if (unusableSegments.includes(segmentKey)) return "unusable";
-  if (missingSegments.includes(segmentKey) || !selectedBone) return "unmapped";
-  return "usable";
-}
 
 type Props = {
   profile: HumanoidRigProfile;
