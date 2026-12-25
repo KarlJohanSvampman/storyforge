@@ -70,6 +70,7 @@ function worldPointInParent(root: THREE.Object3D, parent: THREE.Object3D, point:
 
 export class HumanoidRetargeter {
   readonly missingBones: string[] = [];
+  readonly duplicateBones: string[] = [];
   private readonly root: THREE.Object3D;
   private readonly boundBones: BoundBone[] = [];
   private readonly originalScale: THREE.Vector3;
@@ -90,7 +91,7 @@ export class HumanoidRetargeter {
     const reportedDuplicates = new Set<string>();
     for (const binding of profile.bindings) {
       if ((bindingCounts.get(binding.bone) || 0) > 1) {
-        if (!reportedDuplicates.has(binding.bone)) this.missingBones.push(binding.bone);
+        if (!reportedDuplicates.has(binding.bone)) this.duplicateBones.push(binding.bone);
         reportedDuplicates.add(binding.bone);
         continue;
       }
