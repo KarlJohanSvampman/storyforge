@@ -673,6 +673,16 @@ export default function MotionCaptureSetup({ projectId, sceneRunId, castMembers,
           <div><strong>Missing segments</strong><p>{rigStatus.missingSegments.join(", ") || "None"}</p></div>
           <div><strong>Detected bone names</strong><p>{rigStatus.boneNames.join(", ") || "No model bones detected"}</p></div>
         </details>
+        {rigStatus.compatibility && <details className="motion-capture-rig-inspector" open>
+          <summary>Imported rig compatibility · {rigStatus.compatibility.status.toUpperCase()}</summary>
+          <div><strong>Structure</strong><p>{rigStatus.compatibility.boneCount} bones · {rigStatus.compatibility.skinnedMeshCount} skinned meshes</p></div>
+          <div><strong>Full-body capture</strong><p>{rigStatus.compatibility.bodyRetargetingReady ? "Ready · all required body segments are usable" : "Incomplete · missing or unusable body segments"}</p></div>
+          <div><strong>Lower-body locomotion</strong><p>{rigStatus.compatibility.locomotionReady ? "Ready · both thighs and shins are usable" : "Incomplete · bilateral thigh and shin bindings are required"}</p></div>
+          <div><strong>Usable mapped segments</strong><p>{rigStatus.compatibility.mappedSegments.join(", ") || "None"}</p></div>
+          {rigStatus.compatibility.missingSegments.length > 0 && <div><strong>Missing segments</strong><p>{rigStatus.compatibility.missingSegments.join(", ")}</p></div>}
+          {rigStatus.compatibility.unusableSegments.length > 0 && <div><strong>Unusable segments</strong><p>{rigStatus.compatibility.unusableSegments.join(", ")}</p></div>}
+          {rigStatus.compatibility.warnings.length > 0 && <div><strong>Recommended fixes</strong><ul>{rigStatus.compatibility.warnings.map(warning => <li key={warning}>{warning}</li>)}</ul></div>}
+        </details>}
         {rigStatus.boneNames.length > 0 && rigProfile && <><HumanoidRigProfileEditor profile={rigProfile} boneNames={rigStatus.boneNames} onChange={saveRigProfile} /><p className="muted-note">{rigProfileSaveState}{rigProfileRevision > 0 ? ` · revision ${rigProfileRevision}` : ""}</p>{rigProfileHistory.length > 0 && <details className="motion-capture-rig-history"><summary>Profile history · {rigProfileHistory.length} revisions</summary>{rigProfileHistory.map(item => <div className="motion-capture-rig-history-row" key={item.revision}><span><strong>Revision {item.revision}</strong><small>{new Date(item.updated_at).toLocaleString()} · asset v{item.asset_version}</small></span><button type="button" className="quiet-button" disabled={item.revision === rigProfileRevision} onClick={() => saveRigProfile(item.profile)}>Restore</button></div>)}</details>}</>}
       <div className="motion-capture-recording">
         <div className="motion-capture-zone-heading"><strong>Performance take</strong><span>{captureStatus === "recording" ? "Recording · ~30 Hz" : captureStatus === "uploading" ? "Saving chunks…" : replayPlaying ? "Playback" : "Ready"}</span></div>

@@ -5,6 +5,7 @@ import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { HumanoidRetargeter, type HumanoidRigProfile } from "./humanoidRetargeter";
 import { detectHumanoidRigProfile, type HumanoidRigPreviewStatus } from "./humanoidRigProfiles";
+import { inspectHumanoidRigCompatibility } from "./humanoidRigCompatibility";
 
 type Point = { x: number; y: number; z: number } | null;
 type Quaternion = { x: number; y: number; z: number; w: number } | null;
@@ -269,6 +270,7 @@ export default function LiveAvatarPreview(props: Props) {
       bounds.getSize(size);
       const height = size.y > 0.05 ? size.y : 1.7;
       const detection = detectHumanoidRigProfile(model);
+      const compatibility = inspectHumanoidRigCompatibility(model);
       const profile = { ...(props.profileOverride || detection.profile), targetHeightM: height, fitCanonicalHeight: true };
       props.onProfileDetected?.(detection.profile);
       const retargeter = new HumanoidRetargeter(model, profile);
@@ -298,6 +300,7 @@ export default function LiveAvatarPreview(props: Props) {
           boneNames: detection.boneNames,
           matchedSegments,
           missingSegments,
+          compatibility,
         });
       } else {
         props.onRigStatus?.({
@@ -305,6 +308,7 @@ export default function LiveAvatarPreview(props: Props) {
           boneNames: detection.boneNames,
           matchedSegments: [],
           missingSegments: detection.missingSegments,
+          compatibility,
         });
       }
       if (retargeter.boundBoneCount > 0) {
