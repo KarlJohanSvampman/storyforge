@@ -1,31 +1,36 @@
 import { useMemo, useRef, useState } from "react";
 import type { ChangeEvent } from "react";
 import type { HumanoidBoneBinding, HumanoidRigProfile } from "./humanoidRetargeter";
+import { getRigSegmentMappingState } from "./humanoidRigCompatibility";
 
-const SEGMENTS: Array<{ label: string; start: HumanoidBoneBinding["start"]; end: HumanoidBoneBinding["end"] }> = [
-  { label: "Spine", start: "pelvis", end: "spine" },
-  { label: "Chest", start: "spine", end: "chest" },
-  { label: "Neck", start: "chest", end: "neck" },
-  { label: "Head", start: "neck", end: "head" },
-  { label: "Left clavicle", start: "chest", end: "left_shoulder" },
-  { label: "Right clavicle", start: "chest", end: "right_shoulder" },
-  { label: "Left upper arm", start: "left_shoulder", end: "left_elbow" },
-  { label: "Left forearm", start: "left_elbow", end: "left_wrist" },
-  { label: "Right upper arm", start: "right_shoulder", end: "right_elbow" },
-  { label: "Right forearm", start: "right_elbow", end: "right_wrist" },
-  { label: "Left thigh", start: "left_hip", end: "left_knee" },
-  { label: "Left shin", start: "left_knee", end: "left_ankle" },
-  { label: "Right thigh", start: "right_hip", end: "right_knee" },
-  { label: "Right shin", start: "right_knee", end: "right_ankle" },
+const SEGMENTS: Array<{ key: string; label: string; start: HumanoidBoneBinding["start"]; end: HumanoidBoneBinding["end"] }> = [
+  { key: "spine", label: "Spine", start: "pelvis", end: "spine" },
+  { key: "chest", label: "Chest", start: "spine", end: "chest" },
+  { key: "neck", label: "Neck", start: "chest", end: "neck" },
+  { key: "head", label: "Head", start: "neck", end: "head" },
+  { key: "leftClavicle", label: "Left clavicle", start: "chest", end: "left_shoulder" },
+  { key: "rightClavicle", label: "Right clavicle", start: "chest", end: "right_shoulder" },
+  { key: "leftUpperArm", label: "Left upper arm", start: "left_shoulder", end: "left_elbow" },
+  { key: "leftForearm", label: "Left forearm", start: "left_elbow", end: "left_wrist" },
+  { key: "rightUpperArm", label: "Right upper arm", start: "right_shoulder", end: "right_elbow" },
+  { key: "rightForearm", label: "Right forearm", start: "right_elbow", end: "right_wrist" },
+  { key: "leftThigh", label: "Left thigh", start: "left_hip", end: "left_knee" },
+  { key: "leftShin", label: "Left shin", start: "left_knee", end: "left_ankle" },
+  { key: "rightThigh", label: "Right thigh", start: "right_hip", end: "right_knee" },
+  { key: "rightShin", label: "Right shin", start: "right_knee", end: "right_ankle" },
 ];
 
 type Props = {
   profile: HumanoidRigProfile;
   boneNames: string[];
+  missingSegments?: string[];
+  unusableSegments?: string[];
   onChange: (profile: HumanoidRigProfile) => void;
 };
 
-export default function HumanoidRigProfileEditor({ profile, boneNames, onChange }: Props) {
+export default function HumanoidRigProfileEditor({
+  profile, boneNames, missingSegments = [], unusableSegments = [], onChange,
+}: Props) {
   const importRef = useRef<HTMLInputElement>(null);
   const [notice, setNotice] = useState("");
   const counts = useMemo(() => {
@@ -70,8 +75,10 @@ export default function HumanoidRigProfileEditor({ profile, boneNames, onChange 
     <div className="rig-profile-mapping-list">
       {SEGMENTS.map(segment => {
         const selected = profile.bindings.find(binding => binding.start === segment.start && binding.end === segment.end)?.bone || "";
-        return <label key={segment.label}>{segment.label}
-          <select value={selected} onChange={event => updateBinding(segment.start, segment.end, event.target.value)}>
+        const state = getRigSegmentMappingState(segment.key, selected, missingSegments, unusableSegments);
+        const stateLabel = state === "usable" ? "Usable" : state === "unusable" ? "Mapped · unusable" : "Not mapped";
+        return <label key={segment.label}>{segment.label} · {stateLabel}
+          <select aria-label={segment.label} value={selected} onChange={event => updateBinding(segment.start, segment.end, event.target.value)}>
             <option value="">Not mapped</option>
             {boneNames.map(name => <option key={name} value={name}>{name}</option>)}
           </select>

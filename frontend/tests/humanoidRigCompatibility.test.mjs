@@ -2,6 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import * as THREE from "three";
 import { inspectHumanoidRigCompatibility, summarizeHumanoidRigCompatibility } from "../src/humanoidRigCompatibility.ts";
+import { getRigSegmentMappingState } from "../src/humanoidRigCompatibility.ts";
+
 
 const completeRigBones = [
   ["Spine", "spine", "chest"],
@@ -115,4 +117,10 @@ test("rejects a same-named non-bone object in a custom profile", () => {
   assert.equal(report.status, "unsupported");
   assert.ok(report.unusableSegments.includes("spine"));
   assert.ok(report.warnings.some(warning => warning.includes("mapped bones")));
+});
+
+test("classifies rig mapping rows for direct repair", () => {
+  assert.equal(getRigSegmentMappingState("spine", "SpineBone", [], []), "usable");
+  assert.equal(getRigSegmentMappingState("leftThigh", "", ["leftThigh"], []), "unmapped");
+  assert.equal(getRigSegmentMappingState("rightShin", "RightShinBone", ["rightShin"], ["rightShin"]), "unusable");
 });

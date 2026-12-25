@@ -683,7 +683,13 @@ export default function MotionCaptureSetup({ projectId, sceneRunId, castMembers,
           {rigStatus.compatibility.unusableSegments.length > 0 && <div><strong>Unusable segments</strong><p>{rigStatus.compatibility.unusableSegments.join(", ")}</p></div>}
           {rigStatus.compatibility.warnings.length > 0 && <div><strong>Recommended fixes</strong><ul>{rigStatus.compatibility.warnings.map(warning => <li key={warning}>{warning}</li>)}</ul></div>}
         </details>}
-        {rigStatus.boneNames.length > 0 && rigProfile && <><HumanoidRigProfileEditor profile={rigProfile} boneNames={rigStatus.boneNames} onChange={saveRigProfile} /><p className="muted-note">{rigProfileSaveState}{rigProfileRevision > 0 ? ` · revision ${rigProfileRevision}` : ""}</p>{rigProfileHistory.length > 0 && <details className="motion-capture-rig-history"><summary>Profile history · {rigProfileHistory.length} revisions</summary>{rigProfileHistory.map(item => <div className="motion-capture-rig-history-row" key={item.revision}><span><strong>Revision {item.revision}</strong><small>{new Date(item.updated_at).toLocaleString()} · asset v{item.asset_version}</small></span><button type="button" className="quiet-button" disabled={item.revision === rigProfileRevision} onClick={() => saveRigProfile(item.profile)}>Restore</button></div>)}</details>}</>}
+        {rigStatus.boneNames.length > 0 && rigProfile && <><HumanoidRigProfileEditor
+          profile={rigProfile}
+          boneNames={rigStatus.boneNames}
+          missingSegments={rigStatus.compatibility?.missingSegments || rigStatus.missingSegments}
+          unusableSegments={rigStatus.compatibility?.unusableSegments || []}
+          onChange={saveRigProfile}
+        /><p className="muted-note">{rigProfileSaveState}{rigProfileRevision > 0 ? ` · revision ${rigProfileRevision}` : ""}</p>{rigProfileHistory.length > 0 && <details className="motion-capture-rig-history"><summary>Profile history · {rigProfileHistory.length} revisions</summary>{rigProfileHistory.map(item => <div className="motion-capture-rig-history-row" key={item.revision}><span><strong>Revision {item.revision}</strong><small>{new Date(item.updated_at).toLocaleString()} · asset v{item.asset_version}</small></span><button type="button" className="quiet-button" disabled={item.revision === rigProfileRevision} onClick={() => saveRigProfile(item.profile)}>Restore</button></div>)}</details>}</>}
       <div className="motion-capture-recording">
         <div className="motion-capture-zone-heading"><strong>Performance take</strong><span>{captureStatus === "recording" ? "Recording · ~30 Hz" : captureStatus === "uploading" ? "Saving chunks…" : replayPlaying ? "Playback" : "Ready"}</span></div>
         <div className="motion-capture-actions">
