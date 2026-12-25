@@ -270,7 +270,7 @@ export default function LiveAvatarPreview(props: Props) {
       bounds.getSize(size);
       const height = size.y > 0.05 ? size.y : 1.7;
       const detection = detectHumanoidRigProfile(model);
-      const compatibility = inspectHumanoidRigCompatibility(model);
+      const compatibility = inspectHumanoidRigCompatibility(model, props.profileOverride || detection.profile);
       const profile = { ...(props.profileOverride || detection.profile), targetHeightM: height, fitCanonicalHeight: true };
       props.onProfileDetected?.(detection.profile);
       const retargeter = new HumanoidRetargeter(model, profile);
