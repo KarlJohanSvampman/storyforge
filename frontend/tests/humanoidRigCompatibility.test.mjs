@@ -2,7 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import * as THREE from "three";
 import { inspectHumanoidRigCompatibility, summarizeHumanoidRigCompatibility } from "../src/humanoidRigCompatibility.ts";
-import { getRigSegmentMappingState } from "../src/HumanoidRigProfileEditor.tsx";
+import { getRigSegmentMappingState } from "../src/humanoidRigCompatibility.ts";
+
 
 const completeRigBones = [
   ["Spine", "spine", "chest"],
