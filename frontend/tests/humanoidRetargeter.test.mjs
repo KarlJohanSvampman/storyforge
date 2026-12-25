@@ -67,6 +67,27 @@ test("clavicle bindings retarget shoulder reach from the chest joint", () => {
   assert.ok(clavicle.quaternion.angleTo(new THREE.Quaternion()) < 1e-8);
 });
 
+test("does not bind one bone to multiple canonical body segments", () => {
+  const root = new THREE.Group();
+  const shared = new THREE.Bone();
+  shared.name = "SharedBone";
+  const child = new THREE.Bone();
+  child.position.y = 0.2;
+  shared.add(child);
+  root.add(shared);
+
+  const retargeter = new HumanoidRetargeter(root, {
+    id: "duplicate-test",
+    label: "Duplicate test",
+    bindings: [
+      { bone: "SharedBone", start: "pelvis", end: "spine" },
+      { bone: "SharedBone", start: "spine", end: "chest" },
+    ],
+  });
+  assert.equal(retargeter.boundBoneCount, 0);
+  assert.deepEqual(retargeter.missingBones, ["SharedBone"]);
+});
+
 test("rig detection recognizes Mixamo clavicle bones as canonical shoulder segments", () => {
   const root = new THREE.Group();
   for (const side of ["Left", "Right"]) {
