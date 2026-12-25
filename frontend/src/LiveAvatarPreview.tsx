@@ -5,7 +5,7 @@ import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { HumanoidRetargeter, type HumanoidRigProfile } from "./humanoidRetargeter";
 import { detectHumanoidRigProfile, type HumanoidRigPreviewStatus } from "./humanoidRigProfiles";
-import { inspectHumanoidRigCompatibility } from "./humanoidRigCompatibility";
+import { inspectHumanoidRigCompatibility, summarizeHumanoidRigCompatibility } from "./humanoidRigCompatibility";
 
 type Point = { x: number; y: number; z: number } | null;
 type Quaternion = { x: number; y: number; z: number; w: number } | null;
@@ -284,13 +284,11 @@ export default function LiveAvatarPreview(props: Props) {
       // Use the effective profile's compatibility report for every displayed
       // segment. Automatic detection can be incomplete even when a custom
       // profile maps the character successfully.
-      const matchedSegments = compatibility.mappedSegments;
-      const missingSegments = compatibility.missingSegments;
-      const segmentTotal = matchedSegments.length + missingSegments.length;
+      const segmentSummary = summarizeHumanoidRigCompatibility(compatibility);
+      const { matchedSegments, missingSegments } = segmentSummary;
       if (retargeter.boundBoneCount > 0 && compatibility.status !== "unsupported") {
-        const coverage = matchedSegments.length + "/" + segmentTotal;
         props.onRigStatus?.({
-          message: profile.label + " rig · " + coverage + " segments mapped",
+          message: profile.label + " rig · " + segmentSummary.coverage + " segments mapped",
           boneNames: detection.boneNames,
           matchedSegments,
           missingSegments,
