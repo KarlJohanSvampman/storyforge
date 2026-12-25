@@ -37,6 +37,17 @@ export type HumanoidRigPreviewStatus = {
   boneNames: string[];
   matchedSegments: string[];
   missingSegments: string[];
+  compatibility?: {
+    status: "ready" | "partial" | "unsupported";
+    boneCount: number;
+    skinnedMeshCount: number;
+    mappedSegments: string[];
+    missingSegments: string[];
+    unusableSegments: string[];
+    bodyRetargetingReady: boolean;
+    locomotionReady: boolean;
+    warnings: string[];
+  };
 };
 
 export function normalizeHumanoidBoneName(name: string): string {
