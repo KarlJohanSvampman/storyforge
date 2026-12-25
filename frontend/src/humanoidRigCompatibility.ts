@@ -114,3 +114,21 @@ export function inspectHumanoidRigCompatibility(
     detection,
   };
 }
+
+/**
+ * Builds the segment lists and coverage shown by the live preview from the
+ * effective profile's compatibility report, never from auto-detection.
+ */
+export function summarizeHumanoidRigCompatibility(compatibility: HumanoidRigCompatibility): {
+  matchedSegments: string[];
+  missingSegments: string[];
+  coverage: string;
+} {
+  const matchedSegments = compatibility.mappedSegments;
+  const missingSegments = compatibility.missingSegments;
+  return {
+    matchedSegments,
+    missingSegments,
+    coverage: `${matchedSegments.length}/${matchedSegments.length + missingSegments.length}`,
+  };
+}
