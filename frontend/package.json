@@ -18,7 +18,8 @@
     "test:e2e": "playwright test",
     "test:locomotion-mixer": "node --experimental-strip-types --test tests/lowerBodyLocomotionMixer.test.mjs",
     "test:locomotion-playback": "node --experimental-strip-types --test tests/locomotionPlayback.test.mjs",
-    "test:production-locomotion": "node --experimental-strip-types --experimental-loader ./tests/resolve-typescript-extensions.mjs --test tests/productionLocomotion.test.mjs"
+    "test:production-locomotion": "node --experimental-strip-types --experimental-loader ./tests/resolve-typescript-extensions.mjs --test tests/productionLocomotion.test.mjs",
+    "test:rig-compatibility": "node --experimental-strip-types --test tests/humanoidRigCompatibility.test.mjs"
   },
   "dependencies": {
     "@vitejs/plugin-react": "^4.4.1",
