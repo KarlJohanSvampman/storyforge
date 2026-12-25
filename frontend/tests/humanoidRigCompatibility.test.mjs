@@ -47,6 +47,7 @@ test("reports a fully mapped skinned humanoid as ready for capture and locomotio
   assert.equal(report.skinnedMeshCount, 1);
   assert.deepEqual(report.missingSegments, []);
   assert.deepEqual(report.unusableSegments, []);
+  assert.deepEqual(report.duplicateSegments, []);
 });
 
 test("distinguishes partial rigs from unsupported skeletons", () => {
@@ -119,8 +120,29 @@ test("rejects a same-named non-bone object in a custom profile", () => {
   assert.ok(report.warnings.some(warning => warning.includes("mapped bones")));
 });
 
+test("marks every segment sharing a bone as a duplicate and excludes it from usable coverage", () => {
+  const root = new THREE.Group();
+  addBone(root, "SharedBone");
+  addBone(root, "OtherBone");
+  addSkinnedMesh(root);
+  const report = inspectHumanoidRigCompatibility(root, {
+    id: "custom-humanoid-v1",
+    label: "Custom humanoid",
+    bindings: [
+      { bone: "SharedBone", start: "pelvis", end: "spine" },
+      { bone: "SharedBone", start: "spine", end: "chest" },
+      { bone: "OtherBone", start: "chest", end: "neck" },
+    ],
+  });
+  assert.deepEqual(report.duplicateSegments, ["chest", "spine"]);
+  assert.deepEqual(report.mappedSegments, ["neck"]);
+  assert.ok(report.missingSegments.includes("spine"));
+  assert.ok(report.warnings.some(warning => warning.includes("assigned to multiple")));
+});
+
 test("classifies rig mapping rows for direct repair", () => {
   assert.equal(getRigSegmentMappingState("spine", "SpineBone", [], []), "usable");
   assert.equal(getRigSegmentMappingState("leftThigh", "", ["leftThigh"], []), "unmapped");
   assert.equal(getRigSegmentMappingState("rightShin", "RightShinBone", ["rightShin"], ["rightShin"]), "unusable");
+  assert.equal(getRigSegmentMappingState("chest", "SharedBone", ["chest"], [], ["chest"]), "duplicate");
 });

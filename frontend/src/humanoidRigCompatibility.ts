@@ -9,6 +9,7 @@ export type HumanoidRigCompatibility = {
   mappedSegments: string[];
   missingSegments: string[];
   unusableSegments: string[];
+  duplicateSegments: string[];
   bodyRetargetingReady: boolean;
   locomotionReady: boolean;
   warnings: string[];
@@ -66,8 +67,19 @@ export function inspectHumanoidRigCompatibility(
   const profile = profileOverride || detection.profile;
   const usable = new Set<string>();
   const unusableSegments: string[] = [];
+  const duplicateSegments: string[] = [];
+  const bindingsByBone = new Map<string, HumanoidBoneBinding[]>();
+  for (const binding of profile.bindings) {
+    const matches = bindingsByBone.get(binding.bone) || [];
+    matches.push(binding);
+    bindingsByBone.set(binding.bone, matches);
+  }
   for (const binding of profile.bindings) {
     const segment = segmentForBinding(binding);
+    if ((bindingsByBone.get(binding.bone)?.length || 0) > 1) {
+      duplicateSegments.push(segment);
+      continue;
+    }
     const object = root.getObjectByName(binding.bone);
     const bone = object instanceof THREE.Bone ? object : null;
     const child = bone?.children.find(candidate => candidate instanceof THREE.Bone) as THREE.Bone | undefined;
@@ -95,9 +107,10 @@ export function inspectHumanoidRigCompatibility(
   if (!bodyRetargetingReady) warnings.push("Full-body capture retargeting is incomplete; map the missing body segments.");
   if (!locomotionReady) warnings.push("Bilateral thigh and shin bindings are required for lower-body locomotion.");
   if (unusableSegments.length) warnings.push("Some mapped bones are missing or have no usable child-bone direction.");
+  if (duplicateSegments.length) warnings.push("A bone is assigned to multiple body segments; give each segment a distinct bone.");
   const status = !bones.length || !usable.size
     ? "unsupported"
-    : bodyRetargetingReady && locomotionReady && skinnedMeshCount > 0 && !unusableSegments.length
+    : bodyRetargetingReady && locomotionReady && skinnedMeshCount > 0 && !unusableSegments.length && !duplicateSegments.length
       ? "ready"
       : "partial";
 
@@ -108,6 +121,7 @@ export function inspectHumanoidRigCompatibility(
     mappedSegments: [...usable].sort(),
     missingSegments: [...new Set(missingSegments)].sort(),
     unusableSegments: [...new Set(unusableSegments)].sort(),
+    duplicateSegments: [...new Set(duplicateSegments)].sort(),
     bodyRetargetingReady,
     locomotionReady,
     warnings,
@@ -133,14 +147,16 @@ export function summarizeHumanoidRigCompatibility(compatibility: HumanoidRigComp
   };
 }
 
-export type RigSegmentMappingState = "usable" | "unmapped" | "unusable";
+export type RigSegmentMappingState = "usable" | "unmapped" | "unusable" | "duplicate";
 
 export function getRigSegmentMappingState(
   segmentKey: string,
   selectedBone: string,
   missingSegments: string[],
   unusableSegments: string[],
+  duplicateSegments: string[] = [],
 ): RigSegmentMappingState {
+  if (duplicateSegments.includes(segmentKey)) return "duplicate";
   if (unusableSegments.includes(segmentKey)) return "unusable";
   if (missingSegments.includes(segmentKey) || !selectedBone) return "unmapped";
   return "usable";

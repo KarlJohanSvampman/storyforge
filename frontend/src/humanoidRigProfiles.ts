@@ -44,6 +44,7 @@ export type HumanoidRigPreviewStatus = {
     mappedSegments: string[];
     missingSegments: string[];
     unusableSegments: string[];
+    duplicateSegments: string[];
     bodyRetargetingReady: boolean;
     locomotionReady: boolean;
     warnings: string[];
