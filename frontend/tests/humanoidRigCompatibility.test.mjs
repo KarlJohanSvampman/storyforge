@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import * as THREE from "three";
 import { inspectHumanoidRigCompatibility, summarizeHumanoidRigCompatibility } from "../src/humanoidRigCompatibility.ts";
-import { getRigSegmentMappingState } from "../src/humanoidRigCompatibility.ts";
+import { getRigSegmentMappingState, isRigBoneAssignedElsewhere } from "../src/humanoidRigCompatibility.ts";
 
 
 const completeRigBones = [
@@ -138,6 +138,16 @@ test("marks every segment sharing a bone as a duplicate and excludes it from usa
   assert.deepEqual(report.mappedSegments, ["neck"]);
   assert.ok(report.missingSegments.includes("spine"));
   assert.ok(report.warnings.some(warning => warning.includes("assigned to multiple")));
+});
+
+test("prevents selecting a bone already assigned to another segment while preserving its current row", () => {
+  const bindings = [
+    { bone: "SpineBone", start: "pelvis", end: "spine" },
+    { bone: "ChestBone", start: "spine", end: "chest" },
+  ];
+  assert.equal(isRigBoneAssignedElsewhere(bindings, "pelvis", "spine", "SpineBone"), false);
+  assert.equal(isRigBoneAssignedElsewhere(bindings, "spine", "chest", "SpineBone"), true);
+  assert.equal(isRigBoneAssignedElsewhere(bindings, "neck", "head", "UnusedBone"), false);
 });
 
 test("classifies rig mapping rows for direct repair", () => {

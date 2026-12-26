@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState } from "react";
 import type { ChangeEvent } from "react";
 import type { HumanoidBoneBinding, HumanoidRigProfile } from "./humanoidRetargeter";
-import { getRigSegmentMappingState } from "./humanoidRigCompatibility";
+import { getRigSegmentMappingState, isRigBoneAssignedElsewhere } from "./humanoidRigCompatibility";
 
 const SEGMENTS: Array<{ key: string; label: string; start: HumanoidBoneBinding["start"]; end: HumanoidBoneBinding["end"] }> = [
   { key: "spine", label: "Spine", start: "pelvis", end: "spine" },
@@ -81,7 +81,7 @@ export default function HumanoidRigProfileEditor({
         return <label key={segment.label}>{segment.label} · {stateLabel}
           <select aria-label={segment.label} value={selected} onChange={event => updateBinding(segment.start, segment.end, event.target.value)}>
             <option value="">Not mapped</option>
-            {boneNames.map(name => <option key={name} value={name}>{name}</option>)}
+            {boneNames.map(name => <option key={name} value={name} disabled={isRigBoneAssignedElsewhere(profile.bindings, segment.start, segment.end, name)}>{name}</option>)}
           </select>
         </label>;
       })}

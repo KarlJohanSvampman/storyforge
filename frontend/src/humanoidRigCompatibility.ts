@@ -147,6 +147,17 @@ export function summarizeHumanoidRigCompatibility(compatibility: HumanoidRigComp
   };
 }
 
+export function isRigBoneAssignedElsewhere(
+  bindings: HumanoidBoneBinding[],
+  start: HumanoidBoneBinding["start"],
+  end: HumanoidBoneBinding["end"],
+  bone: string,
+): boolean {
+  return bindings.some(binding =>
+    binding.bone === bone && (binding.start !== start || binding.end !== end)
+  );
+}
+
 export type RigSegmentMappingState = "usable" | "unmapped" | "unusable" | "duplicate";
 
 export function getRigSegmentMappingState(
