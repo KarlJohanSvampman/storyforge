@@ -412,6 +412,10 @@ export default function MotionCaptureSetup({ projectId, sceneRunId, castMembers,
     const zone = new THREE.Group();
     scene.add(zone);
     zoneGroupRef.current = zone;
+    if (calibrationRef.current) {
+      zone.position.set(calibrationRef.current.origin.x, 0, calibrationRef.current.origin.z);
+      zone.rotation.set(0, calibrationRef.current.yaw, 0);
+    }
 
     const addBoundary = (width: number, depth: number, color: number, y: number) => {
       const points = [
