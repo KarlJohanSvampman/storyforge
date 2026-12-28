@@ -80,6 +80,7 @@ export default function MotionCaptureSetup({ projectId, sceneRunId, castMembers,
   const calibrationsByCastMemberRef = useRef<Record<string, Calibration>>({});
   const calibrationRevisionsRef = useRef<Record<string, number>>({});
   const calibrationHydratedRef = useRef<Record<string, boolean>>({});
+  const skipNextCalibrationSyncRef = useRef(false);
   const calibrationSaveQueueRef = useRef<Promise<void>>(Promise.resolve());
   const activeCastMemberId = selectedCastMemberId ?? castMembers[0]?.id ?? "";
   const latestRef = useRef<TrackingState>(EMPTY);
@@ -229,6 +230,7 @@ export default function MotionCaptureSetup({ projectId, sceneRunId, castMembers,
   const [error, setError] = useState("");
 
   function applyCalibrationProfile(profile: { calibration: Calibration; dimensions: { physicalWidth: number; physicalDepth: number; virtualWidth: number; virtualDepth: number } }) {
+    skipNextCalibrationSyncRef.current = true;
     calibrationRef.current = profile.calibration;
     setPhysicalWidth(profile.dimensions.physicalWidth);
     setPhysicalDepth(profile.dimensions.physicalDepth);
@@ -279,6 +281,7 @@ export default function MotionCaptureSetup({ projectId, sceneRunId, castMembers,
         if (migrated.ok) {
           const result = await migrated.json() as { revision: number };
           calibrationRevisionsRef.current[castMemberId] = result.revision;
+          skipNextCalibrationSyncRef.current = true;
           setStatus(`Local calibration synced to project · revision ${result.revision}`);
         } else if (migrated.status === 409) {
           setStatus("A collaborator saved a calibration · reselect this character to load it");
@@ -317,6 +320,7 @@ export default function MotionCaptureSetup({ projectId, sceneRunId, castMembers,
   }, [projectId, activeCastMemberId]);
 
   useEffect(() => {
+    if (skipNextCalibrationSyncRef.current) { skipNextCalibrationSyncRef.current = false; return; }
     if (!activeCastMemberId || !calibrationHydratedRef.current[activeCastMemberId] || !calibrationRef.current) return;
     try {
       const profile = saveActorZoneCalibration(localStorage, {
@@ -704,6 +708,7 @@ export default function MotionCaptureSetup({ projectId, sceneRunId, castMembers,
     calibrationRef.current = null;
     setCalibrated(false);
     if (castMemberId) {
+      await calibrationSaveQueueRef.current;
       delete calibrationsByCastMemberRef.current[castMemberId];
       deleteActorZoneCalibration(localStorage, projectId, castMemberId);
       calibrationHydratedRef.current[castMemberId] = true;
