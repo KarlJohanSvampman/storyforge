@@ -133,3 +133,17 @@ def save_actor_zone_calibration(
     db.commit()
     db.refresh(row)
     return _read(row)
+
+
+@router.delete("/{cast_member_id}/actor-zone-calibration", status_code=204)
+def delete_actor_zone_calibration(project_id: uuid.UUID, cast_member_id: uuid.UUID, db: DbSession, user: CurrentUser):
+    _project_access(db, project_id, user.id, write=True)
+    _cast_member_or_404(db, project_id, cast_member_id)
+    row = db.scalar(select(ActorZoneCalibrationProfile).where(
+        ActorZoneCalibrationProfile.project_id == project_id,
+        ActorZoneCalibrationProfile.cast_member_instance_id == cast_member_id,
+    ))
+    if row is not None:
+        db.delete(row)
+        db.commit()
+    return None
