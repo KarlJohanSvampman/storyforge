@@ -63,3 +63,15 @@ def test_actor_zone_calibration_rejects_foreign_cast_members_and_invalid_profile
         json={"expected_revision": 0, "profile": wrong_scope},
     )
     assert invalid.status_code == 422
+
+
+def test_actor_zone_calibration_can_be_reset_for_one_cast_member():
+    client, project_id, scene_id, _ = _scene_with_character("Actor zone reset")
+    cast_member_id = _cast_member(client, project_id, scene_id)
+    url = f"/api/projects/{project_id}/cast-members/{cast_member_id}/actor-zone-calibration"
+    created = client.put(url, json={"expected_revision": 0, "profile": _profile(project_id, cast_member_id)})
+    assert created.status_code == 200, created.text
+
+    deleted = client.delete(url)
+    assert deleted.status_code == 204
+    assert client.get(url).json() is None
