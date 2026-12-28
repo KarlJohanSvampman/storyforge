@@ -24,6 +24,7 @@ from .character_visual_profiles import router as character_visual_profiles_route
 from .ai_production import router as ai_production_router
 from .ai_production_jobs import router as ai_production_jobs_router
 from .rig_profiles import router as rig_profiles_router
+from .actor_zone_calibration import router as actor_zone_calibration_router
 from .facial_performance import router as facial_performance_router
 from .performance_composition import router as performance_composition_router
 from .phoneme_alignment import router as phoneme_alignment_router
@@ -67,6 +68,7 @@ app.include_router(character_visual_profiles_router)
 app.include_router(ai_production_router)
 app.include_router(ai_production_jobs_router)
 app.include_router(rig_profiles_router)
+app.include_router(actor_zone_calibration_router)
 app.include_router(facial_performance_router)
 app.include_router(performance_composition_router)
 app.include_router(phoneme_alignment_router)
