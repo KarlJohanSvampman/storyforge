@@ -2,7 +2,6 @@
 
 from alembic import op
 import sqlalchemy as sa
-from sqlalchemy.dialects import postgresql
 
 revision = "0063_actor_zone_calibrations"
 down_revision = "0062_title_typography"
