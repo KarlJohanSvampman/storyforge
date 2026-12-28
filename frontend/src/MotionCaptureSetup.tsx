@@ -249,6 +249,20 @@ export default function MotionCaptureSetup({ projectId, sceneRunId, castMembers,
     restoreCalibrationForCastMember(activeCastMemberId);
   }, [projectId, activeCastMemberId]);
 
+  useEffect(() => {
+    if (!activeCastMemberId || !calibrationRef.current) return;
+    try {
+      saveActorZoneCalibration(localStorage, {
+        projectId,
+        castMemberId: activeCastMemberId,
+        calibration: calibrationRef.current,
+        dimensions: { physicalWidth, physicalDepth, virtualWidth, virtualDepth },
+      });
+    } catch {
+      setError("Calibration is active, but this browser could not persist it.");
+    }
+  }, [projectId, activeCastMemberId, physicalWidth, physicalDepth, virtualWidth, virtualDepth]);
+
   async function captureApi<T>(path: string, init?: RequestInit): Promise<T> {
     const response = await fetch(path, { ...init, headers: { "Content-Type": "application/json", ...(init?.headers || {}) } });
     if (!response.ok) {
