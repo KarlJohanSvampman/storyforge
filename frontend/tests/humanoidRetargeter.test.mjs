@@ -155,3 +155,27 @@ test("missing and degenerate Quest samples fall back safely without NaN joints",
     assert.ok(Number.isFinite(point.x) && Number.isFinite(point.y) && Number.isFinite(point.z));
   }
 });
+
+
+test("live pose smoothing damps sudden wrist movement and reset clears its history", () => {
+  const root = new THREE.Group();
+  const retargeter = new HumanoidRetargeter(root, { id: "smoothing-test", label: "Smoothing test", bindings: [] });
+  const makePose = z => ({
+    format: "storyforge.humanoid", version: 1, coordinate_space: "actor-local-meters",
+    joints: { pelvis: { x: 0, y: 0.8, z: 0 }, left_wrist: { x: -0.4, y: 1.1, z } },
+    tracked: ["left_wrist"], inferred: ["pelvis"],
+  });
+  retargeter.applySmoothed(makePose(0));
+  retargeter.applySmoothed(makePose(1), 0.25);
+  assert.ok(Math.abs(retargeter["previousSmoothedPose"].joints.left_wrist.z - 0.25) < 1e-8);
+  retargeter.reset();
+  retargeter.applySmoothed(makePose(1), 0.25);
+  assert.equal(retargeter["previousSmoothedPose"].joints.left_wrist.z, 1);
+});
+
+test("live pose smoothing rejects invalid blend factors", () => {
+  const retargeter = new HumanoidRetargeter(new THREE.Group(), { id: "smoothing-test", label: "Smoothing test", bindings: [] });
+  const pose = { format: "storyforge.humanoid", version: 1, coordinate_space: "actor-local-meters", joints: {}, tracked: [], inferred: [] };
+  assert.throws(() => retargeter.applySmoothed(pose, 0), /Smoothing alpha/);
+  assert.throws(() => retargeter.applySmoothed(pose, 1.1), /Smoothing alpha/);
+});
