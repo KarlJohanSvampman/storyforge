@@ -313,6 +313,10 @@ export default function MotionCaptureSetup({ projectId, sceneRunId, castMembers,
   }
 
   useEffect(() => {
+    void restoreCalibrationForCastMember(activeCastMemberId);
+  }, [projectId, activeCastMemberId]);
+
+  useEffect(() => {
     if (!activeCastMemberId || !calibrationHydratedRef.current[activeCastMemberId] || !calibrationRef.current) return;
     try {
       const profile = saveActorZoneCalibration(localStorage, {
