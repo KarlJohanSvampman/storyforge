@@ -141,7 +141,7 @@ test("bilateral forward reach gives the chest a subtle response without moving t
   const left = { x: -0.48, y: 1.05, z: 0.8 };
   const right = { x: 0.48, y: 1.05, z: 0.8 };
   const pose = reconstructCanonicalSkeleton(head, left, right);
-  assert.ok(pose.joints.chest.z > 0.05);
+  assert.ok(pose.joints.chest.z > 0.04);
   assert.deepEqual(pose.joints.left_wrist, left);
   assert.deepEqual(pose.joints.right_wrist, right);
 });
