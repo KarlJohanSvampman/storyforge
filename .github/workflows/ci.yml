@@ -144,6 +144,10 @@ jobs:
         working-directory: frontend
         run: npm run test:capture-sync
 
+      - name: Run actor-zone coordinate mapping tests
+        working-directory: frontend
+        run: npm run test:actor-zone
+
       - name: Run camera performance track tests
         working-directory: frontend
         run: npm run test:camera-track

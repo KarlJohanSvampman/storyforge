@@ -6,6 +6,7 @@ import type { SceneProductionAsset } from "./productionScene";
 import type { HumanoidRigPreviewStatus } from "./humanoidRigProfiles";
 import HumanoidRigProfileEditor from "./HumanoidRigProfileEditor";
 import type { HumanoidRigProfile } from "./humanoidRetargeter";
+import { mapActorZonePoint, isInsideActorZone } from "./actorZoneMapping";
 
 type Vec3 = { x: number; y: number; z: number };
 type Quaternion = { x: number; y: number; z: number; w: number };
@@ -36,26 +37,14 @@ const EMPTY: TrackingState = {
   leftIndex: null, rightIndex: null, tracking: false,
 };
 
-function rotateToActorSpace(dx: number, dz: number, yaw: number): { x: number; z: number } {
-  const cosine = Math.cos(yaw);
-  const sine = Math.sin(yaw);
-  return { x: dx * cosine - dz * sine, z: dx * sine + dz * cosine };
-}
-
 function mapPoint(point: Vec3 | null, calibration: Calibration | null,
                   physicalWidth: number, physicalDepth: number,
                   virtualWidth: number, virtualDepth: number): MappedPoint | null {
-  if (!point || !calibration) return null;
-  const local = rotateToActorSpace(point.x - calibration.origin.x, point.z - calibration.origin.z, calibration.yaw);
-  return {
-    x: local.x * virtualWidth / physicalWidth,
-    y: point.y,
-    z: local.z * virtualDepth / physicalDepth,
-  };
+  return mapActorZonePoint(point, calibration, { physicalWidth, physicalDepth, virtualWidth, virtualDepth });
 }
 
 function insideZone(point: MappedPoint | null, virtualWidth: number, virtualDepth: number): boolean {
-  return !!point && Math.abs(point.x) <= virtualWidth / 2 && Math.abs(point.z) <= virtualDepth / 2;
+  return isInsideActorZone(point, virtualWidth, virtualDepth);
 }
 
 function percent(value: number, extent: number): number {
