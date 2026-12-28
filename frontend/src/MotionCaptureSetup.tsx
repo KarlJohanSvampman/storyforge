@@ -7,6 +7,7 @@ import type { HumanoidRigPreviewStatus } from "./humanoidRigProfiles";
 import HumanoidRigProfileEditor from "./HumanoidRigProfileEditor";
 import type { HumanoidRigProfile } from "./humanoidRetargeter";
 import { mapActorZonePoint, isInsideActorZone } from "./actorZoneMapping";
+import { loadActorZoneCalibration, saveActorZoneCalibration, deleteActorZoneCalibration } from "./actorZoneCalibrationStore";
 
 type Vec3 = { x: number; y: number; z: number };
 type Quaternion = { x: number; y: number; z: number; w: number };
@@ -223,6 +224,45 @@ export default function MotionCaptureSetup({ projectId, sceneRunId, castMembers,
   const [virtualDepth, setVirtualDepth] = useState(2.5);
   const [status, setStatus] = useState("Not connected");
   const [error, setError] = useState("");
+
+  function restoreCalibrationForCastMember(castMemberId: string) {
+    if (!castMemberId) {
+      calibrationRef.current = null;
+      setCalibrated(false);
+      return;
+    }
+    const saved = loadActorZoneCalibration(localStorage, projectId, castMemberId);
+    const calibration = saved?.calibration ?? calibrationsByCastMemberRef.current[castMemberId] ?? null;
+    calibrationRef.current = calibration;
+    if (saved) {
+      setPhysicalWidth(saved.dimensions.physicalWidth);
+      setPhysicalDepth(saved.dimensions.physicalDepth);
+      setVirtualWidth(saved.dimensions.virtualWidth);
+      setVirtualDepth(saved.dimensions.virtualDepth);
+    }
+    setCalibrated(!!calibration);
+    zoneGroupRef.current?.position.set(calibration?.origin.x ?? 0, 0, calibration?.origin.z ?? 0);
+    zoneGroupRef.current?.rotation.set(0, calibration?.yaw ?? 0, 0);
+  }
+
+  useEffect(() => {
+    restoreCalibrationForCastMember(activeCastMemberId);
+  }, [projectId, activeCastMemberId]);
+
+  useEffect(() => {
+    if (!activeCastMemberId || !calibrationRef.current) return;
+    try {
+      saveActorZoneCalibration(localStorage, {
+        projectId,
+        castMemberId: activeCastMemberId,
+        calibration: calibrationRef.current,
+        dimensions: { physicalWidth, physicalDepth, virtualWidth, virtualDepth },
+      });
+    } catch {
+      setError("Calibration is active, but this browser could not persist it.");
+    }
+  }, [projectId, activeCastMemberId, physicalWidth, physicalDepth, virtualWidth, virtualDepth]);
+
   async function captureApi<T>(path: string, init?: RequestInit): Promise<T> {
     const response = await fetch(path, { ...init, headers: { "Content-Type": "application/json", ...(init?.headers || {}) } });
     if (!response.ok) {
@@ -266,7 +306,9 @@ export default function MotionCaptureSetup({ projectId, sceneRunId, castMembers,
           state_snapshot: {
             capture_source: "webxr_quest_head_and_hands", sample_rate_hz: 30,
             skeleton_format: "storyforge.humanoid", skeleton_version: 1, coordinate_space: "actor-local-meters",
-            calibration: calibrationRef.current,
+            calibration: calibrationRef.current ? { ...calibrationRef.current, origin: { ...calibrationRef.current.origin } } : null,
+            actor_zone_calibration_version: 1,
+            calibrated_cast_member_instance_id: activeCastMemberId,
             physical_zone_m: { width: physicalWidth, depth: physicalDepth },
             virtual_zone_m: { width: virtualWidth, depth: virtualDepth },
             captured: ["head_pose", "head_orientation", "left_wrist", "right_wrist"],
@@ -370,6 +412,10 @@ export default function MotionCaptureSetup({ projectId, sceneRunId, castMembers,
     const zone = new THREE.Group();
     scene.add(zone);
     zoneGroupRef.current = zone;
+    if (calibrationRef.current) {
+      zone.position.set(calibrationRef.current.origin.x, 0, calibrationRef.current.origin.z);
+      zone.rotation.set(0, calibrationRef.current.yaw, 0);
+    }
 
     const addBoundary = (width: number, depth: number, color: number, y: number) => {
       const points = [
@@ -559,7 +605,19 @@ export default function MotionCaptureSetup({ projectId, sceneRunId, castMembers,
     const { x, y, z, w } = orientation;
     const yaw = Math.atan2(2 * (w * y + x * z), 1 - 2 * (y * y + z * z));
     calibrationRef.current = { origin: { x: head.x, y: 0, z: head.z }, yaw };
-    if (activeCastMemberId) calibrationsByCastMemberRef.current[activeCastMemberId] = calibrationRef.current;
+    if (activeCastMemberId) {
+      calibrationsByCastMemberRef.current[activeCastMemberId] = calibrationRef.current;
+      try {
+        saveActorZoneCalibration(localStorage, {
+          projectId,
+          castMemberId: activeCastMemberId,
+          calibration: calibrationRef.current,
+          dimensions: { physicalWidth, physicalDepth, virtualWidth, virtualDepth },
+        });
+      } catch {
+        setError("Calibration is active, but this browser could not persist it.");
+      }
+    }
     zoneGroupRef.current?.position.set(head.x, 0, head.z);
     zoneGroupRef.current?.rotation.set(0, yaw, 0);
     setCalibrated(true);
@@ -569,11 +627,7 @@ export default function MotionCaptureSetup({ projectId, sceneRunId, castMembers,
 
   function selectCastMember(id: string) {
     onSelectedCastMemberChange?.(id);
-    const saved = calibrationsByCastMemberRef.current[id] || null;
-    calibrationRef.current = saved;
-    setCalibrated(!!saved);
-    zoneGroupRef.current?.position.set(saved?.origin.x || 0, 0, saved?.origin.z || 0);
-    zoneGroupRef.current?.rotation.set(0, saved?.yaw || 0, 0);
+    restoreCalibrationForCastMember(id);
   }
 
   const calibration = calibrationRef.current;
@@ -627,7 +681,7 @@ export default function MotionCaptureSetup({ projectId, sceneRunId, castMembers,
       </div>
       {error && <div className="casting-alert error">{error}</div>}
       <label className="motion-capture-actor-select">Character<select value={activeCastMemberId} onChange={event => selectCastMember(event.target.value)}><option value="">Choose a character…</option>{castMembers.map(member => <option key={member.id} value={member.id}>{member.character_name_snapshot}{member.role_label_snapshot ? ` · ${member.role_label_snapshot}` : ""}</option>)}</select></label>
-      <div className="motion-capture-calibration-actions"><button type="button" className="secondary-button" onClick={calibrate} disabled={!tracking.head || !activeCastMemberId}>Calibrate zone from current position</button><button type="button" className="quiet-button" onClick={() => { calibrationRef.current = null; if (activeCastMemberId) delete calibrationsByCastMemberRef.current[activeCastMemberId]; setCalibrated(false); zoneGroupRef.current?.position.set(0, 0, 0); zoneGroupRef.current?.rotation.set(0, 0, 0); }}>Reset calibration</button><span className="muted-note">{calibrated ? "Calibrated to character-facing direction" : "Calibration required before measuring boundaries"}</span></div>
+      <div className="motion-capture-calibration-actions"><button type="button" className="secondary-button" onClick={calibrate} disabled={!tracking.head || !activeCastMemberId}>Calibrate zone from current position</button><button type="button" className="quiet-button" onClick={() => { calibrationRef.current = null; if (activeCastMemberId) { delete calibrationsByCastMemberRef.current[activeCastMemberId]; deleteActorZoneCalibration(localStorage, projectId, activeCastMemberId); } setCalibrated(false); zoneGroupRef.current?.position.set(0, 0, 0); zoneGroupRef.current?.rotation.set(0, 0, 0); }}>Reset calibration</button><span className="muted-note">{calibrated ? "Calibrated to character-facing direction" : "Calibration required before measuring boundaries"}</span></div>
       <div className="motion-capture-dimensions">
         <label>Physical width (m)<input type="number" min="1" max="8" step="0.1" value={physicalWidth} onChange={event => setPhysicalWidth(Math.max(1, Math.min(8, Number(event.target.value) || 1)))} /></label>
         <label>Physical depth (m)<input type="number" min="1" max="8" step="0.1" value={physicalDepth} onChange={event => setPhysicalDepth(Math.max(1, Math.min(8, Number(event.target.value) || 1)))} /></label>
