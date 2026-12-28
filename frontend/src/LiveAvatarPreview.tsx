@@ -220,7 +220,7 @@ export default function LiveAvatarPreview(props: Props) {
     const parts = partsRef.current;
     if (parts) updateAvatar(parts, props);
     try {
-      retargeterRef.current?.apply(pose);
+      retargeterRef.current?.applySmoothed(pose, 0.4);
     } catch {
       // Keep the procedural fallback visible if a malformed or incompatible pose arrives.
     }
