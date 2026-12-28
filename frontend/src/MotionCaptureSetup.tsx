@@ -695,6 +695,27 @@ export default function MotionCaptureSetup({ projectId, sceneRunId, castMembers,
     restoreCalibrationForCastMember(id);
   }
 
+  async function resetActorZoneCalibration() {
+    const castMemberId = activeCastMemberId;
+    calibrationRef.current = null;
+    setCalibrated(false);
+    if (castMemberId) {
+      delete calibrationsByCastMemberRef.current[castMemberId];
+      deleteActorZoneCalibration(localStorage, projectId, castMemberId);
+      calibrationHydratedRef.current[castMemberId] = true;
+      calibrationRevisionsRef.current[castMemberId] = 0;
+      try {
+        const response = await fetch(`/api/projects/${projectId}/cast-members/${castMemberId}/actor-zone-calibration`, { method: "DELETE" });
+        if (!response.ok) throw new Error(`Shared calibration reset failed (${response.status})`);
+        setStatus("Shared calibration reset");
+      } catch (cause) {
+        setError(cause instanceof Error ? cause.message : "Could not reset shared calibration.");
+      }
+    }
+    zoneGroupRef.current?.position.set(0, 0, 0);
+    zoneGroupRef.current?.rotation.set(0, 0, 0);
+  }
+
   const calibration = calibrationRef.current;
   const liveHead = mapPoint(tracking.head, calibration, physicalWidth, physicalDepth, virtualWidth, virtualDepth);
   const liveLeft = mapPoint(tracking.leftWrist, calibration, physicalWidth, physicalDepth, virtualWidth, virtualDepth);
@@ -746,7 +767,7 @@ export default function MotionCaptureSetup({ projectId, sceneRunId, castMembers,
       </div>
       {error && <div className="casting-alert error">{error}</div>}
       <label className="motion-capture-actor-select">Character<select value={activeCastMemberId} onChange={event => selectCastMember(event.target.value)}><option value="">Choose a character…</option>{castMembers.map(member => <option key={member.id} value={member.id}>{member.character_name_snapshot}{member.role_label_snapshot ? ` · ${member.role_label_snapshot}` : ""}</option>)}</select></label>
-      <div className="motion-capture-calibration-actions"><button type="button" className="secondary-button" onClick={calibrate} disabled={!tracking.head || !activeCastMemberId}>Calibrate zone from current position</button><button type="button" className="quiet-button" onClick={() => { calibrationRef.current = null; if (activeCastMemberId) { delete calibrationsByCastMemberRef.current[activeCastMemberId]; deleteActorZoneCalibration(localStorage, projectId, activeCastMemberId); } setCalibrated(false); zoneGroupRef.current?.position.set(0, 0, 0); zoneGroupRef.current?.rotation.set(0, 0, 0); }}>Reset calibration</button><span className="muted-note">{calibrated ? "Calibrated to character-facing direction" : "Calibration required before measuring boundaries"}</span></div>
+      <div className="motion-capture-calibration-actions"><button type="button" className="secondary-button" onClick={calibrate} disabled={!tracking.head || !activeCastMemberId}>Calibrate zone from current position</button><button type="button" className="quiet-button" onClick={() => { void resetActorZoneCalibration(); }}>Reset calibration</button><span className="muted-note">{calibrated ? "Calibrated to character-facing direction" : "Calibration required before measuring boundaries"}</span></div>
       <div className="motion-capture-dimensions">
         <label>Physical width (m)<input type="number" min="1" max="8" step="0.1" value={physicalWidth} onChange={event => setPhysicalWidth(Math.max(1, Math.min(8, Number(event.target.value) || 1)))} /></label>
         <label>Physical depth (m)<input type="number" min="1" max="8" step="0.1" value={physicalDepth} onChange={event => setPhysicalDepth(Math.max(1, Math.min(8, Number(event.target.value) || 1)))} /></label>
