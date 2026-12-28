@@ -176,6 +176,23 @@ export class HumanoidRetargeter {
     this.apply(blended, options);
   }
 
+  /** Smooth with a time-based half-life so the response is consistent at different frame rates. */
+  applySmoothedForDelta(
+    pose: CanonicalSkeleton,
+    deltaTimeSeconds: number,
+    halfLifeSeconds = 0.055,
+    options: { footContacts?: FootContactFrame } = {},
+  ): void {
+    if (!Number.isFinite(deltaTimeSeconds) || deltaTimeSeconds <= 0) {
+      throw new Error("Delta time must be a positive finite number.");
+    }
+    if (!Number.isFinite(halfLifeSeconds) || halfLifeSeconds <= 0) {
+      throw new Error("Smoothing half-life must be a positive finite number.");
+    }
+    const alpha = 1 - Math.exp(-Math.LN2 * deltaTimeSeconds / halfLifeSeconds);
+    this.applySmoothed(pose, Math.min(1, Math.max(Number.EPSILON, alpha)), options);
+  }
+
   private applyPose(
     pose: { joints: CanonicalSkeleton["joints"] },
     rootMotion?: Vec3,
