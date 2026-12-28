@@ -76,6 +76,7 @@ export class HumanoidRetargeter {
   private readonly originalScale: THREE.Vector3;
   private readonly originalPosition: THREE.Vector3;
   private readonly originalQuaternion: THREE.Quaternion;
+  private previousSmoothedPose: CanonicalSkeleton | null = null;
 
   constructor(root: THREE.Object3D, profile: HumanoidRigProfile, canonicalHeightM = DEFAULT_CANONICAL_HEIGHT_M) {
     this.root = root;
@@ -149,6 +150,30 @@ export class HumanoidRetargeter {
     }
     const effectivePose = options.footContacts ? applyFootLocks(pose, options.footContacts) : pose;
     this.applyPose(effectivePose);
+  }
+
+  /** Apply a temporally blended pose to reduce tracking jitter in live previews. */
+  applySmoothed(
+    pose: CanonicalSkeleton,
+    alpha = 0.35,
+    options: { footContacts?: FootContactFrame } = {},
+  ): void {
+    if (!Number.isFinite(alpha) || alpha <= 0 || alpha > 1) {
+      throw new Error("Smoothing alpha must be greater than 0 and at most 1.");
+    }
+    if (pose.format !== "storyforge.humanoid" || pose.version !== 1 || pose.coordinate_space !== "actor-local-meters") {
+      throw new Error("Unsupported canonical skeleton format or coordinate space.");
+    }
+    const blended = this.previousSmoothedPose
+      ? blendCanonicalSkeletons(this.previousSmoothedPose, pose, alpha)
+      : pose;
+    this.previousSmoothedPose = {
+      ...blended,
+      joints: Object.fromEntries(Object.entries(blended.joints).map(([name, point]) => [name, point ? { ...point } : point])) as CanonicalSkeleton["joints"],
+      tracked: [...blended.tracked],
+      inferred: [...blended.inferred],
+    };
+    this.apply(blended, options);
   }
 
   private applyPose(
@@ -227,6 +252,7 @@ export class HumanoidRetargeter {
   }
 
   reset(): void {
+    this.previousSmoothedPose = null;
     this.root.position.copy(this.originalPosition);
     this.root.quaternion.copy(this.originalQuaternion);
     this.root.scale.copy(this.originalScale);
