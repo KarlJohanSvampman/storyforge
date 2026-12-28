@@ -1397,6 +1397,24 @@ class ProductionAsset(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
+class ActorZoneCalibrationProfile(Base):
+    """Latest collaborative actor-zone calibration for one cast member in a project."""
+    __tablename__ = "actor_zone_calibration_profiles"
+    __table_args__ = (
+        UniqueConstraint("project_id", "cast_member_instance_id", name="uq_actor_zone_calibration_project_cast"),
+        CheckConstraint("revision >= 1", name="ck_actor_zone_calibration_revision"),
+        Index("ix_actor_zone_calibration_project", "project_id"),
+    )
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    project_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("projects.id", ondelete="CASCADE"), nullable=False)
+    cast_member_instance_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("cast_member_instances.id", ondelete="CASCADE"), nullable=False)
+    revision: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    profile_json: Mapped[dict] = mapped_column(JSON, nullable=False)
+    updated_by_user_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("users.id", ondelete="RESTRICT"), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False)
+
+
 class ProductionAssetRigProfile(Base):
     """Append-only rig profile revisions attached to one immutable character asset version."""
     __tablename__ = "production_asset_rig_profiles"
