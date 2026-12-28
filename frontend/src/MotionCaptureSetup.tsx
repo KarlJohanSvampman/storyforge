@@ -7,7 +7,7 @@ import type { HumanoidRigPreviewStatus } from "./humanoidRigProfiles";
 import HumanoidRigProfileEditor from "./HumanoidRigProfileEditor";
 import type { HumanoidRigProfile } from "./humanoidRetargeter";
 import { mapActorZonePoint, isInsideActorZone } from "./actorZoneMapping";
-import { loadActorZoneCalibration, saveActorZoneCalibration, deleteActorZoneCalibration } from "./actorZoneCalibrationStore";
+import { loadActorZoneCalibration, saveActorZoneCalibration, deleteActorZoneCalibration, isActorZoneCalibrationProfile } from "./actorZoneCalibrationStore";
 
 type Vec3 = { x: number; y: number; z: number };
 type Quaternion = { x: number; y: number; z: number; w: number };
@@ -78,6 +78,8 @@ export default function MotionCaptureSetup({ projectId, sceneRunId, castMembers,
   const referenceSpaceRef = useRef<XRSpaceLike | null>(null);
   const calibrationRef = useRef<Calibration | null>(null);
   const calibrationsByCastMemberRef = useRef<Record<string, Calibration>>({});
+  const calibrationRevisionsRef = useRef<Record<string, number>>({});
+  const calibrationSaveQueueRef = useRef<Promise<void>>(Promise.resolve());
   const activeCastMemberId = selectedCastMemberId ?? castMembers[0]?.id ?? "";
   const latestRef = useRef<TrackingState>(EMPTY);
   const lastUiUpdateRef = useRef(0);
@@ -225,39 +227,96 @@ export default function MotionCaptureSetup({ projectId, sceneRunId, castMembers,
   const [status, setStatus] = useState("Not connected");
   const [error, setError] = useState("");
 
-  function restoreCalibrationForCastMember(castMemberId: string) {
+  function applyCalibrationProfile(profile: { calibration: Calibration; dimensions: { physicalWidth: number; physicalDepth: number; virtualWidth: number; virtualDepth: number } }) {
+    calibrationRef.current = profile.calibration;
+    setPhysicalWidth(profile.dimensions.physicalWidth);
+    setPhysicalDepth(profile.dimensions.physicalDepth);
+    setVirtualWidth(profile.dimensions.virtualWidth);
+    setVirtualDepth(profile.dimensions.virtualDepth);
+    setCalibrated(true);
+    zoneGroupRef.current?.position.set(profile.calibration.origin.x, 0, profile.calibration.origin.z);
+    zoneGroupRef.current?.rotation.set(0, profile.calibration.yaw, 0);
+  }
+
+  async function restoreCalibrationForCastMember(castMemberId: string) {
     if (!castMemberId) {
       calibrationRef.current = null;
       setCalibrated(false);
       return;
     }
-    const saved = loadActorZoneCalibration(localStorage, projectId, castMemberId);
-    const calibration = saved?.calibration ?? calibrationsByCastMemberRef.current[castMemberId] ?? null;
-    calibrationRef.current = calibration;
-    if (saved) {
-      setPhysicalWidth(saved.dimensions.physicalWidth);
-      setPhysicalDepth(saved.dimensions.physicalDepth);
-      setVirtualWidth(saved.dimensions.virtualWidth);
-      setVirtualDepth(saved.dimensions.virtualDepth);
+    const local = loadActorZoneCalibration(localStorage, projectId, castMemberId);
+    if (local) applyCalibrationProfile(local);
+    else {
+      const fallback = calibrationsByCastMemberRef.current[castMemberId] || null;
+      calibrationRef.current = fallback;
+      setCalibrated(!!fallback);
+      zoneGroupRef.current?.position.set(fallback?.origin.x ?? 0, 0, fallback?.origin.z ?? 0);
+      zoneGroupRef.current?.rotation.set(0, fallback?.yaw ?? 0, 0);
     }
-    setCalibrated(!!calibration);
-    zoneGroupRef.current?.position.set(calibration?.origin.x ?? 0, 0, calibration?.origin.z ?? 0);
-    zoneGroupRef.current?.rotation.set(0, calibration?.yaw ?? 0, 0);
+    try {
+      const endpoint = `/api/projects/${projectId}/cast-members/${castMemberId}/actor-zone-calibration`;
+      const response = await fetch(endpoint);
+      if (!response.ok) throw new Error(`Shared calibration request failed (${response.status})`);
+      const saved = await response.json() as { revision: number; profile: unknown } | null;
+      if (saved && isActorZoneCalibrationProfile(saved.profile) &&
+          saved.profile.projectId === projectId && saved.profile.castMemberId === castMemberId) {
+        calibrationRevisionsRef.current[castMemberId] = saved.revision;
+        applyCalibrationProfile(saved.profile);
+        saveActorZoneCalibration(localStorage, saved.profile);
+        setStatus(`Shared calibration revision ${saved.revision} loaded`);
+        return;
+      }
+      calibrationRevisionsRef.current[castMemberId] = 0;
+      if (local) {
+        const migrated = await fetch(endpoint, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ expected_revision: 0, profile: local }),
+        });
+        if (migrated.ok) {
+          const result = await migrated.json() as { revision: number };
+          calibrationRevisionsRef.current[castMemberId] = result.revision;
+          setStatus(`Local calibration synced to project · revision ${result.revision}`);
+        } else if (migrated.status === 409) {
+          setStatus("A collaborator saved a calibration · reselect this character to load it");
+        }
+      }
+    } catch (cause) {
+      setStatus(cause instanceof Error ? `Shared calibration unavailable · using this browser: ${cause.message}` : "Shared calibration unavailable · using this browser");
+    }
   }
 
-  useEffect(() => {
-    restoreCalibrationForCastMember(activeCastMemberId);
-  }, [projectId, activeCastMemberId]);
+  async function saveSharedCalibration(castMemberId: string, profile: ReturnType<typeof saveActorZoneCalibration>) {
+    const endpoint = `/api/projects/${projectId}/cast-members/${castMemberId}/actor-zone-calibration`;
+    calibrationSaveQueueRef.current = calibrationSaveQueueRef.current.then(async () => {
+      const response = await fetch(endpoint, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ expected_revision: calibrationRevisionsRef.current[castMemberId] ?? 0, profile }),
+      });
+      const body = await response.json().catch(() => null);
+      if (response.status === 409) {
+        throw new Error("A collaborator changed this calibration. Reselect the character to load the latest shared revision.");
+      }
+      if (!response.ok) throw new Error(body?.detail || `Shared calibration save failed (${response.status})`);
+      calibrationRevisionsRef.current[castMemberId] = body.revision;
+      if (castMemberId === activeCastMemberId) setStatus(`Shared calibration saved · revision ${body.revision}`);
+    }).catch(cause => {
+      setError(cause instanceof Error ? cause.message : "Could not save shared calibration.");
+    });
+    await calibrationSaveQueueRef.current;
+  }
 
   useEffect(() => {
     if (!activeCastMemberId || !calibrationRef.current) return;
     try {
-      saveActorZoneCalibration(localStorage, {
+      const profile = saveActorZoneCalibration(localStorage, {
         projectId,
         castMemberId: activeCastMemberId,
         calibration: calibrationRef.current,
         dimensions: { physicalWidth, physicalDepth, virtualWidth, virtualDepth },
       });
+      void saveSharedCalibration(activeCastMemberId, profile);
     } catch {
       setError("Calibration is active, but this browser could not persist it.");
     }
@@ -608,12 +667,13 @@ export default function MotionCaptureSetup({ projectId, sceneRunId, castMembers,
     if (activeCastMemberId) {
       calibrationsByCastMemberRef.current[activeCastMemberId] = calibrationRef.current;
       try {
-        saveActorZoneCalibration(localStorage, {
+        const profile = saveActorZoneCalibration(localStorage, {
           projectId,
           castMemberId: activeCastMemberId,
           calibration: calibrationRef.current,
           dimensions: { physicalWidth, physicalDepth, virtualWidth, virtualDepth },
         });
+        void saveSharedCalibration(activeCastMemberId, profile);
       } catch {
         setError("Calibration is active, but this browser could not persist it.");
       }
