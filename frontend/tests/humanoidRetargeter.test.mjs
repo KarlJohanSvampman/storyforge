@@ -107,3 +107,51 @@ test("rig detection recognizes Mixamo clavicle bones as canonical shoulder segme
     binding.bone === "mixamorigRightShoulder" && binding.start === "chest" && binding.end === "right_shoulder"
   ));
 });
+
+
+test("Quest upper-body IK mirrors elbow bends and keeps all joints finite", async () => {
+  const { reconstructCanonicalSkeleton } = await import("../src/canonicalSkeleton.ts");
+  const pose = reconstructCanonicalSkeleton(
+    { x: 0, y: 1.68, z: 0 },
+    { x: -0.5, y: 1.25, z: 0.2 },
+    { x: 0.5, y: 1.25, z: 0.2 },
+  );
+  assert.ok(pose.joints.left_elbow.x < 0);
+  assert.ok(pose.joints.right_elbow.x > 0);
+  assert.ok(Math.abs(pose.joints.left_elbow.x + pose.joints.right_elbow.x) < 1e-6);
+  for (const point of Object.values(pose.joints)) {
+    assert.ok(Number.isFinite(point.x) && Number.isFinite(point.y) && Number.isFinite(point.z));
+  }
+});
+
+test("raised Quest wrists produce a bounded shoulder lift", async () => {
+  const { reconstructCanonicalSkeleton } = await import("../src/canonicalSkeleton.ts");
+  const head = { x: 0, y: 1.68, z: 0 };
+  const neutral = reconstructCanonicalSkeleton(head, { x: -0.48, y: 1.05, z: 0 }, { x: 0.48, y: 1.05, z: 0 });
+  const raised = reconstructCanonicalSkeleton(head, { x: -0.48, y: 1.65, z: 0 }, { x: 0.48, y: 1.65, z: 0 });
+  assert.ok(raised.joints.left_shoulder.y > neutral.joints.left_shoulder.y);
+  assert.ok(raised.joints.right_shoulder.y > neutral.joints.right_shoulder.y);
+  assert.ok(raised.joints.left_shoulder.y - neutral.joints.left_shoulder.y <= 0.071);
+  assert.ok(raised.joints.right_shoulder.y - neutral.joints.right_shoulder.y <= 0.071);
+});
+
+test("bilateral forward reach gives the chest a subtle response without moving the tracked wrists", async () => {
+  const { reconstructCanonicalSkeleton } = await import("../src/canonicalSkeleton.ts");
+  const head = { x: 0, y: 1.68, z: 0 };
+  const left = { x: -0.48, y: 1.05, z: 0.8 };
+  const right = { x: 0.48, y: 1.05, z: 0.8 };
+  const pose = reconstructCanonicalSkeleton(head, left, right);
+  assert.ok(pose.joints.chest.z > 0.04);
+  assert.deepEqual(pose.joints.left_wrist, left);
+  assert.deepEqual(pose.joints.right_wrist, right);
+});
+
+test("missing and degenerate Quest samples fall back safely without NaN joints", async () => {
+  const { reconstructCanonicalSkeleton } = await import("../src/canonicalSkeleton.ts");
+  const pose = reconstructCanonicalSkeleton(null, { x: Number.NaN, y: 0, z: 0 }, { x: 0, y: 1.68, z: 0 });
+  assert.ok(!pose.tracked.includes("head"));
+  assert.ok(!pose.tracked.includes("left_wrist"));
+  for (const point of Object.values(pose.joints)) {
+    assert.ok(Number.isFinite(point.x) && Number.isFinite(point.y) && Number.isFinite(point.z));
+  }
+});
