@@ -79,6 +79,7 @@ export default function MotionCaptureSetup({ projectId, sceneRunId, castMembers,
   const calibrationRef = useRef<Calibration | null>(null);
   const calibrationsByCastMemberRef = useRef<Record<string, Calibration>>({});
   const calibrationRevisionsRef = useRef<Record<string, number>>({});
+  const calibrationHydratedRef = useRef<Record<string, boolean>>({});
   const calibrationSaveQueueRef = useRef<Promise<void>>(Promise.resolve());
   const activeCastMemberId = selectedCastMemberId ?? castMembers[0]?.id ?? "";
   const latestRef = useRef<TrackingState>(EMPTY);
@@ -244,6 +245,7 @@ export default function MotionCaptureSetup({ projectId, sceneRunId, castMembers,
       setCalibrated(false);
       return;
     }
+    calibrationHydratedRef.current[castMemberId] = false;
     const local = loadActorZoneCalibration(localStorage, projectId, castMemberId);
     if (local) applyCalibrationProfile(local);
     else {
@@ -264,6 +266,7 @@ export default function MotionCaptureSetup({ projectId, sceneRunId, castMembers,
         applyCalibrationProfile(saved.profile);
         saveActorZoneCalibration(localStorage, saved.profile);
         setStatus(`Shared calibration revision ${saved.revision} loaded`);
+        calibrationHydratedRef.current[castMemberId] = true;
         return;
       }
       calibrationRevisionsRef.current[castMemberId] = 0;
@@ -281,7 +284,9 @@ export default function MotionCaptureSetup({ projectId, sceneRunId, castMembers,
           setStatus("A collaborator saved a calibration · reselect this character to load it");
         }
       }
+      calibrationHydratedRef.current[castMemberId] = true;
     } catch (cause) {
+      calibrationHydratedRef.current[castMemberId] = true;
       setStatus(cause instanceof Error ? `Shared calibration unavailable · using this browser: ${cause.message}` : "Shared calibration unavailable · using this browser");
     }
   }
@@ -308,7 +313,7 @@ export default function MotionCaptureSetup({ projectId, sceneRunId, castMembers,
   }
 
   useEffect(() => {
-    if (!activeCastMemberId || !calibrationRef.current) return;
+    if (!activeCastMemberId || !calibrationHydratedRef.current[activeCastMemberId] || !calibrationRef.current) return;
     try {
       const profile = saveActorZoneCalibration(localStorage, {
         projectId,
