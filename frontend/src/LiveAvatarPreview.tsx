@@ -26,6 +26,7 @@ type Props = {
 type AvatarParts = {
   root: THREE.Group;
   torso: THREE.Mesh;
+  neck: THREE.Mesh;
   pelvis: THREE.Mesh;
   head: THREE.Mesh;
   leftUpperArm: THREE.Mesh;
@@ -83,6 +84,7 @@ function createAvatar(name: string): AvatarParts {
   const trousers = makeMaterial(0x303d50);
   const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.27, 0.55, 5, 12), cloth);
   torso.position.y = 1.13;
+  const neck = makeSegment(skin, 0.07);
   const pelvis = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.25, 0.28), trousers);
   pelvis.position.y = 0.78;
   const head = new THREE.Mesh(new THREE.SphereGeometry(0.19, 20, 16), skin);
@@ -96,8 +98,8 @@ function createAvatar(name: string): AvatarParts {
   const leftLeg = makeSegment(trousers, 0.095);
   const rightLeg = makeSegment(trousers, 0.095);
   const label = makeLabel(name);
-  root.add(torso, pelvis, head, leftUpperArm, leftLowerArm, rightUpperArm, rightLowerArm, leftHand, rightHand, leftLeg, rightLeg, label);
-  return { root, torso, pelvis, head, leftUpperArm, leftLowerArm, rightUpperArm, rightLowerArm, leftHand, rightHand, leftLeg, rightLeg, label };
+  root.add(torso, neck, pelvis, head, leftUpperArm, leftLowerArm, rightUpperArm, rightLowerArm, leftHand, rightHand, leftLeg, rightLeg, label);
+  return { root, torso, neck, pelvis, head, leftUpperArm, leftLowerArm, rightUpperArm, rightLowerArm, leftHand, rightHand, leftLeg, rightLeg, label };
 }
 
 function updateAvatar(parts: AvatarParts, props: Props): void {
@@ -120,6 +122,8 @@ function updateAvatar(parts: AvatarParts, props: Props): void {
   );
   parts.torso.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(torsoAxis.x, torsoAxis.y, torsoAxis.z));
   parts.pelvis.position.copy(pelvis);
+  // Keep the procedural neck connected to the tracked chest and head on every frame.
+  placeSegment(parts.neck, chest, head);
   parts.head.position.copy(head);
   if (props.headOrientation) {
     parts.head.quaternion.set(props.headOrientation.x, props.headOrientation.y, props.headOrientation.z, props.headOrientation.w);
