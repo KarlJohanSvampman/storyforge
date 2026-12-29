@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import * as THREE from "three";
 import { reconstructCanonicalSkeleton, type CanonicalSkeleton } from "./canonicalSkeleton";
+import { torsoOrientationFromJoints } from "./humanoidPoseMath";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { HumanoidRetargeter, type HumanoidRigProfile } from "./humanoidRetargeter";
@@ -113,10 +114,11 @@ function updateAvatar(parts: AvatarParts, props: Props): void {
   parts.torso.position.x = chest.x;
   parts.torso.position.z = chest.z;
   // Let the procedural torso follow the pelvis-to-chest axis instead of remaining rigidly vertical.
-  const torsoAxis = new THREE.Vector3().subVectors(chest, pelvis);
-  if (torsoAxis.lengthSq() > 1e-8) {
-    parts.torso.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), torsoAxis.normalize());
-  }
+  const torsoAxis = torsoOrientationFromJoints(
+    { x: pelvis.x, y: pelvis.y, z: pelvis.z },
+    { x: chest.x, y: chest.y, z: chest.z },
+  );
+  parts.torso.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(torsoAxis.x, torsoAxis.y, torsoAxis.z));
   parts.pelvis.position.copy(pelvis);
   parts.head.position.copy(head);
   if (props.headOrientation) {
