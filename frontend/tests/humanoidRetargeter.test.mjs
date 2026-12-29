@@ -204,3 +204,19 @@ test("time-based smoothing rejects invalid timing parameters", () => {
   assert.throws(() => retargeter.applySmoothedForDelta(pose, 0), /Delta time/);
   assert.throws(() => retargeter.applySmoothedForDelta(pose, 1 / 60, 0), /half-life/);
 });
+
+test("procedural torso orientation follows forward and lateral chest lean", async () => {
+  const { torsoOrientationFromJoints } = await import("../src/humanoidPoseMath.ts");
+  const upright = torsoOrientationFromJoints({ x: 0, y: 0.8, z: 0 }, { x: 0, y: 1.3, z: 0 });
+  const forward = torsoOrientationFromJoints({ x: 0, y: 0.8, z: 0 }, { x: 0, y: 1.25, z: 0.2 });
+  const lateral = torsoOrientationFromJoints({ x: 0, y: 0.8, z: 0 }, { x: 0.2, y: 1.25, z: 0 });
+  assert.ok(Math.abs(upright.x) < 1e-8 && Math.abs(upright.z) < 1e-8);
+  assert.ok(Math.abs(forward.x) > 0.1);
+  assert.ok(Math.abs(lateral.z) > 0.1);
+  assert.ok(Math.abs(Math.hypot(forward.x, forward.y, forward.z) - 1) < 1e-8);
+});
+
+test("procedural torso orientation falls back safely for degenerate joints", async () => {
+  const { torsoOrientationFromJoints } = await import("../src/humanoidPoseMath.ts");
+  assert.deepEqual(torsoOrientationFromJoints({ x: 0, y: 1, z: 0 }, { x: 0, y: 1, z: 0 }), { x: 0, y: 1, z: 0 });
+});
