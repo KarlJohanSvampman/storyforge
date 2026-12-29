@@ -112,6 +112,11 @@ function updateAvatar(parts: AvatarParts, props: Props): void {
   parts.torso.position.y = (pelvis.y + chest.y) / 2;
   parts.torso.position.x = chest.x;
   parts.torso.position.z = chest.z;
+  // Let the procedural torso follow the pelvis-to-chest axis instead of remaining rigidly vertical.
+  const torsoAxis = new THREE.Vector3().subVectors(chest, pelvis);
+  if (torsoAxis.lengthSq() > 1e-8) {
+    parts.torso.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), torsoAxis.normalize());
+  }
   parts.pelvis.position.copy(pelvis);
   parts.head.position.copy(head);
   if (props.headOrientation) {
