@@ -138,6 +138,7 @@ export default function LiveAvatarPreview(props: Props) {
   const modelRef = useRef<THREE.Object3D | null>(null);
   const retargeterRef = useRef<HumanoidRetargeter | null>(null);
   const latestPropsRef = useRef(props);
+  const lastPoseTimestampRef = useRef<number | null>(null);
 
   useEffect(() => {
     const host = hostRef.current;
@@ -207,6 +208,7 @@ export default function LiveAvatarPreview(props: Props) {
       }
       retargeterRef.current?.reset();
       retargeterRef.current = null;
+      lastPoseTimestampRef.current = null;
       sceneRef.current = null;
       partsRef.current = null;
     };
@@ -220,7 +222,11 @@ export default function LiveAvatarPreview(props: Props) {
     const parts = partsRef.current;
     if (parts) updateAvatar(parts, props);
     try {
-      retargeterRef.current?.applySmoothed(pose, 0.4);
+      const now = performance.now();
+      const previous = lastPoseTimestampRef.current;
+      const deltaSeconds = previous === null ? 1 / 60 : Math.max(1 / 240, (now - previous) / 1000);
+      lastPoseTimestampRef.current = now;
+      retargeterRef.current?.applySmoothedForDelta(pose, deltaSeconds, 0.055);
     } catch {
       // Keep the procedural fallback visible if a malformed or incompatible pose arrives.
     }

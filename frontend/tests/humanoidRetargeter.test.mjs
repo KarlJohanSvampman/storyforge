@@ -179,3 +179,28 @@ test("live pose smoothing rejects invalid blend factors", () => {
   assert.throws(() => retargeter.applySmoothed(pose, 0), /Smoothing alpha/);
   assert.throws(() => retargeter.applySmoothed(pose, 1.1), /Smoothing alpha/);
 });
+
+
+test("time-based pose smoothing gives equivalent response at 60 and 90 Hz", () => {
+  const makePose = z => ({
+    format: "storyforge.humanoid", version: 1, coordinate_space: "actor-local-meters",
+    joints: { pelvis: { x: 0, y: 0.8, z: 0 }, left_wrist: { x: -0.4, y: 1.1, z } },
+    tracked: ["left_wrist"], inferred: ["pelvis"],
+  });
+  const at60 = new HumanoidRetargeter(new THREE.Group(), { id: "hz60", label: "60 Hz", bindings: [] });
+  const at90 = new HumanoidRetargeter(new THREE.Group(), { id: "hz90", label: "90 Hz", bindings: [] });
+  at60.applySmoothed(makePose(0));
+  at90.applySmoothed(makePose(0));
+  for (let i = 0; i < 60; i++) at60.applySmoothedForDelta(makePose(1), 1 / 60, 0.055);
+  for (let i = 0; i < 90; i++) at90.applySmoothedForDelta(makePose(1), 1 / 90, 0.055);
+  const z60 = at60["previousSmoothedPose"].joints.left_wrist.z;
+  const z90 = at90["previousSmoothedPose"].joints.left_wrist.z;
+  assert.ok(Math.abs(z60 - z90) < 1e-8, `60 Hz=${z60}, 90 Hz=${z90}`);
+});
+
+test("time-based smoothing rejects invalid timing parameters", () => {
+  const retargeter = new HumanoidRetargeter(new THREE.Group(), { id: "timing-test", label: "Timing test", bindings: [] });
+  const pose = { format: "storyforge.humanoid", version: 1, coordinate_space: "actor-local-meters", joints: {}, tracked: [], inferred: [] };
+  assert.throws(() => retargeter.applySmoothedForDelta(pose, 0), /Delta time/);
+  assert.throws(() => retargeter.applySmoothedForDelta(pose, 1 / 60, 0), /half-life/);
+});
