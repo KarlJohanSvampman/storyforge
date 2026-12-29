@@ -211,8 +211,8 @@ test("procedural torso orientation follows forward and lateral chest lean", asyn
   const forward = torsoOrientationFromJoints({ x: 0, y: 0.8, z: 0 }, { x: 0, y: 1.25, z: 0.2 });
   const lateral = torsoOrientationFromJoints({ x: 0, y: 0.8, z: 0 }, { x: 0.2, y: 1.25, z: 0 });
   assert.ok(Math.abs(upright.x) < 1e-8 && Math.abs(upright.z) < 1e-8);
-  assert.ok(Math.abs(forward.x) > 0.1);
-  assert.ok(Math.abs(lateral.z) > 0.1);
+  assert.ok(Math.abs(forward.z) > 0.1);
+  assert.ok(Math.abs(lateral.x) > 0.1);
   assert.ok(Math.abs(Math.hypot(forward.x, forward.y, forward.z) - 1) < 1e-8);
 });
 
