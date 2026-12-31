@@ -6,7 +6,7 @@ import type { SceneProductionAsset } from "./productionScene";
 import type { HumanoidRigPreviewStatus } from "./humanoidRigProfiles";
 import HumanoidRigProfileEditor from "./HumanoidRigProfileEditor";
 import type { HumanoidRigProfile } from "./humanoidRetargeter";
-import { mapActorZonePoint, isInsideActorZone } from "./actorZoneMapping";
+import { mapActorZonePoint, mapActorZoneOrientation, isInsideActorZone } from "./actorZoneMapping";
 import { loadActorZoneCalibration, saveActorZoneCalibration, deleteActorZoneCalibration, isActorZoneCalibrationProfile } from "./actorZoneCalibrationStore";
 
 type Vec3 = { x: number; y: number; z: number };
@@ -796,7 +796,7 @@ export default function MotionCaptureSetup({ projectId, sceneRunId, castMembers,
               || undefined;
           })()}
           head={head}
-          headOrientation={replaySample ? replaySample.head_orientation : tracking.headOrientation}
+          headOrientation={mapActorZoneOrientation(replaySample ? replaySample.head_orientation : tracking.headOrientation, calibrationRef.current?.yaw ?? 0)}
           leftWrist={left}
           rightWrist={right}
           skeleton={replaySample?.skeleton}

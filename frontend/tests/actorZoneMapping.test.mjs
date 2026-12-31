@@ -36,3 +36,23 @@ test("checks virtual bounds and optional safety inset", () => {
   assert.equal(isInsideActorZone({ x: 2, y: 1, z: 0 }, 4, 2), true);
   assert.equal(isInsideActorZone({ x: 0, y: 1, z: 0 }, 4, 2, 1), false);
 });
+
+
+test("maps head orientation into the calibrated actor-facing frame", async () => {
+  const { mapActorZoneOrientation } = await import("../src/actorZoneMapping.ts");
+  const half = Math.PI / 4;
+  const worldYaw = { x: 0, y: Math.sin(half), z: 0, w: Math.cos(half) };
+  const local = mapActorZoneOrientation(worldYaw, Math.PI / 2);
+  assert.ok(local);
+  assert.ok(Math.abs(local.x) < 1e-10 && Math.abs(local.y) < 1e-10 && Math.abs(local.z) < 1e-10);
+  assert.ok(Math.abs(local.w - 1) < 1e-10);
+});
+
+test("normalizes valid head orientations and rejects invalid quaternions", async () => {
+  const { mapActorZoneOrientation } = await import("../src/actorZoneMapping.ts");
+  const normalized = mapActorZoneOrientation({ x: 0, y: 2, z: 0, w: 2 }, 0);
+  assert.ok(normalized);
+  assert.ok(Math.abs(Math.hypot(normalized.x, normalized.y, normalized.z, normalized.w) - 1) < 1e-10);
+  assert.equal(mapActorZoneOrientation({ x: 0, y: 0, z: 0, w: 0 }, 0), null);
+  assert.equal(mapActorZoneOrientation({ x: 0, y: 0, z: 0, w: 1 }, Number.NaN), null);
+});

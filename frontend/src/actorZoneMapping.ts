@@ -45,3 +45,25 @@ export function isInsideActorZone(
   return Math.abs(point.x) <= virtualWidth / 2 - safetyInset
     && Math.abs(point.z) <= virtualDepth / 2 - safetyInset;
 }
+
+export type ActorZoneOrientation = { x: number; y: number; z: number; w: number };
+
+/** Rotates a WebXR world-space orientation into the calibrated actor-facing frame. */
+export function mapActorZoneOrientation(
+  orientation: ActorZoneOrientation | null,
+  calibrationYaw: number,
+): ActorZoneOrientation | null {
+  if (!orientation || ![orientation.x, orientation.y, orientation.z, orientation.w, calibrationYaw].every(Number.isFinite)) return null;
+  const norm = Math.hypot(orientation.x, orientation.y, orientation.z, orientation.w);
+  if (norm < 1e-8) return null;
+  const x = orientation.x / norm, y = orientation.y / norm, z = orientation.z / norm, w = orientation.w / norm;
+  const half = calibrationYaw / 2;
+  const inverseYaw = { x: 0, y: -Math.sin(half), z: 0, w: Math.cos(half) };
+  // Hamilton product inverseYaw * orientation.
+  return {
+    x: inverseYaw.w * x + inverseYaw.x * w + inverseYaw.y * z - inverseYaw.z * y,
+    y: inverseYaw.w * y - inverseYaw.x * z + inverseYaw.y * w + inverseYaw.z * x,
+    z: inverseYaw.w * z + inverseYaw.x * y - inverseYaw.y * x + inverseYaw.z * w,
+    w: inverseYaw.w * w - inverseYaw.x * x - inverseYaw.y * y - inverseYaw.z * z,
+  };
+}
