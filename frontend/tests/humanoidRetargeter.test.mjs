@@ -26,6 +26,17 @@ test("tracked head orientation rotates imported head in actor space and reset re
   assert.ok(head.quaternion.angleTo(rest) < 1e-8);
 });
 
+test("asymmetric raised wrist gives the inferred torso a subtle lateral response", async () => {
+  const { reconstructCanonicalSkeleton } = await import("../src/canonicalSkeleton.ts");
+  const head = { x: 0, y: 1.68, z: 0 };
+  const neutral = reconstructCanonicalSkeleton(head, { x: -0.48, y: 1.05, z: 0 }, { x: 0.48, y: 1.05, z: 0 });
+  const raisedLeft = reconstructCanonicalSkeleton(head, { x: -0.48, y: 1.65, z: 0 }, { x: 0.48, y: 1.05, z: 0 });
+  assert.ok(raisedLeft.joints.chest.x < neutral.joints.chest.x);
+  assert.ok(raisedLeft.joints.spine.x < neutral.joints.spine.x);
+  assert.ok(Math.abs(raisedLeft.joints.chest.x - neutral.joints.chest.x) < 0.04);
+  assert.deepEqual(raisedLeft.joints.left_wrist, { x: -0.48, y: 1.65, z: 0 });
+});
+
 test("root-motion retargeting applies displacement relative to the captured origin", () => {
   const root = new THREE.Group();
   root.position.set(2, 0, 1);
