@@ -250,7 +250,7 @@ export default function LiveAvatarPreview(props: Props) {
       }
       const parts = partsRef.current;
       if (parts) updateAvatar(parts, props, smoothedHeadOrientationRef.current);
-      retargeterRef.current?.applySmoothedForDelta(pose, deltaSeconds, 0.055);
+      retargeterRef.current?.applySmoothedForDelta(pose, deltaSeconds, 0.055, { headOrientation: smoothedHeadOrientationRef.current || undefined });
     } catch {
       // Keep the procedural fallback visible if a malformed or incompatible pose arrives.
     }
@@ -336,7 +336,7 @@ export default function LiveAvatarPreview(props: Props) {
       if (retargeter.boundBoneCount > 0) {
         retargeter.apply(latestPropsRef.current.skeleton ?? reconstructCanonicalSkeleton(
           latestPropsRef.current.head, latestPropsRef.current.leftWrist, latestPropsRef.current.rightWrist,
-        ));
+        ), { headOrientation: latestPropsRef.current.headOrientation || undefined });
       }
     }, undefined, () => {
       if (alive) {
