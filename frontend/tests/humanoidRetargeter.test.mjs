@@ -5,6 +5,27 @@ import { HumanoidRetargeter } from "../src/humanoidRetargeter.ts";
 import { detectHumanoidRigProfile } from "../src/humanoidRigProfiles.ts";
 import { separateRootMotion } from "../src/humanoidMotion.ts";
 
+test("tracked head orientation rotates imported head in actor space and reset restores its rest pose", () => {
+  const root = new THREE.Group();
+  root.quaternion.setFromAxisAngle(new THREE.Vector3(0, 1, 0), 0.4);
+  const neck = new THREE.Bone(); neck.name = "mixamorigNeck"; neck.position.y = 1.4;
+  const head = new THREE.Bone(); head.name = "mixamorigHead"; head.position.y = 0.2;
+  const tip = new THREE.Bone(); tip.position.y = 0.18;
+  root.add(neck); neck.add(head); head.add(tip); root.updateMatrixWorld(true);
+  const rest = head.quaternion.clone();
+  const retargeter = new HumanoidRetargeter(root, { id: "head-test", label: "Head test", bindings: [{ bone: "mixamorigHead", start: "neck", end: "head" }] });
+  const pose = { format: "storyforge.humanoid", version: 1, coordinate_space: "actor-local-meters", joints: { neck: { x: 0, y: 1.4, z: 0 }, head: { x: 0, y: 1.6, z: 0 } }, tracked: ["head"], inferred: ["neck"] };
+  const yaw = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 3);
+  retargeter.apply(pose, { headOrientation: { x: yaw.x, y: yaw.y, z: yaw.z, w: yaw.w } });
+  const actual = head.getWorldQuaternion(new THREE.Quaternion());
+  const actor = root.getWorldQuaternion(new THREE.Quaternion());
+  const baseline = head.parent.getWorldQuaternion(new THREE.Quaternion()).multiply(rest);
+  const expected = actor.clone().multiply(yaw).multiply(actor.clone().invert()).multiply(baseline);
+  assert.ok(actual.angleTo(expected) < 1e-6);
+  retargeter.reset();
+  assert.ok(head.quaternion.angleTo(rest) < 1e-8);
+});
+
 test("root-motion retargeting applies displacement relative to the captured origin", () => {
   const root = new THREE.Group();
   root.position.set(2, 0, 1);

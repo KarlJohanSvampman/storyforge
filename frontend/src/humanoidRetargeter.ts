@@ -143,20 +143,20 @@ export class HumanoidRetargeter {
 
   apply(
     pose: CanonicalSkeleton,
-    options: { footContacts?: FootContactFrame } = {},
+    options: { footContacts?: FootContactFrame; headOrientation?: { x: number; y: number; z: number; w: number } } = {},
   ): void {
     if (pose.format !== "storyforge.humanoid" || pose.version !== 1 || pose.coordinate_space !== "actor-local-meters") {
       throw new Error("Unsupported canonical skeleton format or coordinate space.");
     }
     const effectivePose = options.footContacts ? applyFootLocks(pose, options.footContacts) : pose;
-    this.applyPose(effectivePose);
+    this.applyPose(effectivePose, undefined, options.headOrientation);
   }
 
   /** Apply a temporally blended pose to reduce tracking jitter in live previews. */
   applySmoothed(
     pose: CanonicalSkeleton,
     alpha = 0.35,
-    options: { footContacts?: FootContactFrame } = {},
+    options: { footContacts?: FootContactFrame; headOrientation?: { x: number; y: number; z: number; w: number } } = {},
   ): void {
     if (!Number.isFinite(alpha) || alpha <= 0 || alpha > 1) {
       throw new Error("Smoothing alpha must be greater than 0 and at most 1.");
@@ -181,7 +181,7 @@ export class HumanoidRetargeter {
     pose: CanonicalSkeleton,
     deltaTimeSeconds: number,
     halfLifeSeconds = 0.055,
-    options: { footContacts?: FootContactFrame } = {},
+    options: { footContacts?: FootContactFrame; headOrientation?: { x: number; y: number; z: number; w: number } } = {},
   ): void {
     if (!Number.isFinite(deltaTimeSeconds) || deltaTimeSeconds <= 0) {
       throw new Error("Delta time must be a positive finite number.");
@@ -196,6 +196,7 @@ export class HumanoidRetargeter {
   private applyPose(
     pose: { joints: CanonicalSkeleton["joints"] },
     rootMotion?: Vec3,
+    headOrientation?: { x: number; y: number; z: number; w: number },
   ): void {
     if (rootMotion) {
       const delta = new THREE.Vector3(rootMotion.x, rootMotion.y, rootMotion.z)
@@ -216,13 +217,31 @@ export class HumanoidRetargeter {
       binding.bone.updateMatrix();
       this.root.updateMatrixWorld(true);
     }
+
+    // Apply tracked actor-space rotation after positional retargeting, preserving the rig's authored head basis.
+    if (headOrientation && [headOrientation.x, headOrientation.y, headOrientation.z, headOrientation.w].every(Number.isFinite)) {
+      const delta = new THREE.Quaternion(headOrientation.x, headOrientation.y, headOrientation.z, headOrientation.w);
+      if (delta.lengthSq() > 1e-8) {
+        delta.normalize();
+        const actorWorld = this.root.getWorldQuaternion(new THREE.Quaternion());
+        const bone = this.boundBones.find(binding => binding.end === "head")?.bone;
+        if (bone?.parent) {
+          const currentWorld = bone.getWorldQuaternion(new THREE.Quaternion());
+          const desiredWorld = actorWorld.clone().multiply(delta).multiply(actorWorld.clone().invert()).multiply(currentWorld);
+          const parentWorld = bone.parent.getWorldQuaternion(new THREE.Quaternion());
+          bone.quaternion.copy(parentWorld.invert().multiply(desiredWorld));
+          bone.updateMatrix();
+          this.root.updateMatrixWorld(true);
+        }
+      }
+    }
   }
   /** Blend two independent body performances before applying them to this character rig. */
   applyBlended(
     first: CanonicalSkeleton,
     second: CanonicalSkeleton,
     weight: number,
-    options: { footContacts?: FootContactFrame } = {},
+    options: { footContacts?: FootContactFrame; headOrientation?: { x: number; y: number; z: number; w: number } } = {},
   ): void {
     this.apply(blendCanonicalSkeletons(first, second, weight), options);
   }
