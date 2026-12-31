@@ -102,7 +102,7 @@ function createAvatar(name: string): AvatarParts {
   return { root, torso, neck, pelvis, head, leftUpperArm, leftLowerArm, rightUpperArm, rightLowerArm, leftHand, rightHand, leftLeg, rightLeg, label };
 }
 
-function updateAvatar(parts: AvatarParts, props: Props): void {
+function updateAvatar(parts: AvatarParts, props: Props, headOrientation: THREE.Quaternion | null): void {
   const skeleton = props.skeleton ?? reconstructCanonicalSkeleton(props.head, props.leftWrist, props.rightWrist);
   const joints = skeleton.joints;
   const v = (name: keyof typeof joints) => {
@@ -125,9 +125,8 @@ function updateAvatar(parts: AvatarParts, props: Props): void {
   // Keep the procedural neck connected to the tracked chest and head on every frame.
   placeSegment(parts.neck, chest, head);
   parts.head.position.copy(head);
-  if (props.headOrientation) {
-    parts.head.quaternion.set(props.headOrientation.x, props.headOrientation.y, props.headOrientation.z, props.headOrientation.w);
-  }
+  if (headOrientation) parts.head.quaternion.copy(headOrientation);
+  else parts.head.quaternion.identity();
   const leftShoulder=v("left_shoulder"), rightShoulder=v("right_shoulder");
   const leftElbow=v("left_elbow"), rightElbow=v("right_elbow");
   const leftWrist=v("left_wrist"), rightWrist=v("right_wrist");
@@ -150,6 +149,7 @@ export default function LiveAvatarPreview(props: Props) {
   const retargeterRef = useRef<HumanoidRetargeter | null>(null);
   const latestPropsRef = useRef(props);
   const lastPoseTimestampRef = useRef<number | null>(null);
+  const smoothedHeadOrientationRef = useRef<THREE.Quaternion | null>(null);
 
   useEffect(() => {
     const host = hostRef.current;
@@ -220,6 +220,7 @@ export default function LiveAvatarPreview(props: Props) {
       retargeterRef.current?.reset();
       retargeterRef.current = null;
       lastPoseTimestampRef.current = null;
+      smoothedHeadOrientationRef.current = null;
       sceneRef.current = null;
       partsRef.current = null;
     };
@@ -230,13 +231,25 @@ export default function LiveAvatarPreview(props: Props) {
   useEffect(() => {
     latestPropsRef.current = props;
     const pose = props.skeleton ?? reconstructCanonicalSkeleton(props.head, props.leftWrist, props.rightWrist);
-    const parts = partsRef.current;
-    if (parts) updateAvatar(parts, props);
     try {
       const now = performance.now();
       const previous = lastPoseTimestampRef.current;
       const deltaSeconds = previous === null ? 1 / 60 : Math.max(1 / 240, (now - previous) / 1000);
       lastPoseTimestampRef.current = now;
+      const target = props.headOrientation;
+      if (target && [target.x, target.y, target.z, target.w].every(Number.isFinite)) {
+        const targetQuaternion = new THREE.Quaternion(target.x, target.y, target.z, target.w);
+        if (targetQuaternion.lengthSq() > 1e-8) {
+          targetQuaternion.normalize();
+          const alpha = 1 - Math.exp(-Math.LN2 * deltaSeconds / 0.055);
+          if (!smoothedHeadOrientationRef.current) smoothedHeadOrientationRef.current = targetQuaternion;
+          else smoothedHeadOrientationRef.current.slerp(targetQuaternion, Math.min(1, Math.max(0, alpha)));
+        }
+      } else {
+        smoothedHeadOrientationRef.current = null;
+      }
+      const parts = partsRef.current;
+      if (parts) updateAvatar(parts, props, smoothedHeadOrientationRef.current);
       retargeterRef.current?.applySmoothedForDelta(pose, deltaSeconds, 0.055);
     } catch {
       // Keep the procedural fallback visible if a malformed or incompatible pose arrives.
