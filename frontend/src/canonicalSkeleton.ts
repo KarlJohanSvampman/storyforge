@@ -73,7 +73,7 @@ export function reconstructCanonicalSkeleton(
   // the tracked wrists or exaggerating ordinary one-handed gestures.
   const leftLift = finitePoint(leftWrist) ? clamp(leftWrist.y - (h.y - 0.48 * stature), 0, 0.55 * stature) : 0;
   const rightLift = finitePoint(rightWrist) ? clamp(rightWrist.y - (h.y - 0.48 * stature), 0, 0.55 * stature) : 0;
-  const asymmetricLean = clamp(leftLift - rightLift, -0.55 * stature, 0.55 * stature) * 0.10;
+  const asymmetricLean = clamp(leftLift - rightLift, -0.55 * stature, 0.55 * stature) * 0.06;
   const chest = {
     x: h.x + (trackedWrists.length === 2 ? clamp((leftWrist!.x + rightWrist!.x) / 2 - h.x, -0.15, 0.15) * 0.12 : 0) - asymmetricLean,
     y: pelvis.y + (h.y - pelvis.y) * 0.67,
