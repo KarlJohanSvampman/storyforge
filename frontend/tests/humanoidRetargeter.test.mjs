@@ -252,3 +252,50 @@ test("procedural torso orientation falls back safely for degenerate joints", asy
   const { torsoOrientationFromJoints } = await import("../src/humanoidPoseMath.ts");
   assert.deepEqual(torsoOrientationFromJoints({ x: 0, y: 1, z: 0 }, { x: 0, y: 1, z: 0 }), { x: 0, y: 1, z: 0 });
 });
+
+
+test("imported shoulder, upper arm and forearm follow a raised reaching pose and reset cleanly", () => {
+  const root = new THREE.Group();
+  const shoulder = new THREE.Bone(); shoulder.name = "leftShoulder";
+  const upperArm = new THREE.Bone(); upperArm.name = "leftUpperArm"; upperArm.position.x = -0.2;
+  const forearm = new THREE.Bone(); forearm.name = "leftForeArm"; forearm.position.x = -0.3;
+  const hand = new THREE.Bone(); hand.position.x = -0.25;
+  root.add(shoulder); shoulder.add(upperArm); upperArm.add(forearm); forearm.add(hand);
+  root.updateMatrixWorld(true);
+  const rest = [shoulder, upperArm, forearm].map(bone => bone.quaternion.clone());
+  const retargeter = new HumanoidRetargeter(root, {
+    id: "imported-arm-chain",
+    label: "Imported arm chain",
+    bindings: [
+      { bone: "leftShoulder", start: "chest", end: "left_shoulder" },
+      { bone: "leftUpperArm", start: "left_shoulder", end: "left_elbow" },
+      { bone: "leftForeArm", start: "left_elbow", end: "left_wrist" },
+    ],
+  });
+  const pose = (shoulderPoint, elbow, wrist) => ({
+    format: "storyforge.humanoid", version: 1, coordinate_space: "actor-local-meters",
+    joints: {
+      chest: { x: 0, y: 1.2, z: 0 },
+      left_shoulder: shoulderPoint,
+      left_elbow: elbow,
+      left_wrist: wrist,
+    },
+    tracked: ["left_wrist"], inferred: ["chest", "left_shoulder", "left_elbow"],
+  });
+  retargeter.apply(pose(
+    { x: -0.2, y: 1.2, z: 0 },
+    { x: -0.5, y: 1.2, z: 0 },
+    { x: -0.75, y: 1.2, z: 0 },
+  ));
+  retargeter.apply(pose(
+    { x: -0.15, y: 1.35, z: 0.02 },
+    { x: -0.05, y: 1.55, z: 0.12 },
+    { x: 0.12, y: 1.72, z: 0.28 },
+  ));
+  for (const bone of [shoulder, upperArm, forearm]) {
+    assert.ok(bone.quaternion.angleTo(rest[[shoulder, upperArm, forearm].indexOf(bone)]) > 0.05,
+      `${bone.name} should rotate with the reaching pose`);
+  }
+  retargeter.reset();
+  for (let i = 0; i < 3; i++) assert.ok([shoulder, upperArm, forearm][i].quaternion.angleTo(rest[i]) < 1e-8);
+});
