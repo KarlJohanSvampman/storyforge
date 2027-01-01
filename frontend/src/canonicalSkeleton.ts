@@ -68,8 +68,14 @@ export function reconstructCanonicalSkeleton(
     ? trackedWrists.reduce((sum, wrist) => sum + wrist.z, 0) / trackedWrists.length
     : h.z;
   const torsoReach = clamp(averageReachZ - h.z, -0.3, 0.3);
+  // Asymmetric arm elevation adds a restrained lateral posture response. This
+  // lets imported spine/chest bones follow a raised shoulder without moving
+  // the tracked wrists or exaggerating ordinary one-handed gestures.
+  const leftLift = finitePoint(leftWrist) ? clamp(leftWrist.y - (h.y - 0.48 * stature), 0, 0.55 * stature) : 0;
+  const rightLift = finitePoint(rightWrist) ? clamp(rightWrist.y - (h.y - 0.48 * stature), 0, 0.55 * stature) : 0;
+  const asymmetricLean = clamp(leftLift - rightLift, -0.55 * stature, 0.55 * stature) * 0.06;
   const chest = {
-    x: h.x + (trackedWrists.length === 2 ? clamp((leftWrist!.x + rightWrist!.x) / 2 - h.x, -0.15, 0.15) * 0.12 : 0),
+    x: h.x + (trackedWrists.length === 2 ? clamp((leftWrist!.x + rightWrist!.x) / 2 - h.x, -0.15, 0.15) * 0.12 : 0) - asymmetricLean,
     y: pelvis.y + (h.y - pelvis.y) * 0.67,
     z: h.z + torsoReach * 0.16,
   };
